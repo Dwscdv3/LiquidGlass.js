@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN" data-lg-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>实机对照 · LiquidGlass.js</title>
+  <link rel="stylesheet" href="../src/liquid-glass.css">
+  <link rel="stylesheet" href="./phone.css">
+</head>
+<body>
+  <header>
+    <div class="identity"><svg width="28" height="30" viewBox="0 0 28 30" aria-hidden="true"><defs><linearGradient id="mark" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".58" stop-color="#88c6ff"/><stop offset="1" stop-color="#6082ee"/></linearGradient></defs><path d="M2 18C2 12 10 3 13 1Q14.1.2 15.1 1C19 4 26 12 26 18A12 12 0 0 1 2 18Z" fill="url(#mark)"/><path d="M4.9 18A9 9 0 0 0 14 27Q21 26 22 20Q20 23 14 20Q6 15 4.9 18Z" fill="#18243c" opacity=".69"/></svg>
+    <strong>LiquidGlass.js</strong><span>实机对照</span></div>
+    <div class="tools"><span id="display">显示检测</span>
+      <button id="load" title="录屏只在本页打开，不上传"><svg viewBox="0 0 24 24"><path d="M3 7h18v14H3ZM6 7V3h5l2 4M12 10v8m-4-4h8"/></svg>载入录屏</button><input type="file" accept="video/mp4,video/quicktime,.mp4,.mov" multiple hidden id="pick"></div>
+  </header>
+  <main>
+    <nav id="chapters" aria-label="录屏片段">
+      <button data-key="menu" aria-pressed="true">菜单开合</button>
+      <button data-key="slide">滑动选择</button>
+      <button data-key="toolbar">工具栏分合</button>
+      <button data-key="accent">按压与拉伸</button>
+      <button data-key="alert">提醒框</button>
+      <button data-key="sidebar">侧栏</button>
+      <button data-key="tip">收藏气泡</button>
+      <button data-key="segment">分段控件</button>
+      <button data-key="slider">滑块</button>
+      <button data-key="tabbar">导航栏</button>
+    </nav>
+    <p id="notice" role="status" hidden></p>
+    <section class="desk" aria-label="动效与实测数据">
+      <div class="workspace">
+        <div id="frame">
+          <div id="surface">
+            <iframe id="stage" title="可操作的网页控件" src="./phone-stage.html"></iframe>
+            <div id="overlay" hidden><video id="movie" muted playsinline preload="auto" disablepictureinpicture></video></div>
+          </div>
+        </div>
+        <div class="under">
+          <div class="swatches" aria-label="网页背景">
+            <button data-paper="black" aria-label="纯黑" title="纯黑" aria-pressed="true"></button>
+            <button data-paper="gray" aria-label="深灰" title="深灰"></button>
+            <button data-paper="color" aria-label="彩色" title="彩色"></button>
+            <button data-paper="light" aria-label="浅色" title="浅色"></button>
+          </div>
+          <button id="wide" aria-pressed="false" hidden>完整横屏</button>
+          <button id="live"><svg viewBox="0 0 24 24"><path d="m3 2 16 10-7 1.5-3.5 6Z"/></svg><span>直接操作</span></button>
+        </div>
+        <div id="mix" hidden>
+          <label>网页<input id="alpha" type="range" min="0" max="100" step="1" value="50" aria-label="录屏叠加比例">录屏</label>
+          <button id="unload" title="关闭并释放录屏" aria-label="关闭录屏">×</button>
+        </div>
+      </div>
+      <div class="results">
+        <div class="overline"><span id="take"></span><span>HEVC · PQ · 10 bit</span></div>
+        <h1 id="title">从按钮展开，再回到按钮</h1>
+        <p id="hint"></p>
+        <div class="transport">
+          <button id="play" class="solid" aria-label="播放"><svg class="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8Z"/></svg><svg class="pause" viewBox="0 0 24 24"><path d="M5 4h5v16H5ZM14 4h5v16h-5Z"/></svg></button>
+          <button id="restart" title="从头重播" aria-label="从头重播"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/></svg></button>
+          <button id="prev" title="上一帧" aria-label="上一帧"><svg viewBox="0 0 24 24"><path d="M5 5v14M19 5v14L8 12Z"/></svg></button>
+          <button id="next" title="下一帧" aria-label="下一帧"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5v14l11-7Z"/></svg></button>
+          <output id="time" for="seek"></output>
+          <select id="speed" aria-label="回放速度"><option value=".1">0.1×</option><option value=".25">0.25×</option><option value=".5" selected>0.5×</option><option value="1">1×</option></select>
+        </div>
+        <div class="reading">
+          <div><span class="chip peak">单像素峰值</span><strong id="peak">—</strong></div>
+          <div><span class="chip hot">最亮 250 像素均值</span><strong id="pool">—</strong></div>
+          <span class="unit">nit</span>
+        </div>
+        <div class="trace" id="trace">
+          <div id="lines" aria-hidden="true"></div>
+          <svg viewBox="0 0 500 140" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#78b7ff" stop-opacity=".3"/><stop offset="1" stop-color="#78b7ff" stop-opacity=".035"/></linearGradient></defs>
+            <path id="area" fill="url(#shade)"/>
+            <path id="crest" class="signal"/>
+            <path id="mean" class="signal"/>
+          </svg>
+          <div class="cursor" id="cursor"><i id="maxPoint"></i><i id="avgPoint"></i></div>
+          <input id="seek" type="range" step="1" min="0" max="1" value="0" aria-label="按录屏帧定位">
+        </div>
+        <div class="axis"><span id="start"></span><span id="count"></span><span id="end"></span></div>
+        <div id="jump" aria-label="定位关键帧"></div>
+        <p class="fine">曲线来自原始录屏，按实际帧时间显示。读数为 PQ 编码亮度，随网页操作保持不变，不能代表屏幕实际发光亮度。</p>
+        <p id="clipHint" class="fine"></p>
+      </div>
+    </section>
+    <section class="chromatic" id="pressScale" aria-labelledby="scaleHeading">
+      <div>
+        <h2 id="scaleHeading">为什么搜索栏只放大一点？</h2>
+        <p>按住试试。这里给长边加 16 pt，再按同一比例放大短边和内容。控件越长，放大比例越小。</p>
+        <div class="choices" id="liftExamples" role="group" aria-label="选择控件尺寸">
+          <button type="button" data-width="44">圆钮</button>
+          <button type="button" data-width="116">胶囊</button>
+          <button type="button" data-width="320">搜索栏</button>
+        </div>
+        <label class="liftRange" for="liftLong">长边<input type="range" min="44" max="360" value="320" id="liftLong"><output id="liftWidth" for="liftLong"></output></label>
+        <label class="liftRange" for="liftShort">短边<input type="range" min="32" max="80" value="44" id="liftShort"><output id="liftHeight" for="liftShort"></output></label>
+        <p class="fine">原片中，圆钮交接前的长边增量约为 <span id="roundGain"></span> pt。116 pt 胶囊按稳后，<span id="captionCount"></span> 帧的增量中位数为 <span id="captionGain"></span> pt，范围为 <span id="captionRange"></span> pt。两者都高 44 pt，搜索栏和其他高度仍待实机验证。</p>
+      </div>
+      <div>
+        <div id="liftStage">
+          <div class="liftMeta">
+            <span id="liftOrigin"></span>
+            <label><input type="checkbox" id="liftGuide">原始轮廓</label>
+            <span id="liftZoom"></span>
+          </div>
+          <div id="liftRack">
+            <button type="button" id="liftButton" aria-label="按住查看放大效果" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="4" cy="12" r="2.35"/><circle cx="12" cy="12" r="2.35"/><circle cx="20" cy="12" r="2.35"/></svg></button>
+            <input type="search" id="liftSearch" placeholder="搜索" aria-label="搜索栏试按" autocomplete="off">
+          </div>
+          <div class="liftReading" aria-hidden="true">当前 <span id="liftNow"></span> pt</div>
+        </div>
+        <table class="liftTable">
+          <thead><tr><th>放大方式</th><th>增幅</th><th>目标尺寸 <small>pt</small></th></tr></thead>
+          <tbody>
+            <tr><th>长边 +16 pt</th><td id="longFactor"></td><td id="longSize"></td></tr>
+            <tr><th>固定面积增量</th><td id="areaFactor"></td><td id="areaSize"></td></tr>
+            <tr><th>增量随短边</th><td id="shortFactor"></td><td id="shortSize"></td></tr>
+          </tbody>
+        </table>
+        <p class="fine">三种算法都让 44 pt 圆钮放大到 60 pt。第二种按胶囊轮廓增加约 1,307 pt²，第三种给长边加上短边的 16/44。试着改变短边，比较按稳后的预测。</p>
+      </div>
+    </section>
+    <section id="optics">
+      <div class="rim">
+        <h2>未按下时的边缘高光</h2>
+        <p>同一个侧栏按钮，沿圆周从顶部顺时针取 104 个区间。每个区间保留最亮的边缘像素。</p>
+        <div class="chart">
+          <div class="rays">
+            <svg viewBox="-93 -93 186 186" aria-label="同一按钮在黑底和深灰底上的边缘亮度分布" role="img">
+              <circle r="81"/><circle r="57"/><circle r="33"/><path d="M-86 0H86M0-86V86"/>
+              <path id="grayProfile" class="signal"/><path id="blackProfile" class="signal"/>
+              <circle r="24" class="face"/><rect x="-10" y="-8" width="20" height="16" rx="3" class="icon"/><path d="M-3-8V8" class="icon"/>
+            </svg>
+          </div>
+          <table aria-label="边缘峰值分位数，单位尼特">
+            <thead><tr><th>背景</th><th>中位数</th><th>P95</th></tr></thead>
+            <tbody><tr><th><span class="chip hot">纯黑</span></th><td id="black50"></td><td id="black95"></td></tr><tr><th><span class="chip peak">深灰</span></th><td id="gray50"></td><td id="gray95"></td></tr></tbody>
+          </table>
+        </div>
+        <p class="fine" id="rimResult"></p>
+      </div>
+      <div class="bands">
+        <h2>玻璃边缘怎样带入底色？</h2>
+        <p>移动色带，看折射如何改变轮廓内侧的颜色。两侧的高光使用同一组参数，只改变背景取样位置。</p>
+        <div class="pair" id="bands">
+          <div><div><button id="flat" aria-label="关闭折射的按钮"></button></div><span>关闭折射</span></div>
+          <div><div><button id="bent" aria-label="开启折射的按钮"></button></div><span>开启折射</span></div>
+        </div>
+        <label class="offset">色带位置<input type="range" id="offset" min="-50" max="50" value="0"></label>
+        <p class="fine">上面是可操作的网页实验。下面的实测取自「收藏」气泡靠近蓝色选项和绿色开关的两条边。</p>
+      </div>
+    </section>
+    <details id="rimDetails">
+      <summary>沿边框查看 9 个控件的实测亮度</summary>
+      <div class="rimPick">
+        <label>控件<select id="rimPart"></select></label>
+        <label>取样时刻<select id="rimFrame"></select></label>
+        <span id="rimReadout"></span>
+      </div>
+      <div class="rimPanel">
+        <section>
+          <div class="rimHeading"><h3>沿边框顺时针</h3><button type="button" id="rimPeak">定位最亮处</button></div>
+          <svg id="rimMap" viewBox="-202 -90 404 180" aria-label="沿圆形或胶囊边框查看各段高光" role="img">
+            <rect id="rimFace"/>
+            <g id="rimPoints"></g>
+            <circle id="rimSpot" r="7"/>
+            <text id="rimNit" y="1"></text>
+            <text y="23" class="unit">nit</text>
+          </svg>
+          <label class="offset" for="rimStep"><output id="rimCount" for="rimStep"></output><input id="rimStep" type="range" step="1" min="1" max="104" aria-label="高光区段"></label>
+          <p id="rimLocation" class="fine"></p>
+        </section>
+        <section>
+          <div class="rimHeading"><h3>从外向内，每像素一层</h3><output id="rimSliceValue" for="rimSlice"></output></div>
+          <div id="rimBars" aria-hidden="true"></div>
+          <label class="offset" for="rimSlice"><output id="rimDepth" for="rimSlice"></output><input id="rimSlice" type="range" min="-2" max="9" step="1" value="1" aria-label="距轮廓的像素数"></label>
+          <p class="fine">每根柱子表示整圈亮度的中位数，水平线每格 1 nit。竖虚线是轮廓，左侧两层在控件外，向右逐渐靠近内部。</p>
+        </section>
+      </div>
+      <p class="fine">从左端圆弧的顶部出发，每约 4 像素取一段。点按轮廓或移动滑块，查看每段最亮像素的坐标和亮度。为方便观察，示意图加粗了边框。所有读数均来自原片。</p>
+    </details>
+    <section class="chromatic">
+      <div>
+        <h2>从气泡边缘向内看 48 个像素</h2>
+        <p>同一组像素，在气泡出现前后分别取样。沿着色带移动游标，比较原始底色和玻璃里的颜色。</p>
+        <div id="edgePick" class="choices" aria-label="测量方向">
+          <button data-edge="0" aria-pressed="true">左沿 · 蓝色选项</button>
+          <button data-edge="1" aria-pressed="false">下沿 · 绿色开关</button>
+        </div>
+        <p class="fine" id="crestNote"></p>
+      </div>
+      <div class="samples">
+        <div class="colorRead"><span>气泡出现前</span><output id="rgbBefore" for="probe"></output></div>
+        <div class="colorLine" id="before"></div>
+        <div class="colorLine" id="after"></div>
+        <div class="colorRead"><span>气泡展开后</span><output id="rgbAfter" for="probe"></output></div>
+        <label for="probe" class="offset">距边缘 <output id="probeDepth" for="probe"></output><input type="range" id="probe" min="0" max="47" value="7" step="1"></label>
+        <p class="fine">色带显示 48 个原始像素的取样均值。RGB 按 100 nit 白点换算为 sRGB，实际发光受当前屏幕限制。</p>
+      </div>
+    </section>
+    <section class="chromatic" id="crestExperiment">
+      <div>
+        <h2>最亮的一圈，颜色从哪里来？</h2>
+        <p id="compareEdge"></p>
+        <p class="fine">首尾两行来自原片，中间四行来自 Chrome 对照实验。关掉折射后，玻璃仍有模糊和高光。开启折射后，固定在完整效果的高光位置，依次比较底色、加中性光、加带色光。</p>
+        <div class="choices" aria-label="高光所在边缘">
+          <button data-edge="0" aria-pressed="true">左沿 · 蓝色选项</button>
+          <button data-edge="1" aria-pressed="false">下沿 · 绿色开关</button>
+        </div>
+      </div>
+      <div class="samples">
+        <table id="crestTable">
+          <thead><tr><th>对照项</th><th>均色</th><th>R　G　B</th><th id="opponentHeading"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="fine" id="crestFootnote"></p>
+      </div>
+    </section>
+    <section class="chromatic" id="zones">
+      <div>
+        <h2>按下时，哪里变亮了？</h2>
+        <p>沿着几个采样时刻对照。玻璃底面是字形上、下两条窄带的中位数。亮区取按钮附近最亮的 250 个像素，外部取邻近黑底。</p>
+        <div class="choices" aria-label="按压亮度样本">
+          <button data-zone="menu" aria-pressed="true">省略号</button>
+          <button data-zone="accent" aria-pressed="false">蓝色按钮</button>
+        </div>
+        <div class="rimHeading"><h3>沿按下的边缘取样</h3><button id="edgePeak" type="button">定位最亮处</button></div>
+        <svg id="edgeMap" viewBox="-194 -90 388 180" role="img" aria-label="按压边缘亮度分布，颜色表示亮度区间">
+          <rect id="edgeFace" fill="none" stroke="#ffffff32" stroke-dasharray="4 5"/>
+          <g id="edgePoints"></g>
+          <circle id="edgeSpot" r="7"/>
+          <text id="edgeNit" y="2"></text>
+          <text y="23" class="unit">nit</text>
+        </svg>
+        <label class="offset" for="edgeStep"><output id="edgeCount" for="edgeStep"></output><input type="range" id="edgeStep" min="1" max="104" step="1" aria-label="按压边缘取样区段"></label>
+        <p class="fine" id="edgeLocation"></p>
+        <div id="spotDetail" hidden>
+          <canvas id="spotMap" width="440" height="176" role="img" aria-label="蓝色按钮上、下两条带的实测亮度，圆点以外显示拟合的光斑"></canvas>
+          <div>
+            <strong>光斑宽度 σ <output id="spread" for="contactStep"></output></strong>
+            <p id="spotNote" class="fine"></p>
+          </div>
+        </div>
+        <button id="seeContact" type="button">在上方查看这一帧 ↑</button>
+      </div>
+      <div>
+        <table aria-label="未按与按压时的分区亮度，单位为 nit">
+          <thead><tr><th>取样区域 · nit</th><th>未按下</th><th>所选帧</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">附近背景</th><td id="restBg"></td><td id="pressBg"></td></tr>
+            <tr><th scope="row">玻璃底面</th><td id="restFill"></td><td id="pressFill"></td></tr>
+            <tr><th scope="row" id="edgeA"></th><td id="restA"></td><td id="pressA"></td></tr>
+            <tr><th scope="row" id="edgeB"></th><td id="restB"></td><td id="pressB"></td></tr>
+            <tr><th scope="row">取样边缘最大值</th><td id="restPeak"></td><td id="pressPeak"></td></tr>
+            <tr><th scope="row">图标或文字亮区</th><td id="restInk"></td><td id="pressInk"></td></tr>
+          </tbody>
+        </table>
+        <label for="contactStep" class="offset">取样时刻 <output id="contactTime" for="contactStep"></output><input type="range" id="contactStep" min="0" max="3" value="3" step="1"></label>
+        <p class="fine">未按下取自片头。滑块每一步对应一帧实测值，时间间隔不等。</p>
+        <p class="fine" id="edgeScope"></p>
+        <p class="fine">图中色带按亮度着色。<span class="edgeLow">蓝色 ≤ 100</span>，<span class="edgeMid">青色 100–203</span>，<span class="edgeHigh">金色 &gt; 203 nit</span>。点按边缘，比较峰值与向内约 6 像素处的亮度。</p>
+      </div>
+    </section>
+    <details>
+      <summary>数据来源与本地对照</summary>
+      <p>界面使用可交互的 DOM 和示例文字。演示包仅保留四段录屏的时间、轮廓和亮度等数值，共 <span id="frames"></span> 帧。动作根据录屏采样和插值。按压亮斑的位置根据底面亮度估计，其他手势根据控件位移推断。切换背景只改变网页效果。</p>
+      <p>可选用右上角的「载入录屏」叠加原文件，支持一次选择四段。视频在浏览器本地解码，不会上传或保存。横屏片段可切换完整横屏和局部放大。请使用原始画幅，裁剪或转码后可能无法对齐。播放时本地解码可能落后，建议暂停逐帧看。</p>
+      <p>按 BT.2020 非恒定亮度、限幅 10 位与 ST 2084 解码。逐像素在线性光中计算亮度。图表显示全画面，所以其他文字或图形也可能成为最亮的像素。HDR 播放与输出受浏览器、系统和显示器影响。</p>
+    </details>
+    <footer><span>LiquidGlass.js</span><a href="../index.html">打开组件演示 ↗</a></footer>
+  </main>
+  <script id="series" type="application/json"></script>
+  <script id="cues" type="application/json"></script>
+  <script id="colors" type="application/json"></script>
+  <script id="tabs" type="application/json"></script>
+  <script id="crests" type="application/json"></script>
+  <script type="module" src="./phone.js"></script>
+</body></html>

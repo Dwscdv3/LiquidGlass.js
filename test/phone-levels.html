@@ -1,0 +1,79 @@
+<!doctype html><meta charset="utf-8"><title>Phone contact levels</title>
+<style>
+body{margin:0;background:#000;overflow:hidden}
+main{position:absolute;inset:0;display:grid;border-left:2vw solid magenta;border-right:2vw solid lime;
+grid-template-columns:repeat(9,1fr);justify-items:center;align-items:center}
+main[data-faces]{grid-template-columns:repeat(5,1fr)}
+main[data-faces] button:not([data-face]),main:not([data-faces]) button[data-face]{display:none}
+main[data-faces] button[data-blue]{width:116px}
+button{box-sizing:border-box;position:relative;color:#fff;border:0;padding:0;background:transparent;border-radius:99px;width:44px;height:44px}
+button[data-blue]{color:#0088ff;width:54px}
+[data-glass-content]{display:flex;justify-content:center;align-items:center}
+i{display:block;background:currentColor;width:16px;height:24px}
+main>i{width:30px;height:44px}
+</style>
+<main data-lg-theme="dark"></main>
+<script type="module">
+import {GlassButton} from '/src/liquid-glass.js';
+import {PressMotion} from '/src/motion.js';
+import {recordedFace} from '/demo/contact-reference.js';
+const parent=document.querySelector('main');
+const labels=[];
+const faces=['ref','surface','blueSurface','holdSurface','outside'];
+const controls=[];
+for(const label of ['ref','rest','symbol','accent','hold','surface','blueSurface','holdSurface','blueRest','outside','symbolText','accentText']){
+  if(!label.endsWith('Surface')&&label!=='surface')labels.push(label);
+  if(label==='ref'||label==='outside'){
+    const i=document.createElement('i');
+    i.style.color=label==='ref'?'white':'#191919';
+    parent.append(i);
+    continue;
+  }
+  const blue=['accent','hold','blueSurface','holdSurface','blueRest','accentText'].includes(label);
+  const button=document.createElement('button');
+  if(faces.includes(label))button.dataset.face=label;
+  if(blue)button.dataset.blue='';
+  if(label.includes('Text')) {
+    button.style.font='30px/1 Consolas';
+    button.textContent='█';
+  }else if(!label.toLowerCase().includes('surface'))button.innerHTML='<svg width="18" height="30" viewBox="0 0 18 30" fill="currentColor"><rect width="18" height="30"/></svg>';
+  parent.append(button);
+  const b=new GlassButton(button,{styled:false,theme:'dark',pressStyle:blue?'accent':'symbol'});
+  controls.push({b,label});
+}
+window.present=async (showFaces)=>{
+  parent.toggleAttribute('data-faces',showFaces);
+  const visible=controls.filter(({label})=>faces.includes(label)===showFaces);
+  for(const {b} of visible)b.glass.refresh();
+  const start=performance.now();
+  while(visible.some(({b})=>b.glass.state.light!=='avif')&&performance.now()-start<3200)await new Promise(r=>setTimeout(r,60));
+  for(const {b,label} of visible){
+    if(label==='rest'||label==='blueRest')continue;
+    const state=new PressMotion();state.touch(1,label.startsWith('symbol')||label==='surface');
+    if(label.startsWith('symbol')||label==='surface')state.menuStart=.115;
+    const dragged=label==='holdSurface';
+    state.advance(true,label.startsWith('hold')?2:label.startsWith('symbol')||label==='surface'?.133:.32,
+      recordedFace(dragged?16/27.8:0,dragged?1/27.8:0));
+    // Fitted radiance centres at 2126/600 s and 2839/600 s. Limit the
+    // dragged sample to the same range as a live pointer.
+    const focus=dragged?[.96,.93]:label==='blueSurface'?[.533,.568]:label==='surface'?[.25,.5]:[.5,.5];
+    b.glass.feedback.present(state,...focus);
+  }
+  if(showFaces)window.positionFaces(0,0);
+  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+  return visible.every(({b})=>b.glass.state.light==='avif')?'avif':'sdr';
+};
+// Match the middle of each third of the two text-free strips in
+// phone-hdr.py. Keep the measuring row still and move only the blank samples.
+window.positionFaces=(horizontal,vertical)=>{
+  for(const {b,label} of controls){
+    if(!faces.includes(label))continue;
+    const button=parent.querySelector('[data-face="'+label+'"]');
+    const m=b.glass.face;
+    const blue=button.hasAttribute('data-blue');
+    button.style.left=-horizontal*(blue?52:21)/3-(m?.[4]??0)+'px';
+    button.style.top=-vertical*(blue?43:30)/3-(m?.[5]??0)+'px';
+  }
+};
+window.result={labels,faces,rgb:true,light:await window.present(false)};
+</script>

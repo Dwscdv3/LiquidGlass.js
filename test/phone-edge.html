@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Contact edge radiance</title>
+<style>
+  body {margin:0;background:black;overflow:hidden}
+  main {position:absolute;inset:0;display:grid;border-left:2vw solid magenta;border-right:2vw solid lime;
+    grid-template-columns:repeat(9,minmax(0,1fr))}
+  section {position:relative;overflow:hidden}
+  i {display:block;position:absolute;inset:0;background:white}
+  section > div {position:absolute;left:50%;top:50%;transform:translate3d(calc(-50% + var(--shift,0px)),-50%,0) rotate(var(--angle,0deg))}
+  button {box-sizing:border-box;display:block;position:relative;color:#fff;border:0;padding:0;background:transparent;border-radius:99px;width:44px;height:44px}
+  button[data-blue] {color:#0088ff;width:116px}
+  main:not(.flat) section:has(button)::after {content:"";position:absolute;inset:0 calc(50% - var(--inside,0px)) 0 0;background:black}
+  main.flat {border:0;grid-template-columns:repeat(4,1fr)}
+  main.flat div {transform:translate(-50%,-50%)}
+  main.register {border-left:2vw solid magenta;border-right:2vw solid lime}
+  #profile {width:608px;height:96px;inset:auto}
+  #profile::before,#profile::after {position:absolute;top:44px;width:8px;height:8px;content:''}
+  #profile::before {right:100%;background:magenta;box-shadow:-8px 0 #fff}
+  #profile::after {left:100%;background:lime}
+  .bare [data-glass-crest] {display:none !important}
+</style>
+<main data-lg-theme="dark"></main>
+<script type="module">
+  import { GlassButton } from '/src/liquid-glass.js';
+  import { PressMotion } from '/src/motion.js';
+  import { recordedFace } from '/demo/contact-reference.js';
+  const main=document.querySelector('main');
+  const flat=new URLSearchParams(location.search).has('flat');
+  const profile=new URLSearchParams(location.search).has('profile');
+  main.classList.toggle('flat', flat||profile);
+  main.classList.toggle('register',profile);
+  // Point each selected normal to the right so a single horizontal scan
+  // can cross just that edge. The left half is occluded after compositing.
+  const angles=flat||profile ? {idle:0,symbol:0,flash:0,hold:0} :
+    {ref:0,axis:90,nw:135,se:-45,dim:45,flashTop:90,flashBottom:-90,holdTop:90,holdBottom:-90};
+  const labels=Object.keys(angles);
+  const controls=[];
+  for(const [label,angle] of Object.entries(angles)){
+    const block=document.createElement('section');
+    main.append(block);
+    if(label==='ref'){
+      block.append(document.createElement('i'));
+      continue;
+    }
+    const wrap=document.createElement('div'), button=document.createElement('button');
+    const blue=/^(flash|hold)/.test(label);
+    const held=label.startsWith('hold');
+    block.append(wrap);
+    wrap.style.setProperty('--angle',angle+'deg');
+    if(blue)button.dataset.blue='';
+    wrap.append(button);
+    const {glass}=new GlassButton(button,{styled:false,theme:'dark',pressStyle:blue?'accent':'symbol',light:flat?'sdr':'auto'});
+    controls.push({button,glass,label,blue,held});
+  }
+  const start=performance.now();
+  if(matchMedia('(dynamic-range:high)').matches&&!flat){
+    while(controls.some(({glass})=>glass.state.light!=='avif')&&performance.now()-start<3500)await new Promise(r=>setTimeout(r,80));
+  }
+  window.present=(mode='pressed',options={})=>{
+    for(const {button,glass:g,blue,held,label} of controls){
+      g.set(options);
+      const state=new PressMotion();
+      if(label!=='idle'&&mode!=='rest'){
+        state.touch(1,!blue);
+        const second=mode==='second';
+        const elapsed = Number.isFinite(mode)?(mode-1194)/600:(second?86:80)/600;
+        if(!blue)state.menuStart=(second?86:80)/600-.018;
+        state.advance(true,held?2:blue?.32:elapsed,recordedFace(held?16/27.8:0,held?1/27.8:0));
+      }
+      g.feedback.present(state,...(held?[.96,.93]:blue?[.533,.568]:mode==='second'?[.36,.615]:[.25,.50]));
+      button.style.left=-(g.face?.[4]??0)+'px';
+      button.style.top=-(g.face?.[5]??0)+'px';
+      if(!flat&&!profile)button.closest('section').style.setProperty('--inside',((g.face?.[3]??1)*22-2.4)+'px');
+    }
+  };
+  window.controls=controls;
+  window.present();
+  window.shift=(shift,bare)=>{
+    main.style.setProperty('--shift',shift/devicePixelRatio+'px');
+    main.classList.toggle('bare',bare);
+  };
+  window.placeProfile=offset=>{
+    if(!profile||devicePixelRatio!==3||innerWidth<644||innerHeight<120)throw Error('Unexpected fixture scale or size');
+    main.classList.remove('register');
+    main.id='profile';
+    main.style.top=Math.round((innerHeight/2-48+offset)*3)/3+'px';
+    main.style.left=Math.round((innerWidth/2-304)*3)/3+'px';
+    window.present();
+  };
+  window.result={labels,viewport:[innerWidth,innerHeight],scale:devicePixelRatio,rgb:true,light:controls[0].glass.state.light};
+</script>

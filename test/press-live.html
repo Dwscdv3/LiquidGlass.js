@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Control light isolation</title>
+<style>
+body{margin:0;background:#212127}
+main{position:absolute;display:grid;inset:16% 0;border-left:2vw solid #f0f;border-right:2vw solid #0f0;grid-template-columns:repeat(7,1fr);background:#999;align-items:center}
+button{width:100%;height:138px;border:none;background:none;border-radius:70px;padding:0}
+#subject{grid-column:2/5}
+#other{grid-column:6/8}
+span[data-glass-content]{display:flex;height:80px;align-items:stretch}
+i{flex:1;display:block;margin:0 2%;background:white}
+i:nth-child(2){background:#888}
+i.none{background:none}
+</style>
+<main>
+  <button id="subject"><span data-glass-content><i></i><i></i><i class="none"></i></span></button>
+  <button id="other"><span data-glass-content><i></i><i></i></span></button>
+</main>
+<script type="module">
+import { LiquidGlass } from '/src/liquid-glass.js';
+const a=new LiquidGlass(document.querySelector('#subject'),{refraction:16,bezel:14});
+const b=new LiquidGlass(document.querySelector('#other'),{refraction:16,bezel:14});
+const start=performance.now();
+while((a.state.light!=='avif'||b.state.light!=='avif')&&performance.now()-start<3600) await new Promise(r=>setTimeout(r,80));
+window.result={labels:['pageLeft','iconWhite','iconGray','surface','pageRight','otherWhite','otherGray'],light:a.state.light};
+</script>

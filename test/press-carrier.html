@@ -1,0 +1,45 @@
+<!doctype html><meta charset="utf-8"><title>Probe translucent backdrop composition</title>
+<style>
+body{margin:0;background:black}
+main{display:grid;grid-template-columns:repeat(14,1fr);position:absolute;inset:0;border-left:2vw solid magenta;border-right:2vw solid lime;justify-items:center;align-items:center}
+button{padding:0;color:#0088ff;border:none;background:none;width:44px;height:60px;position:relative;border-radius:15px}
+[data-glass-content]{display:block;position:relative;z-index:1;color:#0088ff}
+</style><main></main>
+<script type="module">
+import {GlassButton} from '/src/liquid-glass.js';
+import {white4x,white8x} from '/src/white.js';
+const main=document.querySelector('main'),labels=[];
+for(const key of ['white','empty','plain','active','bare','rootzero','opaque','blur','alpha','base','lighten','blend','stack','group']){
+ const b=document.createElement('button');
+ main.append(b);
+ labels.push(key);
+ if(key==='white'){b.style.background='white';continue;}
+ const {glass:g}=new GlassButton(b,{theme:'dark',styled:false,light:'sdr'});
+ const l=g.feedback.light;
+ const c=b.querySelector('[data-glass-content]');
+ if(key==='empty')continue;
+ if(key==='active')g.root.style.transform='scale(1.05)';
+ if(key==='bare')b.style.zIndex='auto';
+ if(key==='rootzero')g.root.style.zIndex='0';
+ if(key==='opaque')g.glow.style.background='#191919',g.glow.style.opacity=1;
+ if(key==='blur')g.set({lens:'css',blur:2});
+ if(key==='alpha')g.glow.style.background='#191919',g.glow.style.opacity=.9;
+ if(key==='base')g.backdrop.pane.style.backgroundColor='#191919';
+ if(key==='lighten')g.glow.style.cssText+=';opacity:1;mix-blend-mode:lighten;background:#191919';
+ if(key==='blend'||key==='stack'){
+  c.style.height='36px';
+  c.style.background='url('+white4x+') center/cover,'+(key==='stack'?'url('+white8x+') center/cover,':'')+'#0088ff';
+  c.style.backgroundBlendMode='multiply';
+  continue;
+ }
+ if(key==='group'){
+   g.root.style.isolation='isolate';
+   g.root.append(l);
+ }
+ l.style.mixBlendMode='multiply';
+ l.style.opacity=1;
+ l.style.background='url('+white4x+') center/cover';
+}
+await new Promise(done=>setTimeout(done,280));
+window.result={labels,rgb:true};
+</script>

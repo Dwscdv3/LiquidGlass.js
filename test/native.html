@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>DOM host contract</title>
+<link rel="stylesheet" href="/dist/liquid-glass.css">
+<style>
+body{margin:16px;background:#e8f0ff}
+form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;background:white;border-radius:24px;padding:28px}
+form>div{min-width:0}
+.night{background:#11131f;padding:18px;border-radius:20px}
+</style>
+<body>
+<form id="ui" class="lg-ui" data-lg-theme="light">
+  <div><button type="button" data-lg="button" id="caption"><b>编辑</b></button></div>
+  <div><button type="button" id="launch" data-lg="menu" aria-controls="menu">账户</button>
+  <div id="menu" hidden><button type="button">第一个</button><button type="button" disabled>禁用</button><button type="button" id="chosen">最后一个</button></div></div>
+  <div><button type="button" data-lg="button" id="dialog-trigger" data-lg-open="dialog">选项</button>
+  <dialog data-lg="alert" id="dialog" aria-label="继续"><button type="button" data-lg-dismiss="ok">完成</button></dialog></div>
+  <label>开关<input data-lg="switch" type="checkbox" name="visible" checked></label>
+  <label>大小<input data-lg="slider" type="range" name="size" min="10" max="200" value="50"></label>
+  <label>数量<input data-lg="stepper" type="number" name="qty" min="1" max="5" value="2"></label>
+  <div><select aria-label="语言" name="locale" data-lg="picker"><option value="zh">汉语</option><option disabled>法语</option><option value="ja">日语</option></select></div>
+  <div><select aria-label="多选" name="many" multiple data-lg="picker"><option selected value="one">一</option><option value="two">二</option></select></div>
+  <div><input aria-label="生日" name="date" type="date" data-lg="date" min="2024-02-10" max="2024-03-21" value="2024-02-28"></div>
+  <div data-lg="segment" class="origin" id="choice" dir="rtl"><button type="button">甲</button><button type="button" disabled>乙</button><button type="button">丙</button></div>
+  <div><input name="query" data-lg="search" type="search" value="hello" aria-label="搜索"></div>
+  <div><button type="reset" id="reset">还原</button></div>
+  <div class="night lg-ui" data-lg-theme="dark"><button type="button" id="noir" data-lg="popover" aria-controls="popover">检查器</button><div id="popover" hidden><input aria-label="输入"><button type="button" data-lg-dismiss>完成</button></div></div>
+  <div id="view" data-lg="pages"><div>一</div><div inert>二</div></div>
+  <div data-lg="list" id="list"><button type="button">一个</button><button type="button">两个</button></div>
+  <div id="dynamic"></div>
+</form>
+<script src="/dist/liquid-glass.global.js"></script>
+<script>
+const form=document.querySelector('form');
+const lang=form.elements.locale;
+const original={lang,first:document.querySelector('#caption b')};
+let chooser=0;
+document.querySelector('#chosen').addEventListener('click',()=>chooser++);
+const mount=()=>window.ui=LiquidGlassJS.enhance(form);
+mount();
+</script></body></html>

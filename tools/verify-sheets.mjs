@@ -1,0 +1,266 @@
+import { serve } from './serve.mjs';
+import { browsers } from './browsers.mjs';
+import { mkdir } from 'node:fs/promises';
+import assert from 'node:assert/strict';
+import { PNG } from 'pngjs';
+const { server, url } = await serve();
+await mkdir('.test-output', { recursive: true });
+try {
+  await browsers(async (browser, key) => {
+    const p = await browser.newPage({
+      viewport: { width: 424, height: 830 },
+      hasTouch: true,
+      colorScheme: 'light',
+    });
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(e.stack));
+    p.setDefaultTimeout(6200);
+    const d = p.locator('dialog'),
+      grip = p.locator('.lg-grip');
+    // Avoid Playwright's default temporary caret-color style on native inputs.
+    const shot = async (name) => {
+      await p.waitForTimeout(100);
+      return p.screenshot({ caret: 'initial', path: '.test-output/' + key + '-sheet-' + name + '.png' });
+    };
+    const rest = async () => {
+      await p.waitForFunction(
+        () => !sheet.sheet.raf && !sheet.sheet.drag && sheet.animation?.playState !== 'running'
+      );
+    };
+    const height = async () => Math.round((await d.boundingBox()).height);
+    const hold = async () => {
+      const b = await grip.boundingBox();
+      const x = b.x + b.width / 2,
+        y = b.y + b.height / 2;
+      await p.mouse.move(x, y);
+      await p.mouse.down();
+      return (dy) => p.mouse.move(x, y + dy, { steps: 6 });
+    };
+    try {
+      await p.goto(url + '/test/blank.html');
+      await p.addStyleTag({ url: url + '/src/liquid-glass.css' });
+      await p.addStyleTag({
+        content: `body{margin:0;height:100dvh;background:repeating-linear-gradient(132deg,#c43355 0 37px,#5741aa 37px 101px,#3cb1c7 101px 195px)}
+ #launch{position:absolute;bottom:36px;right:35px;background:white;border:none;padding:10px 18px;border-radius:30px}
+ .lg-overlay{--lg-paper:light-dark(#ffffff99,#252530c4)}input{font:inherit;width:100%;padding:10px 14px;border:1px solid #8993a530;border-radius:15px;background:var(--lg-fill);margin-bottom:18px}`,
+      });
+      await p.evaluate(async () => {
+        const { GlassDialog } = await import('/src/liquid-glass.js');
+        document.body.innerHTML = `<button id="launch">编辑</button><dialog id="edit" aria-labelledby="title"><h2 id="title">编辑相册</h2><p>向上拖动手柄展开，向下拖动收起。</p><form method="dialog"><input aria-label="名称" required value="夏日"><div class="lg-actions"><button id="cancel" type="button" data-lg-dismiss="cancel">取消</button><button value="ok" id="save" data-primary>保存</button></div></form></dialog>`;
+        const dialog = document.querySelector('dialog');
+        window.template = dialog.cloneNode(true);
+        window.events = [];
+        window.sheet = new GlassDialog(dialog, { detent: 'medium' });
+        dialog.addEventListener(
+          'glassopen',
+          () => {
+            const a = sheet.animation;
+            a.pause();
+            a.currentTime = 0;
+            window.openFrame = {
+              start: dialog.getBoundingClientRect().top,
+              height: innerHeight,
+              keys: a.effect.getKeyframes(),
+            };
+            a.play();
+          },
+          { once: true }
+        );
+        for (const type of ['glassopen', 'glassdetent', 'glassclose'])
+          dialog.addEventListener(type, (e) => events.push([type, e.detail.value]));
+        document.querySelector('#launch').onclick = (e) => sheet.show(e.currentTarget);
+      });
+      await p.click('#launch');
+      await rest();
+      const opening = await p.evaluate(() => openFrame);
+      assert(
+        opening.start >= opening.height && opening.keys.length === 3 && !opening.keys[0].clipPath,
+        JSON.stringify(opening)
+      );
+      const medium = await height();
+      assert(Math.abs(medium - 432) <= 2);
+      const color = () => d.evaluate((e) => getComputedStyle(e).backgroundColor);
+      const smallColor = await color();
+      const a = PNG.sync.read(await shot('medium'));
+      const filter = await d.evaluate((e) => {
+        const f = getComputedStyle(e).backdropFilter;
+        e.style.backdropFilter = f.replace(/url\(.*\)/, '');
+        return f;
+      });
+      assert(filter.includes('url('));
+      const b = PNG.sync.read(await shot('plain'));
+      let pixels = 0;
+      for (let i = 0; i < a.data.length; i += 4) if (Math.abs(a.data[i] - b.data[i]) > 5) pixels++;
+      console.log(key, 'sheet displacement', pixels);
+      assert(pixels > 200, 'No visible glass displacement');
+      await d.evaluate((e) => e.style.removeProperty('backdrop-filter'));
+      const scrollEdges = async (theme) => {
+        // Force overflow and actually move the inner scroller. The rim,
+        // optics extent and handle all belong to the stationary frame.
+        const info = await d.evaluate((host) => {
+          const scroll = host.querySelector('.lg-sheet-scroll');
+          const originalWidth = scroll.clientWidth;
+          const extra = document.createElement('div');
+          extra.id = 'extra';
+          extra.style.cssText =
+            'height:1450px;background:repeating-linear-gradient(#aaa3 0 10px,transparent 10px 48px)';
+          scroll.append(extra);
+          const rim = getComputedStyle(host, '::after');
+          const grip = host.querySelector('.lg-grip');
+          return [
+            host.clientWidth,
+            host.offsetWidth,
+            scroll.scrollHeight,
+            scroll.clientHeight,
+            parseFloat(rim.width),
+            parseFloat(rim.opacity),
+            grip.getBoundingClientRect().top,
+            host.querySelector('feImage').getAttribute('width'),
+            originalWidth,
+            scroll.clientWidth,
+            scroll.offsetWidth,
+          ];
+        });
+        assert.equal(info[0], info[1], theme + ' outer scrollbar');
+        assert.equal(info[8], info[9], theme + ' content width changed');
+        assert.equal(info[9], info[10], theme + ' inner scrollbar gutter');
+        await d.locator('.lg-scroll-thumb').waitFor({ state: 'visible' });
+        const inset = await d.evaluate((host) => {
+          const r = host.getBoundingClientRect(),
+            grip = host.querySelector('.lg-grip').getBoundingClientRect();
+          const b = host.querySelector('.lg-scrollbar').getBoundingClientRect();
+          const t = host.querySelector('.lg-scroll-thumb').getBoundingClientRect();
+          return { start: b.top - grip.bottom, inset: r.right - t.right, foot: r.bottom - b.bottom };
+        });
+        assert(
+          inset.start >= -0.5 && inset.inset >= 5 && inset.inset <= 7 && inset.foot > 15,
+          JSON.stringify(inset)
+        );
+        assert(info[2] > info[3] + 900);
+        assert(Math.abs(info[4] - info[0]) < 1);
+        assert.equal(
+          info[5],
+          theme === 'dark'
+            ? 0.97
+            : await p.evaluate(() => (matchMedia('(dynamic-range: high)').matches ? 0.48 : 0.9))
+        );
+        assert.equal(parseFloat(info[7]), info[0]);
+        const before = PNG.sync.read(await shot(theme + '-scroll-top'));
+        await p.locator('.lg-sheet-scroll').evaluate((s) => {
+          s.scrollTop = 579;
+        });
+        const after = PNG.sync.read(await shot(theme + '-scroll-mid'));
+        const moved = await d.evaluate((h) => [
+          h.scrollTop,
+          h.querySelector('.lg-sheet-scroll').scrollTop,
+          h.querySelector('.lg-grip').getBoundingClientRect().top,
+        ]);
+        assert.deepEqual(moved, [0, 579, info[6]]);
+        const b = await d.boundingBox();
+        let edge = 0,
+          inside = 0;
+        for (let j = Math.ceil(b.y) + 2; j < b.y + b.height - 2; j++)
+          for (let i = Math.ceil(b.x); i < b.x + b.width; i++) {
+            const t = 4 * (j * before.width + i);
+            if (Math.abs(before.data[t] - after.data[t]) < 4) continue;
+            if (Math.min(i - b.x, b.x + b.width - i, j - b.y, b.y + b.height - j) < 6) edge++;
+            else inside++;
+          }
+        assert(inside > 800 && edge < 12, JSON.stringify({ theme, inside, edge }));
+        await p.locator('#extra').evaluate((e) => e.remove());
+        await p.locator('.lg-sheet-scroll').evaluate((s) => {
+          s.scrollTop = 0;
+        });
+      };
+      await scrollEdges('light');
+      const move = await hold();
+      await move(-123);
+      assert((await height()) > medium + 104 && (await height()) < medium + 140);
+      await shot('pull');
+      await p.mouse.up();
+      await rest();
+      assert.equal(await d.getAttribute('data-detent'), 'large');
+      assert((await height()) >= 780);
+      assert.notEqual(await color(), smallColor);
+      await shot('large');
+      const lower = await hold();
+      await lower(143);
+      await p.waitForTimeout(165);
+      await p.mouse.up();
+      await rest();
+      assert.equal(await height(), medium);
+      await grip.focus();
+      await p.keyboard.press('ArrowUp');
+      await rest();
+      assert.equal(await d.getAttribute('data-detent'), 'large');
+      await p.keyboard.press('ArrowDown');
+      await rest();
+      await p.emulateMedia({ colorScheme: 'dark' });
+      await p.waitForSelector('dialog[data-theme=dark]');
+      assert.equal(await d.getAttribute('data-theme'), 'dark');
+      await shot('dark');
+      await scrollEdges('dark');
+      await p.locator('input').focus();
+      await p.keyboard.press('Control+a');
+      await p.keyboard.press('Backspace');
+      await p.click('#save');
+      assert(await d.isVisible());
+      await p.locator('input').focus();
+      await p.keyboard.insertText('夏日海边');
+      await p.click('#save');
+      await d.waitFor({ state: 'hidden' });
+      assert.equal(await d.evaluate((e) => e.returnValue), 'ok');
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'launch');
+      await p.click('#launch');
+      await rest();
+      await p.evaluate(() =>
+        document
+          .querySelector('dialog')
+          .addEventListener('glassbeforeclose', (e) => e.preventDefault(), { once: true })
+      );
+      const prevented = await hold();
+      await prevented(169);
+      await p.mouse.up();
+      await rest();
+      assert(await d.isVisible());
+      assert.equal(await height(), medium);
+      const leave = await hold();
+      await leave(175);
+      await p.mouse.up();
+      await d.waitFor({ state: 'hidden' });
+      await p.emulateMedia({ reducedMotion: 'reduce' });
+      await p.tap('#launch');
+      await p.tap('.lg-grip');
+      assert.equal(await d.getAttribute('data-detent'), 'large');
+      await p.setViewportSize({ width: 360, height: 640 });
+      await p.waitForTimeout(100);
+      assert((await height()) < 610);
+      await p.keyboard.press('Escape');
+      await d.waitFor({ state: 'hidden' });
+      await p.evaluate(() => sheet.destroy());
+      const tree = await d.evaluate((e) => ({
+        ok: e.isEqualNode(template),
+        current: e.outerHTML,
+        before: template.outerHTML,
+        events,
+      }));
+      assert(tree.ok, JSON.stringify(tree).slice(0, 2100));
+      assert.deepEqual(errors, []);
+      console.log(
+        key,
+        'sheet drag, detents, reverse, cancel, form validation, focus, reduced motion, cleanup OK'
+      );
+    } catch (error) {
+      await shot('error');
+      console.log(
+        errors,
+        await d.evaluate((el) => [el.dataset.state, el.dataset.detent, el.clientHeight, window.events])
+      );
+      throw error;
+    } finally {
+      await p.close();
+    }
+  });
+} finally {
+  server.close();
+}

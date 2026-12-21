@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Anchored refraction</title>
+<style>
+body{margin:0;background:repeating-linear-gradient(90deg,#191919 0 6px,#f8f8f8 6px 12px);display:flex}
+main{width:480px;height:320px;display:grid;place-items:center}
+button{display:block;width:216px;height:104px;background:transparent;border:0;border-radius:60px;touch-action:none}
+</style>
+<main><button id="glass"></button></main>
+<main><button id="flat"></button></main>
+<script type=module>
+import {LiquidGlass} from '/src/liquid-glass.js';
+const options={blur:0,refraction:30,bezel:21,shine:0,light:'sdr'};
+const flat=new LiquidGlass(document.querySelector('#flat'),{...options,lens:'css',interactive:false});
+const glass=new LiquidGlass(document.querySelector('#glass'),options);
+// Two copies of exactly the same pattern and material. Only the left one
+// has a displacement map. No filter changes between press and release.
+glass.onMotion=()=>{flat.root.style.transform=glass.root.style.transform;};
+window.glass=glass;
+</script>

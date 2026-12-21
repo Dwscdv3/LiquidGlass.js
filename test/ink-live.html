@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>Spatial ink luminance</title>
+<link rel="stylesheet" href="../src/liquid-glass.css">
+<style>
+body {margin:0;background:black;overflow:hidden;--lg-scale:1}
+main {position:absolute;inset:0;margin-inline:auto;display:grid;border-left:2vw solid magenta;border-right:2vw solid lime;place-items:center}
+main::before {content:"";position:absolute;top:40%;height:20%;width:24px;left:0;background:white}
+#subject {border:0;background:none;box-sizing:border-box;position:relative;width:196px;height:44px;margin:0;padding:0;color:#0088ff;border-radius:30px;font:21px/1.2 Consolas}
+[data-glass-content] {white-space:pre}
+</style>
+<main data-lg-theme="dark"><button id="subject">███       ███</button></main>
+<script type="module">
+import {GlassButton} from '/src/liquid-glass.js';
+// Two solid glyph runs. WGC averages five pixels through each stroke and
+// the same five through its undercoat with the entire label hidden.
+const n=Math.min(49,2*Math.floor((innerWidth*.94/24-1)/2)+1);
+window.registerInk=()=>{document.querySelector('main').style.width=n*24+'px';};
+// Keep compositor timestamps available even on a motionless hold.
+// This dot lives well outside the measured row and the material.
+const marker=document.createElement('i');
+marker.style.cssText='position:fixed;left:0;top:3px;width:2px;height:2px;background:white';
+document.body.append(marker);
+marker.animate([{opacity:.1},{opacity:1}],{duration:99,iterations:Infinity});
+subject.addEventListener('pointerdown',()=>{window.down=Date.now()});
+const button=new GlassButton(subject,{styled:false,theme:'dark',pressStyle:'accent'});
+const g=window.glass=button.glass;
+await document.fonts.ready;
+const start=performance.now();
+while(g.state.light!=='avif' && performance.now()-start<3900)await new Promise(r=>setTimeout(r,70));
+const labels=Array.from({length:n},(_,i)=>i===0?'ref':String(i-Math.floor(n/2)));
+window.result={labels,rgb:true,light:g.state.light,scale:devicePixelRatio};
+</script>

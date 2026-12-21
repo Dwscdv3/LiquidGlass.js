@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f6f7f9">
+  <title>LiquidGlass.js · 玻璃材质实验室</title>
+  <link rel="stylesheet" href="./demo/style.css">
+  <link rel="stylesheet" href="./src/liquid-glass.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 40 43" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="drop" x1=".16" y1="1" x2=".83" y2=".06">
+          <stop stop-color="#3831d8"/><stop offset=".35" stop-color="#2786ff"/><stop offset=".65" stop-color="#7bccff"/><stop offset=".88" stop-color="#cf9afe"/><stop offset="1" stop-color="#ffa1be"/>
+        </linearGradient>
+      </defs>
+      <path fill="url(#drop)" d="M23.6 2C21.9.25 20 .8 18.6 2.3 11.7 10.6 3.8 18.3 3.8 25.4a16.2 16.2 0 1 0 32.4 0C36.2 18.8 30.5 10.8 23.6 2Z"/>
+      <path fill="#fff" opacity=".74" d="M10.6 15Q1 29 14.7 35.7C6.8 27.6 23.3 27.3 24 15c-3.1 9.3-19 12.2-13.4 0Z"/>
+      <path d="M32 20C36 30 26 39 18 38" stroke="white" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>
+    <h1>LiquidGlass<span>.js</span></h1>
+  </div>
+  <nav aria-label="视图">
+    <button aria-pressed="true" data-page="lab">材质实验室</button>
+    <button aria-pressed="false" data-page="motion">液态动效</button>
+    <button aria-pressed="false" data-page="components">组件库</button>
+    <button aria-pressed="false" data-page="hdr">HDR 对照</button>
+  </nav>
+  <div class="demo-actions">
+    <select id="appearance" aria-label="外观">
+      <option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
+    </select>
+    <button class="code" id="code"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-14-4 18"/></svg>接入代码</button>
+  </div>
+</header>
+<main>
+<section id="lab" aria-label="材质实验室">
+  <div class="preview">
+    <div id="stage" class="stage">
+      <div id="surface" data-scene="0">
+        <canvas class="art"></canvas>
+        <div class="feed" tabindex="0" role="region" aria-label="可滚动网页列表"></div>
+      </div>
+      <div id="glass" tabindex="0" role="button" aria-label="按住向四周拉伸，松开复原">
+        <div class="glass-content" data-glass-content><svg viewBox="0 0 36 36" aria-hidden="true" fill="currentColor">
+          <path d="M15.6 5.2c.25-1.3 2-1.3 2.3 0 1.7 8.5 3.4 10.4 11.5 12.2 1.3.3 1.3 2 0 2.3-8.1 1.8-9.8 3.6-11.5 12.2-.3 1.3-2 1.3-2.3 0-1.7-8.6-3.5-10.4-11.6-12.2-1.2-.3-1.2-2 0-2.3C12.1 15.6 13.9 13.7 15.6 5.2Z"/>
+          <path d="M29 1c1.1 4.9 1.3 5.1 6 6-4.7 1-5 1.3-6 6-1-4.7-1.3-5-6-6 4.7-.9 5-1.1 6-6Z"/>
+        </svg><span>Liquid Glass</span></div>
+      </div>
+      <div class="scene-top">
+        <span id="scene-name">01　流光</span>
+        <div>
+          <button id="text-toggle" class="icon" aria-label="隐藏镜片文字" title="显示或隐藏文字" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 7V4h14v3M10 4v16m-3 0h6m1-8h8m-4 0v8m-2 0h4"/></svg></button>
+          <button id="fullscreen" class="icon" aria-label="全屏" title="切换全屏"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
+        </div>
+      </div>
+      <div class="scene-picker" role="group" aria-label="测试背景">
+        <button class="sunset" data-scene="0" aria-label="流光" title="流光" aria-pressed="true"></button>
+        <button class="grid" data-scene="1" aria-label="坐标网格" title="坐标网格" aria-pressed="false"></button>
+        <button class="list" data-scene="2" aria-label="网页列表" title="网页列表" aria-pressed="false"></button>
+        <button class="white" data-scene="3" aria-label="纯白" title="纯白" aria-pressed="false"></button>
+        <button class="dark" data-scene="4" aria-label="深色" title="深色" aria-pressed="false"></button>
+        <button class="stripes-vertical" data-scene="5" aria-label="竖向条纹" title="竖向条纹 · 检查上下边缘" aria-pressed="false"></button>
+        <button class="stripes-horizontal" data-scene="6" aria-label="横向条纹" title="横向条纹 · 检查左右边缘" aria-pressed="false"></button>
+      </div>
+    </div>
+    <div class="caption">
+      <span><svg viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3m0 14-3 3-3-3M5 9l-3 3 3 3m14-6 3 3-3 3"/></svg><span id="hint">按住向四周拉伸，松开复原</span></span>
+      <span><button id="position" aria-pressed="false">调整位置</button><button id="recenter">居中</button></span>
+    </div>
+  </div>
+  <aside>
+    <div class="heading"><h2>材质设置</h2><button id="reset"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 .6 5"/></svg>重置</button></div>
+    <div class="segment" role="group" aria-label="材质">
+      <button data-variant="clear" aria-pressed="true">透明 Clear</button>
+      <button data-variant="regular" aria-pressed="false">常规 Regular</button>
+    </div>
+    <div class="shapes"><span>镜片形状</span><button id="inspect-corner" hidden aria-haspopup="dialog" aria-controls="curve-dialog">放大对照</button>
+      <div class="shape-group" role="group" aria-label="镜片形状">
+        <button data-shape="pill" aria-label="胶囊" aria-pressed="true"><svg viewBox="0 0 28 22"><rect x="2" y="4" width="24" height="14" rx="7"/></svg></button>
+        <button data-shape="box" aria-label="连续曲线" title="连续曲线与普通圆角对比" aria-pressed="false"><svg viewBox="0 0 28 22"><path d="M14 3 C22 3 24 4 24 11 S22 19 14 19 4 18 4 11 6 3 14 3Z"/></svg></button>
+        <button data-shape="circle" aria-label="圆形" aria-pressed="false"><svg viewBox="0 0 28 22"><circle cx="14" cy="11" r="8"/></svg></button>
+      </div>
+    </div>
+    <div class="sliders">
+      <label id="smoothing" hidden>曲率过渡<output for="cornerSmoothing"></output><input id="cornerSmoothing" type="range" min="0" max="1" step=".01"></label>
+      <label>折射强度<output for="refraction"></output><input id="refraction" type="range" min="0" max="65" step="1"></label>
+      <label>边缘宽度<output for="bezel"></output><input id="bezel" type="range" min="3" max="48" step="1"></label>
+      <label>模糊半径<output for="blur"></output><input id="blur" type="range" min="0" max="16" step=".1"></label>
+      <label>高光强度<output for="shine"></output><input id="shine" type="range" min="0" max="1" step=".01"></label>
+      <label>HDR 峰值<output for="peak"></output><input id="peak" type="range" min="1" max="4" step=".1"></label>
+    </div>
+    <div class="routes">
+      <label>背景渲染<select id="route">
+        <option value="auto">自动 · DOM 优先</option>
+        <option value="css">CSS 模糊</option>
+        <option value="svg">SVG 实时折射</option>
+        <option value="snapshot">html2canvas + WebGL</option>
+        <option value="gpu">WebGPU 画布</option>
+        <option value="html">HTML-in-Canvas + GPU</option>
+      </select></label>
+      <label>高光渲染<select id="light">
+        <option value="auto">自动</option>
+        <option value="sdr">SDR 白色</option>
+        <option value="css">CSS HDR · 实验</option>
+        <option value="avif">HDR AVIF 遮罩</option>
+        <option value="gpu">WebGPU 线性光</option>
+      </select></label>
+    </div>
+  </aside>
+  <div class="status" role="status">
+    <div><i id="lamp"></i><strong id="active"></strong><span id="note"></span></div>
+    <button id="capture" hidden>刷新快照</button>
+  </div>
+</section>
+<section id="motion" aria-label="液态动效" hidden>
+  <div class="motion-stage">
+    <canvas id="motion-art" aria-hidden="true"></canvas>
+    <section class="motion-row">
+      <h2>01　原位拉伸</h2>
+      <button id="motion-grid" aria-pressed="false">折射网格</button>
+      <button id="share" aria-label="分享按钮示例，按住向外拉伸">
+        <span data-glass-content><svg viewBox="0 0 24 24"><path d="M8 9H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg></span>
+      </button>
+      <button id="stretch" aria-label="播放按钮示例，按住向外拉伸">
+        <span data-glass-content><svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4.6c0-1.5 1.6-2.3 2.9-1.6l12.2 7.4c1.3.8 1.3 2.4 0 3.2L7.9 21C6.6 21.7 5 20.9 5 19.4z"/></svg>播放</span>
+      </button>
+    </section>
+    <section class="motion-row">
+      <h2>02　融球与分离</h2>
+      <div id="pair">
+        <button id="merge-main" aria-label="切换融合与分离">
+            <span data-glass-content>
+          <svg viewBox="0 0 24 24"><path d="M5 3v10m0 4v4m7-18v4m0 4v10m7-18v10m0 4v4"/><circle cx="5" cy="15" r="2"/><circle cx="12" cy="9" r="2"/><circle cx="19" cy="15" r="2"/></svg>
+            <span>工具箱</span></span>
+        </button>
+          <button id="merge-dot" data-glass-handle aria-label="左右拖动或点击分离">
+            <span data-glass-content><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></span>
+        </button>
+      </div>
+    </section>
+    <section class="motion-row">
+      <h2>03　标签栏透镜</h2>
+      <div id="tabs" role="group" aria-label="可拖动的标签栏">
+        <button><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9h-6v-6H9v6H3Z"/></svg>主页</button>
+        <button><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="m16 8-2.4 5.6L8 16l2.4-5.6Z"/></svg>探索</button>
+        <button><svg viewBox="0 0 24 24"><path d="M20.5 5.9a5.6 5.6 0 0 0-8.5.2 5.6 5.6 0 0 0-8.5-.2C-.6 10.4 4.3 16 12 21c7.7-5 12.6-10.6 8.5-15.1Z"/></svg>收藏</button>
+      </div>
+    </section>
+  </div>
+  <aside class="motion-settings">
+    <div class="heading"><h2>动效设置</h2><button id="motion-reset">重置</button></div>
+    <p id="motion-help">按住分享或播放按钮，向外拉住，再松手。打开折射网格观察边缘。拖动加号或点工具箱进行分合，按住底栏滑动切换标签。</p>
+    <div class="sliders">
+      <label>按钮形变<output for="motion-gain"></output><input id="motion-gain" type="range" min="0" max="1.5" value="1" step=".05"></label>
+      <label>融合距离<output for="join-radius"></output><input id="join-radius" type="range" min="0" max="40" value="24" step="1"></label>
+      <label>控件间距<output for="join-gap"></output><input id="join-gap" type="range" min="0" max="76" value="14" step="1"></label>
+    </div>
+    <div class="motion-refs">
+      <h2>录屏参考</h2>
+      <p>Apple 官方演示与 MacStories 录屏。点击联网播放，可慢放和循环片段。</p>
+      <div id="clips"></div>
+      <div class="motion-links">
+        <a href="./demo/phone.html" target="_blank" rel="noreferrer">实机对照 · 菜单、工具栏与滑块 ↗</a>
+        <a href="https://developer.apple.com/videos/play/wwdc2025/219/?time=725" target="_blank" rel="noreferrer">Apple · 触点发光 ↗</a>
+        <a href="https://developer.apple.com/videos/play/wwdc2025/323/?time=1241" target="_blank" rel="noreferrer">融合与回收 ↗</a>
+        <a href="https://github.com/shayann07/liquidglass/blob/main/docs/research/reference-measurements.md" target="_blank" rel="noreferrer">标签栏测量 ↗</a>
+      </div>
+    </div>
+  </aside>
+  <p id="motion-state"></p>
+</section>
+<section id="components" aria-label="组件库" hidden></section>
+<section id="hdr" hidden>
+  <div class="hdr-intro"><h2>HDR 亮度对照</h2><p>左列是普通 CSS 白色。比较右侧色块能否亮过左列，尤其留意细线处的差异。<a href="./demo/phone.html" target="_blank" rel="noreferrer">查看 iPhone 录屏实测曲线 ↗</a></p></div>
+  <div class="hdr-status"><span id="display"></span><button id="rerun">重新检测</button></div>
+  <div class="hdr-body"><div class="hdr-head"><strong>渲染路径</strong><span>1×</span><span>2×</span><span>4×</span></div><div id="strips"></div></div>
+  <p class="fine">倍数表示目标线性亮度，实际显示受浏览器色调映射和屏幕余量影响。浮点读回只测画布内部。普通截图无法验证 HDR。</p>
+</section>
+</main>
+<dialog id="curve-dialog" aria-labelledby="curve-title">
+  <div class="heading"><h2 id="curve-title">边角与曲率</h2><button class="icon" aria-label="关闭曲率对照" id="curve-close">×</button></div>
+  <p>两条轮廓在 45° 处相交。拖动下方滑块，观察直边从哪里开始弯曲，以及曲率如何从零升起。</p>
+  <div class="curve-legend"><span>普通圆角</span><span>当前轮廓</span></div>
+  <div class="curve-views">
+    <figure><figcaption>左上角放大图</figcaption>
+      <svg viewBox="-8 -8 112 112" role="img" aria-label="圆角和当前轮廓的叠加图">
+        <path d="M0 100V0H100M0 0L35 35" class="curve-guides"/>
+        <path id="curve-baseline" class="curve-base"/><path id="curve-focus" class="curve-main"/>
+        <circle cx="12.3015" cy="12.3015" r="2" class="curve-knot"/>
+        <circle id="curve-first" cy="0" r="1.9" class="curve-knot"/>
+        <circle id="curve-last" cx="0" r="1.9" class="curve-knot"/>
+      </svg>
+    </figure>
+    <figure><figcaption>从直边到 45° 的曲率</figcaption>
+      <svg viewBox="-8 -8 112 112" role="img" aria-label="沿水平方向比较圆角和连续圆角的相对曲率">
+        <path d="M0 0V96H100M0 48H100M0 72H100M0 24H100" class="curve-guides"/>
+        <path id="curve-step" class="curve-base"/><path id="curve-slope" class="curve-main"/>
+      </svg>
+    </figure>
+  </div>
+  <div id="curve-stat"></div>
+  <div class="sliders">
+    <label>曲率过渡<output for="curve-mix" id="curve-value"></output><input id="curve-mix" type="range" min="0" max="1" step=".01"></label>
+  </div>
+  <div class="curve-presets"><button id="curve-zero">圆弧</button><button id="curve-default">建议值 55%</button></div>
+  <p class="fine">这是对连续圆角的几何近似。曲线参数由本库拟合，Apple 未公布相同的参数表。</p>
+</dialog>
+<section id="album" class="lg-ui" hidden aria-label="相册"></section>
+<dialog id="snippet">
+  <div class="heading"><h2>接入普通 DOM</h2><button class="icon" aria-label="关闭" id="close">×</button></div>
+  <p>将打包的 JS、CSS、字体和字体许可放在页面旁。使用本地服务器打开模块示例。</p>
+  <pre><code id="sample"></code></pre>
+  <p id="code-note"></p>
+  <button id="copy" class="code">复制代码</button>
+</dialog>
+<dialog id="clip-dialog" aria-labelledby="clip-title">
+  <div class="heading"><h2 id="clip-title"></h2><button id="clip-pin">并排对照</button><button class="icon" aria-label="关闭录屏" id="clip-close">×</button></div>
+  <video id="recording" playsinline muted controls loop preload="none"></video>
+  <div id="clip-cues" role="group" aria-label="循环播放的片段"></div>
+  <div class="heading">
+    <div class="segment" role="group" aria-label="录屏播放速度">
+      <button data-rate=".25" aria-pressed="false">0.25×</button>
+      <button data-rate=".5" aria-pressed="false">0.5×</button>
+      <button data-rate="1" aria-pressed="true">1×</button>
+    </div>
+    <a id="clip-original" target="_blank" rel="noreferrer">原文 ↗</a>
+  </div>
+  <p id="clip-error" hidden>视频无法载入。请检查网络，或打开原文查看。</p>
+</dialog>
+<script src="./node_modules/html2canvas/dist/html2canvas.min.js"></script>
+<script type="module" src="./demo/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,714 @@
+{
+  "chrome-hdr": {
+    "hdr": true,
+    "values": {
+      "gpu1": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 1
+      },
+      "gpu2": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 2
+      },
+      "gpu4": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 4
+      },
+      "gpuAlpha": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 2
+      },
+      "gpuOpaque": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 4
+      },
+      "gpuSDR": {
+        "mode": "standard",
+        "space": "srgb-linear",
+        "value": 4
+      },
+      "2D": {
+        "mode": "standard",
+        "value": 4
+      },
+      "gpuEncoded": {
+        "mode": "extended",
+        "space": "srgb",
+        "value": 1.82421875
+      },
+      "gpuDefault2": {
+        "mode": "extended",
+        "space": "srgb",
+        "value": 2
+      }
+    },
+    "labels": [
+      "white",
+      "gray",
+      "brightness",
+      "rec2100",
+      "avif",
+      "masked",
+      "halfMask",
+      "gradient",
+      "opacity",
+      "limited",
+      "composited",
+      "bg",
+      "bgMask",
+      "gpu1",
+      "gpu2",
+      "gpu4",
+      "gpuAlpha",
+      "gpuOpaque",
+      "gpuSDR",
+      "2D",
+      "gpuEncoded",
+      "gpuDefault2"
+    ],
+    "channel": "chrome",
+    "experimentalPlatforms": false,
+    "noExperiments": true,
+    "css": {
+      "color(rec2100-linear 4 4 4)": false,
+      "color(rec2100-pq 0.72 0.72 0.72)": false,
+      "hdr-color(white 0, white 2)": false,
+      "color-hdr(white 0, white 2)": false
+    },
+    "version": "159.0.8154.108",
+    "hdrAfter": true,
+    "scRGB": {
+      "white": 1.24805,
+      "gray": 0.269287,
+      "brightness": 1.25,
+      "rec2100": 0.00815582,
+      "avif": 5.00781,
+      "masked": 5.00781,
+      "halfMask": 2.88672,
+      "gradient": 2.76211,
+      "opacity": 2.76172,
+      "limited": 1.17969,
+      "composited": 5.00781,
+      "bg": 5.00781,
+      "bgMask": 5.00781,
+      "gpu1": 1.25,
+      "gpu2": 2.49609,
+      "gpu4": 4.99609,
+      "gpuAlpha": 2.75781,
+      "gpuOpaque": 4.99609,
+      "gpuSDR": 4.99609,
+      "2D": 4.99609,
+      "gpuEncoded": 4.99609,
+      "gpuDefault2": 6.19141
+    }
+  },
+  "chrome-experimental-hdr": {
+    "hdr": true,
+    "values": {
+      "gpu1": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 1
+      },
+      "gpu2": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 2
+      },
+      "gpu4": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 4
+      },
+      "gpuAlpha": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 2
+      },
+      "gpuOpaque": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 4
+      },
+      "gpuSDR": {
+        "mode": "standard",
+        "space": "srgb-linear",
+        "value": 4
+      },
+      "2D": {
+        "mode": "extended",
+        "value": 4
+      },
+      "gpuEncoded": {
+        "mode": "extended",
+        "space": "srgb",
+        "value": 1.82421875
+      },
+      "gpuDefault2": {
+        "mode": "extended",
+        "space": "srgb",
+        "value": 2
+      }
+    },
+    "labels": [
+      "white",
+      "gray",
+      "brightness",
+      "rec2100",
+      "avif",
+      "masked",
+      "halfMask",
+      "gradient",
+      "opacity",
+      "limited",
+      "composited",
+      "bg",
+      "bgMask",
+      "gpu1",
+      "gpu2",
+      "gpu4",
+      "gpuAlpha",
+      "gpuOpaque",
+      "gpuSDR",
+      "2D",
+      "gpuEncoded",
+      "gpuDefault2"
+    ],
+    "channel": "chrome",
+    "experimentalPlatforms": true,
+    "noExperiments": false,
+    "css": {
+      "color(rec2100-linear 4 4 4)": true,
+      "color(rec2100-pq 0.72 0.72 0.72)": false,
+      "hdr-color(white 0, white 2)": false,
+      "color-hdr(white 0, white 2)": false
+    },
+    "version": "159.0.8154.108",
+    "hdrAfter": true,
+    "scRGB": {
+      "white": 1.24805,
+      "gray": 0.269287,
+      "brightness": 1.25,
+      "rec2100": 4.99609,
+      "avif": 5.00781,
+      "masked": 5.00781,
+      "halfMask": 2.88672,
+      "gradient": 2.76211,
+      "opacity": 2.76172,
+      "limited": 1.17969,
+      "composited": 5.00781,
+      "bg": 5.00781,
+      "bgMask": 5.00781,
+      "gpu1": 1.25,
+      "gpu2": 2.49609,
+      "gpu4": 4.99609,
+      "gpuAlpha": 2.75781,
+      "gpuOpaque": 4.99609,
+      "gpuSDR": 4.99609,
+      "2D": 4.99609,
+      "gpuEncoded": 4.99609,
+      "gpuDefault2": 6.19141
+    }
+  },
+  "msedge-hdr": {
+    "hdr": true,
+    "values": {
+      "gpu1": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 1
+      },
+      "gpu2": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 2
+      },
+      "gpu4": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 4
+      },
+      "gpuAlpha": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 2
+      },
+      "gpuOpaque": {
+        "mode": "extended",
+        "space": "srgb-linear",
+        "value": 4
+      },
+      "gpuSDR": {
+        "mode": "standard",
+        "space": "srgb-linear",
+        "value": 4
+      },
+      "2D": {
+        "mode": "standard",
+        "value": 4
+      },
+      "gpuEncoded": {
+        "mode": "extended",
+        "space": "srgb",
+        "value": 1.82421875
+      },
+      "gpuDefault2": {
+        "mode": "extended",
+        "space": "srgb",
+        "value": 2
+      }
+    },
+    "labels": [
+      "white",
+      "gray",
+      "brightness",
+      "rec2100",
+      "avif",
+      "masked",
+      "halfMask",
+      "gradient",
+      "opacity",
+      "limited",
+      "composited",
+      "bg",
+      "bgMask",
+      "gpu1",
+      "gpu2",
+      "gpu4",
+      "gpuAlpha",
+      "gpuOpaque",
+      "gpuSDR",
+      "2D",
+      "gpuEncoded",
+      "gpuDefault2"
+    ],
+    "channel": "msedge",
+    "version": "159.0.4402.72",
+    "hdrAfter": true,
+    "scRGB": {
+      "white": 1.24805,
+      "gray": 0.269287,
+      "brightness": 1.25,
+      "rec2100": 0.00815582,
+      "avif": 5.00781,
+      "masked": 5.00781,
+      "halfMask": 2.88672,
+      "gradient": 2.81055,
+      "opacity": 2.76172,
+      "limited": 1.17969,
+      "composited": 5.00781,
+      "bg": 5.00781,
+      "bgMask": 5.00781,
+      "gpu1": 1.25,
+      "gpu2": 2.49609,
+      "gpu4": 4.99609,
+      "gpuAlpha": 2.75781,
+      "gpuOpaque": 4.99609,
+      "gpuSDR": 4.99609,
+      "2D": 4.99609,
+      "gpuEncoded": 4.99609,
+      "gpuDefault2": 6.19141
+    }
+  },
+  "chrome-rim": {
+    "labels": [
+      "white",
+      "sdr1",
+      "avif2",
+      "avif4",
+      "gpu2",
+      "gpu4",
+      "css4",
+      "auto4"
+    ],
+    "lights": [
+      "sdr",
+      "avif",
+      "avif",
+      "gpu",
+      "gpu",
+      "sdr",
+      "avif"
+    ],
+    "channel": "chrome",
+    "experimentalPlatforms": false,
+    "noExperiments": true,
+    "css": {
+      "color(rec2100-linear 4 4 4)": false,
+      "color(rec2100-pq 0.72 0.72 0.72)": false,
+      "hdr-color(white 0, white 2)": false,
+      "color-hdr(white 0, white 2)": false
+    },
+    "version": "159.0.8154.108",
+    "hdrAfter": true,
+    "scRGB": {
+      "white": 1.25,
+      "sdr1": 1.25,
+      "avif2": 1.74121,
+      "avif4": 3.26172,
+      "gpu2": 1.91797,
+      "gpu4": 3.25195,
+      "css4": 1.25,
+      "auto4": 3.25781
+    }
+  },
+  "chrome-experimental-rim": {
+    "labels": [
+      "white",
+      "sdr1",
+      "avif2",
+      "avif4",
+      "gpu2",
+      "gpu4",
+      "css4",
+      "auto4"
+    ],
+    "lights": [
+      "sdr",
+      "avif",
+      "avif",
+      "gpu",
+      "gpu",
+      "css",
+      "avif"
+    ],
+    "channel": "chrome",
+    "experimentalPlatforms": true,
+    "noExperiments": false,
+    "css": {
+      "color(rec2100-linear 4 4 4)": true,
+      "color(rec2100-pq 0.72 0.72 0.72)": false,
+      "hdr-color(white 0, white 2)": false,
+      "color-hdr(white 0, white 2)": false
+    },
+    "version": "159.0.8154.108",
+    "hdrAfter": true,
+    "scRGB": {
+      "white": 1.25,
+      "sdr1": 1.25,
+      "avif2": 1.74121,
+      "avif4": 3.26172,
+      "gpu2": 1.91797,
+      "gpu4": 3.25195,
+      "css4": 1.25,
+      "auto4": 3.25781
+    }
+  },
+  "msedge-rim": {
+    "labels": [
+      "white",
+      "sdr1",
+      "avif2",
+      "avif4",
+      "gpu2",
+      "gpu4",
+      "css4",
+      "auto4"
+    ],
+    "lights": [
+      "sdr",
+      "avif",
+      "avif",
+      "gpu",
+      "gpu",
+      "sdr",
+      "avif"
+    ],
+    "channel": "msedge",
+    "experimentalPlatforms": false,
+    "noExperiments": true,
+    "css": {
+      "color(rec2100-linear 4 4 4)": false,
+      "color(rec2100-pq 0.72 0.72 0.72)": false,
+      "hdr-color(white 0, white 2)": false,
+      "color-hdr(white 0, white 2)": false
+    },
+    "version": "159.0.4402.72",
+    "hdrAfter": true,
+    "scRGB": {
+      "white": 1.25,
+      "sdr1": 1.25,
+      "avif2": 1.74121,
+      "avif4": 3.26758,
+      "gpu2": 1.9209,
+      "gpu4": 3.25781,
+      "css4": 1.25,
+      "auto4": 3.26172
+    }
+  },
+  "chrome-experimental-colors": {
+    "labels": [
+      "white",
+      "raw",
+      "mask",
+      "child",
+      "transparent",
+      "composited",
+      "gpu",
+      "rounded",
+      "roundedMask",
+      "gradient",
+      "gradientChild",
+      "opacity"
+    ],
+    "channel": "chrome",
+    "experimentalPlatforms": true,
+    "noExperiments": false,
+    "css": {
+      "color(rec2100-linear 4 4 4)": true,
+      "color(rec2100-pq 0.72 0.72 0.72)": false,
+      "hdr-color(white 0, white 2)": false,
+      "color-hdr(white 0, white 2)": false
+    },
+    "version": "159.0.8154.108",
+    "hdrAfter": true,
+    "scRGB": {
+      "white": 1.25,
+      "raw": 1.25,
+      "mask": 1.25,
+      "child": 1.25,
+      "transparent": 1.25,
+      "composited": 1.25,
+      "gpu": 1.25,
+      "rounded": 1.25,
+      "roundedMask": 1.25,
+      "gradient": 1.25,
+      "gradientChild": 1.25,
+      "opacity": 1.25
+    }
+  },
+  "chrome-experimental-mixed": {
+    "labels": [
+      "white",
+      "raw",
+      "mask",
+      "child",
+      "transparent",
+      "composited",
+      "gpu",
+      "rounded",
+      "roundedMask",
+      "gradient",
+      "gradientChild",
+      "opacity",
+      "gray",
+      "avif"
+    ],
+    "channel": "chrome",
+    "experimentalPlatforms": true,
+    "noExperiments": false,
+    "css": {
+      "color(rec2100-linear 4 4 4)": true,
+      "color(rec2100-pq 0.72 0.72 0.72)": false,
+      "hdr-color(white 0, white 2)": false,
+      "color-hdr(white 0, white 2)": false
+    },
+    "version": "159.0.8154.108",
+    "hdrAfter": true,
+    "scRGB": {
+      "white": 1.25,
+      "raw": 1.25,
+      "mask": 1.25,
+      "child": 1.25,
+      "transparent": 1.25,
+      "composited": 1.25,
+      "gpu": 4.99609,
+      "rounded": 4.99609,
+      "roundedMask": 4.99609,
+      "gradient": 1.25,
+      "gradientChild": 1.25,
+      "opacity": 4.00391,
+      "gray": 2.17969,
+      "avif": 5.00781
+    }
+  },
+  "chrome-optics1": {
+    "scale": 1,
+    "svg": [
+      0,
+      0,
+      134.69
+    ],
+    "blur": [
+      104.14,
+      109.06,
+      97.6
+    ],
+    "auto": [
+      0,
+      0,
+      134.69
+    ]
+  },
+  "chrome-optics2": {
+    "scale": 2,
+    "svg": [
+      0.02,
+      0.02,
+      132.56
+    ],
+    "blur": [
+      104.29,
+      109.38,
+      97.75
+    ],
+    "auto": [
+      0.02,
+      0.02,
+      132.56
+    ]
+  },
+  "edge-optics1": {
+    "scale": 1,
+    "svg": [
+      0,
+      0,
+      134.69
+    ],
+    "blur": [
+      104.14,
+      109.06,
+      97.6
+    ],
+    "auto": [
+      0,
+      0,
+      134.69
+    ]
+  },
+  "edge-optics2": {
+    "scale": 2,
+    "svg": [
+      0,
+      0,
+      132.58
+    ],
+    "blur": [
+      104.29,
+      109.39,
+      97.77
+    ],
+    "auto": [
+      0,
+      0,
+      132.58
+    ]
+  },
+  "chrome-verify": {
+    "browser": "chrome",
+    "version": "159.0.8154.108",
+    "gridDeltas1": {
+      "svg": 3.559,
+      "gpu": 3.427,
+      "html": 3.427,
+      "snapshot": 5.369
+    },
+    "scrollDeltas1": {
+      "svg": 12.496,
+      "html": 12.321,
+      "snapshot": 0,
+      "refresh": 12.006
+    },
+    "gridDeltas2": {
+      "svg": 3.443,
+      "gpu": 3.838,
+      "html": 3.8,
+      "snapshot": 5.502
+    },
+    "scrollDeltas2": {
+      "svg": 12.973,
+      "html": 12.901,
+      "snapshot": 0,
+      "refresh": 12.791
+    }
+  },
+  "edge-verify": {
+    "browser": "edge",
+    "version": "159.0.4402.72",
+    "gridDeltas1": {
+      "svg": 3.562,
+      "gpu": 3.43,
+      "html": 3.43,
+      "snapshot": 5.402
+    },
+    "scrollDeltas1": {
+      "svg": 12.559,
+      "html": 12.385,
+      "snapshot": 0,
+      "refresh": 12.052
+    },
+    "gridDeltas2": {
+      "svg": 3.443,
+      "gpu": 3.838,
+      "html": 3.8,
+      "snapshot": 5.502
+    },
+    "scrollDeltas2": {
+      "svg": 12.973,
+      "html": 12.888,
+      "snapshot": 0,
+      "refresh": 12.791
+    }
+  },
+  "chrome-timings": {
+    "width": 846,
+    "height": 629,
+    "snapshotMs": [
+      165.7,
+      161,
+      160.8,
+      156.6,
+      167.2,
+      170.1,
+      149.7,
+      154.1
+    ],
+    "rAF": {
+      "css": [
+        16.7,
+        17
+      ],
+      "svg": [
+        16.7,
+        17.2
+      ],
+      "html": [
+        16.6,
+        17.1
+      ]
+    }
+  },
+  "edge-timings": {
+    "width": 846,
+    "height": 629,
+    "snapshotMs": [
+      170.3,
+      168.8,
+      168.1,
+      171.6,
+      166.7,
+      170.7,
+      165.7,
+      151.1
+    ],
+    "rAF": {
+      "css": [
+        16.6,
+        17.1
+      ],
+      "svg": [
+        16.7,
+        17.2
+      ],
+      "html": [
+        16.6,
+        17.1
+      ]
+    }
+  }
+}

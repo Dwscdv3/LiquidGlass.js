@@ -1,0 +1,197 @@
+import { clamp } from './optics.js';
+import { Spring, pullVector } from './motion.js';
+import { element } from './dom.js';
+import { PanelLight } from './panel-light.js';
+
+// Move between row centres. A separator may retain the last selection
+// visually, but it never owns a command or a resting position.
+export function menuContact(menu) {
+  const { surface: s, panel, layer } = menu;
+  const pill = element('span', 'lg-menu-capsule');
+  pill.setAttribute('aria-hidden', 'true');
+  s.viewport.prepend(pill);
+  const light = new PanelLight(s.viewport, menu.events.signal, s.reduced, menu.options, () =>
+    menu.rows()
+  );
+  const x = new Spring(),
+    y = new Spring(),
+    intensity = new Spring(),
+    flash = new Spring(),
+    slide = new Spring();
+
+  let active = false,
+    tx = 0,
+    ty = 0,
+    start = 0,
+    frame = 0,
+    last = 0;
+  let previous,
+    top,
+    showing = false,
+    scrubbing = false;
+  function paintSelection() {
+    if (showing) pill.style.transform = 'translateY(' + (slide.x + top) + 'px)';
+  }
+  function render() {
+    const p = clamp(intensity.x, 0, 1);
+    const power = clamp(flash.x, 0, 1);
+    pill.style.setProperty('--lg-pill-fill', (p * (0.211 - 0.146 * power)).toFixed(4));
+    paintSelection();
+    if (x.x || y.x || s.drag) {
+      s.drag = x.x || y.x ? { x: x.x, y: y.x, recorded: scrubbing } : null;
+      if (menu.visible) s.draw();
+    }
+  }
+  function tick(t) {
+    frame = 0;
+    const dt = clamp((t - last) * 0.001, 0, 0.065);
+    last = t;
+    x.step(tx, dt, active ? 39 : 17, active ? 0.92 : 0.68);
+    y.step(ty, dt, active ? 39 : 17, active ? 0.92 : 0.68);
+    const burst = active && t - start < 263;
+    slide.step(0, dt, 48, 0.92);
+    intensity.step(+active, dt, 43, 0.93);
+    flash.step(+burst, dt, burst ? 40 : 22, 0.92);
+    render();
+    // A newly queued rAF can have an earlier timestamp than the event.
+    // Keep the next tick even when this first integration step had dt=0.
+    if (
+      burst ||
+      x.x !== tx ||
+      y.x !== ty ||
+      slide.x ||
+      intensity.x !== +active ||
+      flash.x !== +burst ||
+      [x, y, intensity, flash, slide].some((q) => q.v)
+    )
+      frame = requestAnimationFrame(tick);
+  }
+  function wake() {
+    if (s.reduced.matches) {
+      x.reset(0);
+      y.reset(0);
+      slide.reset();
+      intensity.reset(+active);
+      flash.reset(0);
+      render();
+    } else if (!frame) {
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
+  }
+  function clear(immediate = false) {
+    active = false;
+    light.release(immediate);
+    previous = null;
+    showing = false;
+    top = undefined;
+    slide.reset();
+    tx = ty = 0;
+    layer.removeAttribute('data-lg-pressing');
+    pill.style.opacity = '0';
+    if (immediate) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      for (const a of [x, y, intensity, flash]) a.reset(0);
+      render();
+    } else wake();
+  }
+  function update(row, px, py, recorded = false, origin) {
+    scrubbing = recorded;
+    if (!recorded) {
+      if (!active) light.press(px, py, origin);
+      else light.move(px, py, origin?.samples);
+    }
+    if (!active) {
+      active = true;
+      start = performance.now();
+      layer.dataset.lgPressing = '';
+    }
+    const rect = panel.getBoundingClientRect();
+    const pos = s.frame.getBoundingClientRect();
+    const scrollable = panel.scrollHeight > panel.clientHeight + 1;
+    tx = ty = 0;
+    if (!scrollable && !menu.preview && (menu.compact || (!recorded && !s.reduced.matches))) {
+      const box = s.destination;
+      const dx = px - clamp(px, box.x + 6, box.x + box.width - 6);
+      const dy = py - clamp(py, box.y + 6, box.y + box.height - 6);
+      if (recorded) {
+        tx = Math.tanh(dx / 71);
+        ty = Math.tanh(dy / 71);
+      } else {
+        [tx, ty] = pullVector(dx, dy, Math.min(box.width, box.height));
+      }
+    }
+    wake();
+    const lastRow = previous;
+    if (row) previous = row;
+    const item = row || previous;
+    const within = px >= rect.left && px <= rect.right && py >= rect.top && py <= rect.bottom;
+    const hit = panel.getRootNode().elementFromPoint?.(px, py);
+    const divider =
+      hit?.closest('hr,[role="separator"]') ||
+      (!row &&
+        Array.from(panel.querySelectorAll('hr,[role="separator"]')).find((el) => {
+          const b = el.getBoundingClientRect();
+          return b.width && Math.abs(py - b.y) < 12 * (s.unit || 1);
+        }));
+    if (!within || !item || !panel.contains(item) || (!row && !(divider && panel.contains(divider)))) {
+      showing = false;
+      slide.reset();
+      pill.style.opacity = '0';
+      return;
+    }
+    const r = item.getBoundingClientRect();
+    const height = Math.min(r.height, rect.height);
+    const inset = Math.max(0, Math.min((r.width - height) / 2, r.left - rect.left));
+    let anchor = r.top;
+    if (recorded) {
+      // A seek can land part-way through the recorded change of rows.
+      const start = rect.top + inset,
+        end = Math.max(start, rect.bottom - inset - height);
+      const centre = py - height * 0.5;
+      const f = row ? clamp(1 - Math.abs(centre - r.top) / Math.max(1, height * 0.5), 0, 1) : 0;
+      anchor = clamp(centre + (r.top - centre) * f * f * 0.94, start, end);
+    }
+    const next = (anchor - pos.top - pos.height / 2) / s.scaleY;
+    if (!showing || s.reduced.matches || recorded) slide.reset();
+    else if (item !== lastRow) slide.x += top - next;
+    top = next;
+    showing = true;
+    pill.style.top = '50%';
+    pill.style.left = 'calc(50% + ' + (r.left - pos.left - pos.width / 2) / s.scaleX + 'px)';
+    pill.style.width = r.width / s.scaleX + 'px';
+    pill.style.height = height / s.scaleY + 'px';
+    paintSelection();
+    pill.style.opacity = '1';
+  }
+  menu.on(s.reduced, 'change', wake);
+  menu.events.signal.addEventListener(
+    'abort',
+    () => {
+      cancelAnimationFrame(frame);
+      light.clear();
+    },
+    { once: true }
+  );
+  function pose(row, px, py, level, burst, spot) {
+    // Seeking directly into a gap has no preceding pointer event.
+    previous = row ?? menu.rows()[0];
+    update(row, px, py, true);
+    cancelAnimationFrame(frame);
+    frame = 0;
+    x.reset(tx);
+    y.reset(ty);
+    intensity.reset(level);
+    flash.reset(burst);
+    render();
+    light.pose(
+      spot?.x ?? px,
+      spot?.y ?? py,
+      spot?.spread ?? 1 - burst,
+      spot?.release ?? 0,
+      spot?.level ?? level
+    );
+  }
+  return { clear, update, pose, render };
+}

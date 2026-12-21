@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>Press illumination</title>
+<style>
+body{margin:0;background:#14151c}
+main{position:absolute;display:flex;inset:16% 0;border-left:2vw solid #f0f;border-right:2vw solid #0f0}
+main>div{flex:1;display:grid;place-items:center}
+button{background:transparent;position:relative;height:84%;width:75%;border:0;border-radius:30px}
+i{position:absolute;inset:10% 24%;z-index:1}
+</style><main></main>
+<script type=module>
+import {LiquidGlass} from '/src/liquid-glass.js';
+const labels=[];
+const lenses=[];
+for (const color of ['#fff','#888','#000',null]){
+ for (const event of ['rest','hover','press']) {
+  const cell=document.createElement('div');
+  const host=document.createElement('button');
+  cell.style.background=color?'#20202b':'#eee';
+  if(color) {
+    const icon=document.createElement('i');
+    icon.style.background=color;
+    host.append(icon);
+  }
+  cell.append(host);document.querySelector('main').append(cell);
+  const lens=new LiquidGlass(host,{refraction:7,bezel:8});
+  lenses.push([host,lens,event]);
+  labels.push((color??'surface')+event);
+ }
+}
+const start=performance.now();
+while(lenses.some(([,g])=>g.state.light!=='avif') && performance.now()-start<3600) await new Promise(r=>setTimeout(r,80));
+for(const [host,g,event] of lenses){
+ const r=host.getBoundingClientRect();
+ if(event==='rest')continue;
+ host.dispatchEvent(new PointerEvent(event==='press'?'pointerdown':'pointermove',{
+   isPrimary:true,pointerId:event==='press'?1:2,buttons:event==='press'?1:0,clientX:r.left+r.width/2,clientY:r.top+r.height/2
+ }));
+}
+window.result={labels,light:lenses[0][1].state.light};
+</script>

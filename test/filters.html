@@ -1,0 +1,27 @@
+<!doctype html><meta charset=utf-8><title>Filter test</title>
+<style>
+body{background:#181818;margin:0}
+main{position:absolute;inset:20% 0;display:flex;border-left:2vw solid #f0f;border-right:2vw solid #0f0}
+main>div{flex:1;background:linear-gradient(90deg,black calc(50% + 7px),white calc(50% + 7px));position:relative}
+main>div>span{display:block;position:absolute;inset:0}
+</style>
+<main>
+<div style="background:white"></div><div></div>
+<div><span style="-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)"></span></div>
+<div><span style="backdrop-filter:url(#displace)"></span></div>
+<div id="glass"></div><div id="lens"></div>
+</main>
+<svg width="0" height="0"><filter id="displace" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+<feFlood flood-color="rgb(255,128,0)" result="vec"/><feDisplacementMap in="SourceGraphic" in2="vec" scale="40" xChannelSelector="R" yChannelSelector="G"/>
+</filter></svg>
+<script type="module">
+import {LiquidGlass} from '/src/liquid-glass.js';
+const a=document.querySelector('#glass'),b=document.querySelector('#lens');
+for (const host of [a,b]){
+  const e=document.createElement('div');
+  host.append(e);
+  e.style.cssText='position:absolute;left:calc(50% - 6px);width:75%;top:0;height:100%';
+  new LiquidGlass(e,{lens:host===a?'css':'svg',blur:host===a?16:0,bezel:32,refraction:40,shine:0});
+}
+window.ready=true;
+</script>

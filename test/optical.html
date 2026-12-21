@@ -1,0 +1,13 @@
+<!doctype html><meta charset=utf-8><title>Optics test</title>
+<style>
+body{margin:0;background:white}
+#pattern {width:400px;height:200px;background:repeating-linear-gradient(90deg,black 0 6px,white 6px 12px)}
+#glass {position:absolute;top:40px;left:40px;width:320px;height:120px;border-radius:60px}
+</style>
+<div id="pattern"></div>
+<div id="glass"></div>
+<script type=module>
+import { LiquidGlass } from '/src/liquid-glass.js';
+const host=document.querySelector('#glass');
+window.lens=new LiquidGlass(host,{lens:'css',blur:0,refraction:26,bezel:24,shine:0,interactive:false});
+</script>

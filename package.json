@@ -1,0 +1,44 @@
+{
+  "name": "liquid-glass-dom-lab",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "types": "./src/liquid-glass.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/liquid-glass.d.ts",
+      "default": "./src/liquid-glass.js"
+    },
+    "./liquid-glass.css": "./src/liquid-glass.css"
+  },
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "build": "node tools/build.mjs",
+    "test": "node --test test/*.test.mjs && npm run typecheck",
+    "typecheck": "tsc --noEmit --strict --target ES2022 --module nodenext --lib ES2022,DOM,DOM.Iterable test/usage.ts",
+    "format": "prettier --write \"src/*.{js,css,ts}\" \"demo/*.{js,css}\" \"tools/*.mjs\" \"test/*.{mjs,ts}\"",
+    "optical": "node tools/optical.mjs",
+    "timing": "node tools/timing.mjs",
+    "probe": "node tools/probe.mjs",
+    "preverify": "npm run build",
+    "verify": "node tools/verify.mjs",
+    "preverify:motion": "npm run build",
+    "verify:motion": "node tools/verify-motion.mjs",
+    "verify:clips": "node tools/check-clips.mjs",
+    "verify:ui": "node tools/verify-components.mjs",
+    "verify:menu": "node tools/verify-menu.mjs",
+    "verify:album": "node tools/verify-album.mjs",
+    "verify:all": "npm run build && npm test && node tools/verify-all.mjs",
+    "benchmark:motion": "node tools/benchmark-motion.mjs",
+    "benchmark:first": "node tools/benchmark-first-menu.mjs",
+    "package:local": "npm run build && node tools/catalog.mjs && python tools/package.py"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "html2canvas": "1.4.1",
+    "playwright": "1.66.1",
+    "pngjs": "7.0.0",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
+  }
+}

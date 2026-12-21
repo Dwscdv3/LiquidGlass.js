@@ -1,0 +1,36 @@
+<!doctype html><meta charset=utf-8>
+<title>HDR composition</title>
+<style>
+body{background:#111;margin:0;--hdr:color(rec2100-linear 4 4 4);--mask:linear-gradient(90deg,transparent,black 20%,black 80%,transparent)}
+main{position:absolute;inset:20% 0;display:flex;border-left:2vw solid #f0f;border-right:2vw solid #0f0;background:white}
+main>div{flex:1;position:relative}
+span{display:block;position:absolute;inset:0}
+</style><main></main>
+<script type="module">
+import {white4x} from '/src/white.js';
+const labels=[];
+const ref='background:var(--hdr);', mask='mask-image:var(--mask);', rotate='transform:translateZ(0);', white='background:white;';
+function add(label,...styles){
+ const cell=document.createElement('div');
+ document.querySelector('main').append(cell);labels.push(label);
+ let el=cell;
+ for(const style of styles){const overlay=document.createElement('span');el.append(overlay);overlay.style.cssText=style;el=overlay;}
+}
+add('white',white);
+add('raw',ref);
+add('mask',ref+mask);
+add('child',white+mask,ref);
+add('transparent',mask,ref);
+add('composited',rotate+mask,ref);
+add('gpu',rotate+ref);
+add('rounded',ref+'border-radius:18px');
+add('roundedMask',ref+mask+'border-radius:18px');
+add('gradient','background:linear-gradient(var(--hdr),var(--hdr));'+mask);
+add('gradientChild',white+mask,'background:linear-gradient(var(--hdr),var(--hdr));');
+add('opacity',ref+'opacity:.8');
+if (location.search==='?mixed') {
+  add('gray',mask+white,'background:url('+white4x+') center/cover;opacity:.3333;');
+  add('avif',mask+white,'background:url('+white4x+') center/cover;opacity:1;');
+}
+window.result={labels};
+</script>

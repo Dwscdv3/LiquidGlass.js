@@ -1,0 +1,17 @@
+node_modules/
+.test-output/
+.cache/
+.worktrees/
+dist/
+*.log
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*.mp4
+*.mov
+*.webm
+*.pem
+*.key
+.DS_Store
+Thumbs.db

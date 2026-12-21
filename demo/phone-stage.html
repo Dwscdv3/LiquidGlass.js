@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN" data-lg-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>玻璃控件</title>
+  <link rel="stylesheet" href="../src/liquid-glass.css">
+  <link rel="stylesheet" href="./phone-stage.css">
+</head>
+<body class="lg-ui">
+  <section id="library" hidden aria-label="导航栏演示">
+    <div class="clock" aria-hidden="true"><span>9:41</span><span>●●●　▰</span></div>
+    <header><h1>App</h1><i aria-hidden="true"></i></header>
+    <div class="appFeed">
+      <div class="topics"><span>摄影</span><span>音乐与音频</span><span>创意设计</span></div>
+      <small>编辑精选</small>
+      <h2>沿着海岸，记录每一刻</h2>
+      <p>为你的旅程寻找灵感</p>
+      <div class="coast">
+        <svg viewBox="0 0 335 196" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#699fca"/><stop offset="1" stop-color="#ffeacf"/></linearGradient>
+            <linearGradient id="water" x2="0" y2="1"><stop stop-color="#5197a2"/><stop offset="1" stop-color="#156075"/></linearGradient>
+          </defs>
+          <path fill="url(#sky)" d="M0 0H335V196H0z"/>
+          <circle fill="#fff2bd" cx="235" cy="90" r="35"/>
+          <path fill="#557595" d="M0 139V55l32 7 40 30 38-5 29 12 39 8 20 14 31 18z"/>
+          <path fill="url(#water)" d="M0 118H335V196H0z"/>
+          <path fill="#ffe3a1" opacity=".75" d="M190 119h83l-42 2 27 3-30 1 33 2-60 2 41 2-1 2-39 1 29 2 5 3-27 2 20 1-3 4-18 1 44 2-23-4 13-4 16-1-20-4 17-1-18-3 28-4-19-2 31-2-24-2z"/>
+          <path fill="#22495a" d="M-8 90l97 21 22 10 32 5 29 9 22 19-19 2-43 20 24 30H0z"/>
+          <path fill="#122a43" d="M0 161l78-13 35 9 16 8 24 4 21 11 29 18H0z"/>
+          <path fill="#ffead1" d="M104 125l5-48h11l7 48z"/>
+          <path fill="#ca4e3a" d="M107 91h15l1 12h-17zM105 75h19v5h-19z"/>
+          <path fill="#24374b" d="M104 64l10-8 11 8zM108 64h13v11h-13zM112 125v-8a3 3 0 0 1 6 0v8z"/>
+          <path fill="#ffd488" d="M110 65h9v8h-9z"/>
+          <path stroke="#46627d" fill="none" d="M160 57q6-2 9 4 4-9 13-8m2-14q5 0 7 3 6-6 11-5m-58 7q4-2 6 2 4-6 8-5"/>
+        </svg>
+        <div><b>潮汐手记</b><span>编辑推荐</span></div>
+      </div>
+      <h3>让创作更轻松</h3>
+      <ul id="appList"></ul>
+    </div>
+    <div id="appBar" data-lg="tabbar">
+      <div data-lg-rail aria-label="切换栏目">
+        <button><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="1.5" width="17" height="21" rx="2.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M6 5h12v1H6zM6 8h8v1H6z"/><rect x="6" y="12" width="12" height="7" rx="1.4"/></svg><span>Today</span></button>
+        <button><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M21 .7c-5 .4-9.1 3.7-11.2 6.1A8.8 8.8 0 0 0 .7 15l5.3-1.2 4.2 4.2-1.1 5.3a8.5 8.5 0 0 0 8.1-9.2c2.4-2 5.7-6 6-11.4q.2-2.4-2.2-2zM17 5a2.2 2.2 0 1 0 .001 4.4A2.2 2.2 0 0 0 17 5ZM2 17l2 .1Q5 15 7 17c2 2 .5 4-1.1 4.5L1 23l1.8-4.1z"/></svg><span>游戏</span></button>
+        <button><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 .8q2-1 4 0l8 3.7q3 1.6 0 3.2l-8 3.7q-2 1-4 0L2 7.7q-3-1.6 0-3.2zM1.2 10l9 4q1.8.8 3.6 0l9-4q2 2.5-.4 3.7l-8.6 3.8q-1.8.8-3.6 0l-8.6-3.8Q-.8 12.5 1.2 10zm0 6.1 9 4q1.8.8 3.6 0l9-4q2 2.5-.4 3.7l-8.6 3.8q-1.8.8-3.6 0l-8.6-3.8q-2.4-1.2-.4-3.7z"/></svg><span>App</span></button>
+      </div>
+      <input type="search" aria-label="搜索应用" placeholder="搜索应用">
+    </div>
+  </section>
+  <main id="notes" data-lg="navigation">
+    <div class="clock" aria-hidden="true"><span>9:41</span><svg viewBox="0 0 66 16"><path d="M1 13V11H4V13ZM6 13V8H9V13ZM11 13V5H14V13ZM16 13V2H19V13Z"/><path d="M23 5Q31-2 39 5L37 7Q31 2 25 7ZM26 8Q31 4 36 8L34 10Q31 7 28 10ZM29 11Q31 9 33 11L31 14Z"/><g fill="none" stroke="currentColor"><rect x="43" y="3" width="20" height="10" rx="3"/><path d="M65 6V10"/></g><rect x="45" y="5" width="16" height="6" rx="1.3"/></svg></div>
+    <div data-lg-toolbar>
+      <div data-lg-tools="folders"><button id="create" aria-label="新建文件夹"><svg viewBox="0 0 24 24"><path d="M20 14v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6q0-2 2-2h4l2 2h4M2 9h11"/><circle cx="18.5" cy="7.5" r="4.5"/><path d="M16 7.5h5M18.5 5v5"/></svg></button><button id="edit">编辑</button></div>
+      <div data-lg-tools="notes" hidden><button data-lg="menu" id="more" data-lg-target="actions" aria-label="更多"><svg viewBox="0 0 24 24" class="dots" fill="currentColor"><circle cx="5" cy="12" r="1.84"/><circle cx="12" cy="12" r="1.84"/><circle cx="19" cy="12" r="1.84"/></svg></button></div>
+    </div>
+    <section data-lg-scene="folders" data-title=" " id="folders">
+      <h1>文件夹</h1>
+      <h2>iCloud</h2>
+      <div class="cards" id="folderList">
+        <button data-lg-push="notes"><svg viewBox="0 0 24 24"><path d="M20 20H4Q2 20 2 18V6Q2 4 4 4H9L11 6H20Q22 6 22 8V18Q22 20 20 20ZM2 9H22"/></svg>所有笔记<small>24</small><i></i></button>
+        <button data-lg-push="notes"><svg viewBox="0 0 24 24"><path d="M20 20H4Q2 20 2 18V6Q2 4 4 4H9L11 6H20Q22 6 22 8V18Q22 20 20 20ZM2 9H22"/></svg>旅行<small>8</small><i></i></button>
+        <button data-lg-push="notes"><svg viewBox="0 0 24 24"><path d="M20 20H4Q2 20 2 18V6Q2 4 4 4H9L11 6H20Q22 6 22 8V18Q22 20 20 20ZM2 9H22"/></svg>灵感<small>5</small><i></i></button>
+      </div>
+      <form id="newFolder" hidden><input placeholder="文件夹名称" maxlength="16" required aria-label="文件夹名称"><button>添加</button></form>
+    </section>
+    <section data-lg-scene="notes" data-title="所有笔记" id="entries" hidden>
+      <h2>今天</h2>
+      <div class="cards">
+        <article><b>沿海公路 · 清晨的雾气和潮汐观测笔记</b><p>09:32　早班车开过防波堤时，浪花正好漫过石阶。</p></article>
+        <article data-attachment><span class="postcard"></span><b>清晨的色彩</b><p>08:15　雾蓝、琥珀与远山</p></article>
+        <article><b>随身清单</b><p>07:40　相机、备用电池、胶卷</p></article>
+      </div>
+      <h2>昨天</h2>
+      <div class="cards"><article data-attachment><span class="postcard warm"></span><b>落日前十分钟</b><p>周六　码头边的一束侧光</p></article><article><b>下一站</b><p>周六　翻过山脊，去看北面的海。</p></article></div>
+    </section>
+    <div hidden id="actions">
+      <button data-value="grid"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>画廊视图</span></button>
+      <hr>
+      <button data-value="select"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m7 12 3.5 3.5 6-8"/></svg><span>选择笔记</span></button>
+      <button data-value="attachments"><svg viewBox="0 0 24 24"><path d="m19 11-8 8a5 5 0 0 1-7-7l9-9a4 4 0 0 1 5.5 5.5L10 17a2 2 0 0 1-3-3l8-8"/></svg><span>查看附件</span></button>
+    </div>
+  </main>
+  <section id="settings" data-lg="sidebar" hidden>
+    <button id="reveal" data-lg-sidebar-toggle data-lg="button" aria-label="设置侧栏"><svg viewBox="0 0 24 24"><rect x="1.5" y="4" width="21" height="16" rx="4"/><path d="M9 4v16M5 8h1M5 11h1M5 14h1"/></svg></button>
+    <div data-lg-main id="home">
+    <button id="games" data-lg="button" aria-label="应用列表"><svg viewBox="0 0 24 24"><path d="M7 6Q4 6 3 10L1 17C1 21 4 21 6 18L8 16H16L18 18C20 21 23 21 23 17L21 10Q20 6 17 6Z"/><path d="M6 11h4M8 9v4M15 12h.2M18 10h.2"/></svg></button>
+    <strong>远程主机</strong>
+    <div data-lg="toolbar" id="hosts"><div data-lg-tools="actions">
+      <button id="usb">USB</button>
+      <button id="addHost" data-lg="button"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M6 12h12M12 6v12"/></svg>添加主机</button>
+      <button aria-label="帮助" id="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12 12 14m0 3v.1"/></svg></button>
+    </div></div>
+    <article id="desktop">
+      <header><svg viewBox="0 0 42 42"><rect x="4" y="6" width="34" height="24" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M18 31H24L26 36H16Z" fill="currentColor"/></svg>
+        <div><b id="computer">Studio</b><br><span>☆ 在线</span></div></header>
+      <footer><span>选择应用</span><button id="launch">▶ 启动桌面</button></footer>
+    </article>
+    <div id="result" role="status"></div>
+    </div>
+    <aside data-lg-side id="preferences" aria-label="设置">
+      <header><strong>设置</strong>
+        <button id="prefMore" data-lg="menu" data-lg-target="prefOptions" aria-label="更多设置"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12h.2M12 12h.2M17 12h.2"/></svg></button>
+        <div id="prefOptions" hidden><button data-value="restore">恢复默认设置</button></div>
+      </header>
+      <div id="stream">
+      <h2>视频</h2>
+      <label class="caption">串流分辨率 <output id="dimension">2340 × 1080</output></label>
+      <div id="pixels" role="group" aria-label="串流分辨率">
+        <button>720p</button><button aria-pressed="true">1080p</button><button>4K</button><button>安全区域</button><button>全屏 / 窗口</button>
+      </div>
+      <label class="inline">自定义分辨率<input type="checkbox" data-lg="switch" checked id="custom"></label>
+      <button class="caption" id="favorite" data-lg="popover" data-lg-target="fpsMenu">串流帧率</button>
+      <div id="fpsMenu" hidden><button data-lg-dismiss id="saveFps">收藏</button></div>
+      <div data-lg="segment" id="fps" role="group" aria-label="串流帧率"><button>30 FPS</button><button>60 FPS</button></div>
+      <label for="rate" class="caption">串流码率 <output id="bitrate" for="rate"></output></label>
+      <input id="rate" data-lg="slider" type="range" min="0" max="100" value="83" aria-label="串流码率">
+      <label class="caption">视频编码</label>
+      <div data-lg="segment" id="format" role="group" aria-label="视频编码"><button>H.264</button><button>HEVC</button></div>
+    </div>
+    </aside>
+  </section>
+  <dialog id="address" data-lg="alert" aria-labelledby="manualTitle">
+    <h2 id="manualTitle">手动添加远程主机</h2>
+    <p>输入主机名或 IP 地址</p>
+    <form method="dialog" autocomplete="off">
+      <input id="device" placeholder="192.0.2.10 或 [2001:db8::1]" aria-label="示例主机地址" spellcheck="false" maxlength="32">
+      <div class="lg-actions">
+        <button value="example" id="example">使用示例主机</button>
+        <button value="ok" id="confirm">确认</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="warning" data-lg="alert" aria-labelledby="warningTitle">
+    <h2 id="warningTitle">手动添加远程主机</h2>
+    <p>无法连接远程主机</p>
+    <p>请确认目标设备已开启，并检查输入的主机地址。</p>
+    <p>这里是本地动效演示，所有操作只在页面内模拟。使用示例主机可以预览成功添加后的界面。</p>
+    <div class="lg-actions"><button data-lg-dismiss="ok">确认</button></div>
+  </dialog>
+  <script type="module" src="./phone-stage.js"></script>
+</body>
+</html>

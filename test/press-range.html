@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>Contact range</title>
+<style>
+body{background:#171717;margin:0}
+main{position:absolute;inset:0;display:flex;align-items:center;border-left:2vw solid magenta;border-right:2vw solid lime}
+main>div{flex:1;position:relative;isolation:isolate;height:128px;margin:0 .3vw}
+i{display:block;position:absolute;inset:0}
+</style><main></main>
+<script type="module">
+import {white4x,white8x,white16x} from '/src/white.js';
+const labels=[];
+const signals={4:white4x,8:white8x,16:white16x};
+for (const color of ['#fff','#888','#0088ff','#005eff']){
+  for(const [gain,alpha,repeat=1] of [[0,0],[4,1],[8,1],[8,.8],[16,1],[16,.8],[8,1,2]]){
+    const cell=document.createElement('div');cell.style.background=color;
+    document.querySelector('main').append(cell);
+    labels.push([color,gain,alpha,repeat].join('/'));
+    if(!gain)continue;
+    for(let j=0;j<repeat;j++){
+      const shine=document.createElement('i');
+      shine.style.cssText='background:url('+signals[gain]+') center/cover;opacity:'+alpha+';mix-blend-mode:multiply';
+      cell.append(shine);
+    }
+  }
+}
+await Promise.all(Object.values(signals).map(src=>{const im=new Image(); im.src=src; return im.decode()}));
+window.result={labels,rgb:true};
+</script>

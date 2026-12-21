@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" data-lg-theme="dark">
+<meta charset="utf-8">
+<title>Phone menu contact levels</title>
+<link rel="stylesheet" href="../src/liquid-glass.css">
+<style>
+  body {--lg-scale:1;margin:0;background:black}
+  main {display:grid;position:absolute;inset:0;border-left:2vw solid magenta;border-right:2vw solid lime;
+    grid-template-columns:repeat(11,1fr);justify-items:center;align-items:center}
+  main i {background:#191919;display:block;width:32px;height:120px;grid-row:1}
+  main i:first-child {grid-column:1;background:white}
+  main i:nth-child(2){grid-column:11}
+  #source{width:44px;min-width:44px;height:44px;position:absolute;left:calc(50% - 22px);top:calc(50% - 77px);border-radius:50%;background:none;border:none}
+  #panel #marker{display:grid;justify-content:center;align-items:center;justify-items:center;grid-template-columns:repeat(3,calc(96vw / 11));height:62px;min-height:62px;gap:0;padding:0}
+  #panel #marker svg{height:44px;width:36px}
+  #marker span:not([aria-hidden]){grid-column:3;font:48px/1 Consolas,monospace;white-space:nowrap;letter-spacing:-2px}
+</style>
+<main>
+  <i></i><i></i>
+  <button id="source" aria-label="Menu">…</button>
+  <div id="panel" hidden>
+    <button id="first">One</button>
+    <button id="marker"><svg viewBox="0 0 36 44" fill="currentColor"><rect width="36" height="44"/></svg><span>██</span></button>
+    <button>Three</button>
+  </div>
+</main>
+<script type="module">
+import { GlassMenu } from '../src/liquid-glass.js';
+const menu=new GlassMenu(document.querySelector('#source'),document.querySelector('#panel'),{align:'center',side:'bottom'});
+const deadline=performance.now()+3500;
+while(menu.glass.state.light!=='avif' && performance.now()<deadline) await new Promise(r=>setTimeout(r,60));
+function openProbe(){
+  if(menu.opened)return;
+  menu.open();
+  menu.surface.play(true,true);
+  // Hold the calibration patches steady even if focus returns to the
+  // user's other windows. Real blur dismissal is tested separately.
+  menu.watching.abort();
+}
+openProbe();
+window.present=state=>{
+  openProbe();
+  if(state==='idle'||state==='clear')menu.contact.clear(true);
+  else{
+    // Separate the location of the beam from the selection capsule.
+    // Measure the same label and icon at the centre and in each other's tail.
+    const target=state.startsWith('icon') ? marker.querySelector('svg')
+      : state==='first' ? first : marker.querySelector('span:not([aria-hidden])');
+    const r=target.getBoundingClientRect();
+    const hot=['burst','iconBurst','first'].includes(state);
+    const row=state==='first'?first:state==='selected'?marker:null;
+    menu.contact.pose(row,r.x+r.width/2,r.y+r.height/2,1,+hot);
+  }
+};
+window.result={
+  labels:['ref','a','b','c','icon','glass','text','d','e','f','outside'],
+  rgb:true,light:menu.glass.state.light,rect:marker.getBoundingClientRect().toJSON()
+};
+</script></html>

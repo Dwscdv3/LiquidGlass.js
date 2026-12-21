@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8"><title>LiquidGlass integration tests</title>
+<style>
+body{background:repeating-linear-gradient(45deg,#ea53ab 0 15px,#4947c9 15px 30px);margin:0}
+button,article{font:600 20px/1.2 Arial,sans-serif;color:white;display:block;background:transparent;box-sizing:border-box;border:none;margin:25px;width:260px;height:100px;border-radius:50px}
+article {position:relative;z-index:3;display:flex;align-items:center;justify-content:center}
+input{width:170px;font-size:16px}
+</style>
+<button id="action">Hello</button>
+<article id="form"><input aria-label="Example" value="Select me"></article>
+<script type="module">
+import {LiquidGlass} from '/src/liquid-glass.js';
+const action=document.querySelector('#action');
+const form=document.querySelector('#form');
+window.a=new LiquidGlass(action);
+window.b=new LiquidGlass(form,{light:'avif'});
+action.addEventListener('click',()=>action.textContent.includes('Hello') && (action.firstChild.data='Clicked'));
+window.Glass=LiquidGlass;
+</script>

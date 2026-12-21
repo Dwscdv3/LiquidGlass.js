@@ -1,0 +1,210 @@
+import { serve } from './serve.mjs';
+import { browsers } from './browsers.mjs';
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+const { server, url } = await serve();
+await mkdir('.test-output', { recursive: true });
+try {
+  await browsers(async (browser, key) => {
+    const p = await browser.newPage({
+      viewport: { width: 412, height: 785 },
+      deviceScaleFactor: 2,
+      hasTouch: true,
+      colorScheme: 'light',
+    });
+    const cdp = await p.context().newCDPSession(p);
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(e.stack));
+    p.setDefaultTimeout(4600);
+    const shot = (name) => p.screenshot({ path: '.test-output/' + key + '-gesture-' + name + '.png' });
+    const point = async (s) => {
+      const b = await p.locator(s).boundingBox();
+      assert(b, s);
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    };
+    const touch = (type, pos) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: pos ? [{ id: 6, radiusX: 3, radiusY: 3, ...pos }] : [],
+      });
+    const active = '.lg-menu-layer:popover-open';
+    const opened = () => p.waitForSelector(active + '[data-state=open]');
+    const closed = () => p.waitForSelector(active, { state: 'hidden' });
+    const selected = () => p.evaluate(() => window.picks.slice());
+    const idle = () => p.waitForFunction(() => !window.menu.surface.edges);
+    try {
+      await p.goto(url + '/test/blank.html');
+      await p.addStyleTag({ url: url + '/src/liquid-glass.css' });
+      await p.addStyleTag({
+        content:
+          'body{background:linear-gradient(135deg,#8abef8,#ffe9b3 40%,#b9e5b7 55%,#827bdd);height:100vh;margin:0}#launch,#context{position:absolute;left:130px;top:124px;width:150px;height:55px;border:0;border-radius:36px;background:transparent;font:500 18px sans-serif}#context{top:590px;touch-action:none}',
+      });
+      await p.evaluate(async () => {
+        const { GlassMenu } = await import('/src/liquid-glass.js');
+        document.body.innerHTML = `<button id="launch">相册选项</button><div hidden id="actions"><button id="first">设为封面</button><button id="more" data-lg-submenu="album">移入相册</button><div hidden id="album"><button id="back" data-lg-back>相册</button><button>远方</button><button id="last">旅行</button><button>蓝色海岸</button><button>四月</button><button>冬天</button></div><button disabled id="disabled">上传</button><hr><button id="favorite">收藏</button></div><button id="context">长按</button><div id="context-panel" hidden><button>打开</button><button id="context-row">保存副本</button></div>`;
+        window.picks = [];
+        window.events = [];
+        const trigger = document.querySelector('#launch');
+        window.originalRows = document.querySelector('#actions').cloneNode(true);
+        const receive = ({ value }) => picks.push(value);
+        window.menu = new GlassMenu(trigger, document.querySelector('#actions'), {
+          side: 'bottom',
+          onSelect: receive,
+        });
+        window.secondary = new GlassMenu(
+          document.querySelector('#context'),
+          document.querySelector('#context-panel'),
+          { activation: 'context', onSelect: receive }
+        );
+        for (const type of ['glassopen', 'glassclose', 'glassaction'])
+          trigger.addEventListener(type, () => events.push(type));
+      });
+      const anchor = await point('#launch');
+      const start = async () => {
+        await p.mouse.move(anchor.x, anchor.y);
+        await p.mouse.down();
+        await opened();
+      };
+      async function moveTo(s) {
+        const t = await point(s);
+        await p.mouse.move(t.x, t.y, { steps: 6 });
+      }
+      await start();
+      await p.mouse.up();
+      await p.waitForTimeout(100);
+      assert.deepEqual(await selected(), []);
+      assert.equal(await p.getAttribute('#launch', 'aria-expanded'), 'true');
+      await p.keyboard.press('Escape');
+      await closed();
+      await start();
+      await moveTo('#disabled');
+      assert.equal(await p.locator('[data-lg-tracked]').count(), 0);
+      await moveTo('#favorite');
+      await p.waitForSelector('#favorite[data-lg-tracked]');
+      await shot('tracked');
+      await p.mouse.up();
+      await closed();
+      assert.deepEqual(await selected(), ['收藏']);
+      await start();
+      await p.mouse.move(20, 658, { steps: 5 });
+      await p.mouse.up();
+      await idle();
+      assert.equal(await p.getAttribute('#launch', 'aria-expanded'), 'true');
+      assert.equal(await p.locator('[data-lg-tracked], [data-lg-pressing]').count(), 0);
+      const disabled = await point('#disabled');
+      await p.mouse.click(disabled.x, disabled.y);
+      assert.equal(await p.getAttribute('#launch', 'aria-expanded'), 'true');
+      await touch('touchStart', await point('#first'));
+      await touch('touchMove', { x: 20, y: 658 });
+      await p.waitForFunction(() => menu.surface.drag?.y > 0.35);
+      await touch('touchEnd');
+      await p.waitForFunction(() => !menu.surface.drag);
+      assert.equal(await p.getAttribute('#launch', 'aria-expanded'), 'true');
+      assert.deepEqual(await selected(), ['收藏']);
+      await p.touchscreen.tap(20, 658);
+      await closed();
+      assert.deepEqual(await selected(), ['收藏']);
+      await p.tap('#launch');
+      await opened();
+      await p.tap('#more');
+      await idle();
+      assert(!(await p.locator('#first').isVisible()) && (await p.locator('#last').isVisible()));
+      await shot('level');
+      await p.tap('#back');
+      await idle();
+      assert(await p.locator('#first').isVisible());
+      await p.keyboard.press('ArrowRight');
+      await idle();
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'back');
+      await p.keyboard.press('Escape');
+      await idle();
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'more');
+      await p.keyboard.press('Enter');
+      await p.keyboard.press('Escape');
+      await idle();
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'more');
+      await p.keyboard.press('Enter');
+      await idle();
+      await p.tap('#last');
+      await closed();
+      assert.deepEqual(await selected(), ['收藏', '旅行']);
+      assert.deepEqual(await p.evaluate(() => events.filter((type) => type === 'glassopen').length), 4);
+      await touch('touchStart', anchor);
+      await opened();
+      await touch('touchMove', await point('#favorite'));
+      await p.waitForSelector('#favorite[data-lg-tracked]');
+      await touch('touchEnd');
+      await closed();
+      assert.deepEqual(await selected(), ['收藏', '旅行', '收藏']);
+      await touch('touchStart', anchor);
+      await opened();
+      await touch('touchMove', await point('#first'));
+      await touch('touchCancel');
+      await idle();
+      assert.equal(await p.getAttribute('#launch', 'aria-expanded'), 'true');
+      assert.equal(await p.locator('[data-lg-tracked], [data-lg-pressing]').count(), 0);
+      await p.touchscreen.tap(20, 658);
+      await closed();
+      assert.equal((await selected()).length, 3);
+      await touch('touchStart', await point('#context'));
+      await opened();
+      await touch('touchMove', await point('#context-row'));
+      await p.waitForSelector('#context-row[data-lg-tracked]');
+      await touch('touchEnd');
+      await closed();
+      assert.deepEqual(await selected(), ['收藏', '旅行', '收藏', '保存副本']);
+      await p.evaluate(() => {
+        secondary.options.slideToSelect = false;
+      });
+      await touch('touchStart', await point('#context'));
+      await opened();
+      await touch('touchMove', await point('#context-row'));
+      assert.equal(await p.locator('[data-lg-tracked]').count(), 0);
+      await touch('touchEnd');
+      await p.waitForTimeout(90);
+      assert.equal((await selected()).length, 4);
+      assert.equal(await p.locator(active).count(), 1);
+      await p.tap('#context-row');
+      await closed();
+      assert.equal((await selected()).length, 5);
+      await p.emulateMedia({ reducedMotion: 'reduce' });
+      await p.tap('#launch');
+      await opened();
+      await p.tap('#more');
+      assert.equal(await p.evaluate(() => !!menu.surface.edges), false);
+      await p.evaluate(() => {
+        menu.destroy();
+        secondary.destroy();
+      });
+      assert.equal(
+        await p.evaluate(() => document.querySelector('#actions').isEqualNode(originalRows)),
+        true,
+        await p.evaluate(() =>
+          [originalRows.outerHTML, document.querySelector('#actions').outerHTML].join(' / ')
+        )
+      );
+      assert.equal(await p.locator('[data-lg-menu-track],[data-lg-tracked],.lg-menu-layer').count(), 0);
+      assert.deepEqual(errors, []);
+      console.log(
+        key,
+        'tap, hold, capture, disabled, cancel, touch context, nested, reverse, cleanup OK'
+      );
+    } catch (error) {
+      await shot('issue');
+      console.error(
+        errors,
+        await p.evaluate(() => ({
+          picks: window.picks,
+          events: window.events,
+          focus: document.activeElement.id,
+          layer: document.querySelector(':popover-open')?.dataset.state,
+        }))
+      );
+      throw error;
+    } finally {
+      await p.close();
+    }
+  });
+} finally {
+  server.close();
+}

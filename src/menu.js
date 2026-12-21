@@ -1,0 +1,676 @@
+import { overlayScrollbar } from './scrollbar.js';
+import { buttonMaterial } from './settings.js';
+import { scaleOf } from './metrics.js';
+import { Enhancement, element, emit, disabled, uid, restoreAttr, activeIn } from './dom.js';
+import { glassFor } from './glass.js';
+import { CalloutSurface, calloutBounds } from './callout.js';
+import { MorphSurface, menuBounds } from './morph.js';
+import { watchTheme } from './theme.js';
+import { GlassButton } from './button.js';
+import { radiusOf } from './contour.js';
+import { bindSurface } from './motion.js';
+import { trackMenu } from './menu-tracking.js';
+import { handoff } from './menu-symbol.js';
+import { MenuLevels } from './menu-levels.js';
+import { ContextPreview } from './context-preview.js';
+
+const entries = 'button,a[href],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio]';
+const modeDefaultRadius = ({ mode }) => (mode === 'popover' ? 37 : 32);
+const containing = new WeakMap();
+const previews = new WeakSet();
+let active;
+export function dismissMenuIn(node) {
+  if (active && node.contains(active.host)) active.close({ restore: false, immediate: true });
+}
+const viewRect = () => ({
+  x: window.visualViewport?.offsetLeft || 0,
+  y: window.visualViewport?.offsetTop || 0,
+  width: window.visualViewport?.width || document.documentElement.clientWidth,
+  height: window.visualViewport?.height || document.documentElement.clientHeight,
+});
+
+export class GlassMenu extends Enhancement {
+  constructor(trigger, panel, options = {}, design = {}) {
+    super(trigger);
+    if (
+      !(panel instanceof HTMLElement) ||
+      panel === trigger ||
+      panel.contains(trigger) ||
+      trigger.contains(panel)
+    )
+      throw TypeError('Use separate trigger and menu elements');
+    if (containing.has(panel) || previews.has(panel)) throw Error('Menu already attached');
+    if (options.highlightLabels) panel.querySelectorAll(options.highlightLabels);
+    this.panel = panel;
+    this.callout = options.transition === 'callout';
+    if (this.callout && options.mode !== 'popover') throw TypeError("Use mode 'popover' with a callout");
+    this.options = {
+      mode: 'menu',
+      activation: 'click',
+      width: design.width ?? (this.callout ? 240 : 228),
+      radius: design.radius ?? (this.callout ? 28 : modeDefaultRadius(options)),
+      transition: 'auto',
+      align: 'auto',
+      side: 'auto',
+      ...options,
+    };
+    const { mode, activation, glass, preview, contextTarget } = this.options;
+    // Share the pull-down trajectory independently of row density. A
+    // context command may originate at a point or beside a live preview.
+    this.reveal =
+      !this.callout &&
+      this.options.transition !== 'standard' &&
+      (activation === 'context' ||
+        !!design.reveal ||
+        (mode === 'popover' && this.options.transition === 'pull-down'));
+    if (!['auto', 'pull-down', 'standard', 'callout'].includes(this.options.transition))
+      throw TypeError('Unknown menu transition');
+    this.defaultWidth = options.width === undefined;
+    this.useCompactWidth = this.defaultWidth && design.width === undefined;
+    this.defaultRadius = options.radius === undefined;
+    this.useCompactRadius = this.defaultRadius && design.radius === undefined;
+    if (contextTarget) {
+      if (activation !== 'context') throw TypeError('Delegation requires a context menu');
+      // Validate a supplied selector before mounting or reparenting anything.
+      trigger.querySelector(contextTarget);
+    }
+    if (
+      preview &&
+      (activation !== 'context' ||
+        mode !== 'menu' ||
+        !(preview instanceof HTMLElement) ||
+        previews.has(preview) ||
+        containing.has(preview) ||
+        preview.contains(trigger) ||
+        preview.contains(panel) ||
+        panel.contains(preview) ||
+        trigger.contains(preview))
+    ) {
+      throw TypeError('Use a separate, unbound HTML preview for a context menu');
+    }
+    this.opened = false;
+    this.glass = glassFor(trigger);
+    if (glass !== false && !this.glass && !preview && !contextTarget) {
+      const button = new GlassButton(trigger, {
+        styled: false,
+        ...(trigger.closest('.lg-ui.lg-toolbar')
+          ? buttonMaterial
+          : { blur: 2, bezel: 13, refraction: 21 }),
+        theme: options.theme ?? 'inherit',
+        ...glass,
+      });
+      this.glass = button.glass;
+      this.undo.push(() => button.destroy());
+    }
+    containing.set(panel, this);
+    if (!panel.id) this.attr(panel, 'id', uid('menu'));
+    this.attr(trigger, 'aria-expanded', 'false');
+    this.attr(trigger, 'aria-controls', panel.id);
+    this.attr(trigger, 'aria-haspopup', mode === 'menu' ? 'menu' : 'dialog');
+    this.attr(panel, 'hidden', '');
+    this.undo.push(restoreAttr(panel, 'inert'));
+    this.attr(panel, 'role', mode === 'menu' ? 'menu' : 'dialog');
+    this.attr(panel, 'tabindex', '-1');
+    if (!panel.hasAttribute('aria-label') && !panel.hasAttribute('aria-labelledby')) {
+      if (!trigger.id) this.attr(trigger, 'id', uid('source'));
+      this.attr(panel, 'aria-labelledby', trigger.id);
+    }
+    this.cls(panel, 'lg-menu');
+    if (mode !== 'menu') this.cls(panel, 'lg-popover');
+    this.originalStyle = panel.getAttribute('style');
+    this.marker = document.createComment('menu-anchor');
+    panel.before(this.marker);
+    this.layer = element('div', 'lg-menu-layer');
+    this.layer.setAttribute('popover', 'manual');
+    // A native popover escapes clipping without reparenting the authored
+    // content out of its form or delegated event boundary.
+    const container =
+      options.container ||
+      (this.layer.showPopover && panel.parentElement) ||
+      trigger.closest('dialog') ||
+      document.body;
+    container.append(this.layer);
+    this.syncTheme = watchTheme(trigger, options.theme, this.events.signal, (value) => {
+      this.layer.dataset.theme = value;
+      if (this.visible) {
+        this.surface?.draw();
+        this.contact?.render();
+      }
+    });
+    const Surface = this.callout ? CalloutSurface : MorphSurface;
+    this.surface = new Surface(this.layer, panel, {
+      speed: options.speed,
+      cornerSmoothing: options.cornerSmoothing,
+      onRest: (open) => this.settled(open),
+    });
+    this.scrollLayout = overlayScrollbar(this, panel, this.surface.viewport, () => {
+      const inset = Math.ceil(this.surface.to?.radius ?? this.options.radius);
+      return [inset, inset];
+    });
+    if (preview) {
+      previews.add(preview);
+      this.preview = new ContextPreview(this, preview);
+      this.surface.onFrame = (p) => this.preview.draw(p);
+    }
+    this.restoreItems = new Map();
+    if (mode === 'menu') this.levels = new MenuLevels(this);
+    this.refreshItems();
+    if (mode === 'menu' && activation !== 'manual' && options.tracking !== false)
+      this.clearTracking = trackMenu(this, entries);
+    else if (options.tracking !== false) {
+      const press = bindSurface(
+        this.surface.frame,
+        this.surface.reduced,
+        this.events.signal,
+        0.16,
+        () => this.opened,
+        this.options,
+        this.surface.viewport
+      );
+      this.clearTracking = (immediate) => (immediate ? press.reset() : press.release());
+    }
+    if (activation === 'click') {
+      this.on(trigger, 'click', (e) => {
+        if (disabled(trigger) || e.defaultPrevented) return;
+        e.preventDefault();
+        this.toggle({ keyboard: e.detail === 0, contact: e.detail > 0 });
+      });
+    }
+    if (activation === 'context') {
+      this.on(trigger, 'contextmenu', (e) => {
+        if (e.shiftKey || disabled(trigger) || e.target.closest('input,textarea,[contenteditable=true]'))
+          return;
+        const source = this.contextSource(e.target);
+        if (!source || disabled(source)) return;
+        e.preventDefault();
+        this.open({ source, point: { x: e.clientX, y: e.clientY } });
+      });
+      this.on(
+        trigger,
+        'click',
+        (e) => {
+          if (this.opened && e.detail) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        },
+        { capture: true }
+      );
+    }
+    if (activation !== 'manual')
+      this.on(trigger, 'keydown', (e) => {
+        if (
+          (!contextTarget && ['ArrowDown', 'ArrowUp'].includes(e.key)) ||
+          e.key === 'ContextMenu' ||
+          (e.shiftKey && e.key === 'F10')
+        ) {
+          const source = this.contextSource(e.target);
+          if (!source || disabled(source)) return;
+          e.preventDefault();
+          this.open({ source, keyboard: true, last: e.key === 'ArrowUp' });
+        }
+      });
+    this.on(this.layer, 'pointerdown', (e) => {
+      if (e.target === this.layer) {
+        e.preventDefault();
+        this.close();
+      }
+    });
+    this.on(this.layer, 'keydown', (e) => this.key(e));
+    this.on(this.layer, 'pointermove', (e) => {
+      if (this.opened && e.pointerType === 'mouse' && (e.movementX || e.movementY))
+        this.layer.dataset.moved = '';
+    });
+    this.on(panel, 'click', (e) => {
+      if (mode !== 'menu' && e.target.closest('[data-lg-dismiss]')) {
+        this.close();
+        return;
+      }
+      const item = e.target.closest(entries);
+      if (!item || !panel.contains(item) || disabled(item) || mode !== 'menu') return;
+      if (e.defaultPrevented) return;
+      if (item.hasAttribute('data-lg-submenu')) {
+        e.preventDefault();
+        this.levels.forward(item, e.detail === 0);
+        return;
+      }
+      if (item.hasAttribute('data-lg-back')) {
+        e.preventDefault();
+        this.levels.back();
+        return;
+      }
+      const detail = {
+        value: item.dataset.value ?? item.getAttribute('value') ?? item.textContent.trim(),
+        item,
+        trigger: this.source || trigger,
+      };
+      if (e.defaultPrevented || !emit(detail.trigger, 'glassaction', detail)) return;
+      if (this.options.onSelect?.(detail) === false || item.hasAttribute('data-lg-keep-open')) return;
+      this.close();
+    });
+    this.on(this.layer, 'toggle', (e) => {
+      if (e.newState === 'closed' && this.opened && !this.layer.matches(':popover-open'))
+        this.close({ immediate: true });
+    });
+    this.on(this.surface.reduced, 'change', () => {
+      if (this.visible) this.surface.play(this.opened);
+    });
+    this.on(this.surface.media, 'change', () => this.refresh());
+    this.observer = new ResizeObserver(() => this.refresh());
+  }
+  contextSource(node) {
+    const selector = this.options.contextTarget;
+    if (!selector) return this.host;
+    const source = node?.closest?.(selector);
+    return source && this.host.contains(source) ? source : null;
+  }
+  refreshItems() {
+    if (this.options.mode !== 'menu') return;
+    for (const [item, restore] of this.restoreItems) {
+      if (this.panel.contains(item)) continue;
+      restore();
+      this.levels.forget(item);
+      this.restoreItems.delete(item);
+    }
+    for (const item of this.panel.querySelectorAll(entries)) {
+      this.levels.register(item);
+      if (this.restoreItems.has(item)) continue;
+      const attrs = ['role', 'tabindex'].map((name) => [name, item.getAttribute(name)]);
+      this.restoreItems.set(item, () => {
+        for (const [name, value] of attrs)
+          if (value === null) item.removeAttribute(name);
+          else item.setAttribute(name, value);
+      });
+      if (!item.hasAttribute('role')) item.setAttribute('role', 'menuitem');
+      item.tabIndex = -1;
+    }
+  }
+  rows() {
+    return Array.from(this.panel.querySelectorAll(entries)).filter(
+      (el) => !disabled(el) && el.getClientRects().length > 0
+    );
+  }
+  key(e) {
+    if (!this.opened) return;
+    if (['ArrowLeft', 'ArrowRight', 'Escape'].includes(e.key) && this.levels?.key(e)) {
+      e.stopPropagation();
+      e.preventDefault();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      e.preventDefault();
+      this.close();
+      return;
+    }
+    if (e.key === 'Tab') {
+      if (this.options.mode === 'menu') {
+        if (this.preview?.focus()) {
+          e.preventDefault();
+          return;
+        }
+        this.close({ immediate: true });
+        return;
+      }
+      const fields = Array.from(
+        this.panel.querySelectorAll('input,button,textarea,select,a[href],[tabindex]')
+      ).filter((el) => el.tabIndex >= 0 && !disabled(el) && el.getClientRects().length);
+      const first = fields.at(0),
+        last = fields.at(-1);
+      const focus = activeIn(this.panel);
+      if (!fields.length || (e.shiftKey && focus === first) || (!e.shiftKey && focus === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
+      return;
+    }
+    if (this.options.mode !== 'menu' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const items = this.rows(),
+      i = items.indexOf(activeIn(this.panel));
+    if (!items.length) return;
+    let index = {
+      Home: 0,
+      End: items.length - 1,
+      ArrowDown: (i + 1) % items.length,
+      ArrowUp: i <= 0 ? items.length - 1 : i - 1,
+    }[e.key];
+    if (index === undefined && e.key.length === 1 && e.key !== ' ') {
+      this.prefix = (performance.now() - this.typed < 660 ? this.prefix : '') + e.key.toLowerCase();
+      this.typed = performance.now();
+      index = items.findIndex((item) => item.textContent.trim().toLowerCase().startsWith(this.prefix));
+    }
+    if (index >= 0) {
+      e.preventDefault();
+      items[index].focus();
+    }
+  }
+  measure(source) {
+    const { options, host, panel } = this,
+      view = viewRect();
+    const origin = this.source || host;
+    const unit = scaleOf(origin);
+    // Native popovers may be attached outside the trigger's subtree.
+    this.layer.style.setProperty('--lg-scale', String(unit));
+    const o = {
+      ...options,
+      width: options.width * (this.defaultWidth ? unit : 1),
+      radius: options.radius * (this.defaultRadius ? unit : 1),
+    };
+    const trigger = origin.getBoundingClientRect();
+    const rect = this.point
+      ? { x: this.point.x - 10, y: this.point.y - 10, width: 20, height: 20 }
+      : trigger;
+    const normal = Math.max(1, Math.min(o.width, view.width - (this.preview ? 28 : 20)));
+    const compact = this.useCompactWidth ? Math.max(1, Math.min(250 * unit, view.width - 20)) : normal;
+    const opening = !this.surface.goal && !this.surface.progress.x;
+    if (opening) {
+      // Measure the actual pull-down first. On a short screen a regular
+      // menu may need to open upward even when compact rows fit below.
+      this.compact =
+        !this.point &&
+        !this.preview &&
+        o.mode === 'menu' &&
+        o.activation !== 'context' &&
+        o.transition !== 'standard' &&
+        o.side !== 'top' &&
+        compact > rect.width &&
+        (o.transition === 'pull-down' || (rect.width <= rect.height * 2.8 && rect.height <= 82 * unit));
+      this.layer.toggleAttribute('data-pull-down', this.compact);
+    }
+    let w = this.compact ? compact : normal;
+    panel.style.width = w + 'px';
+    panel.style.maxHeight = Math.max(1, view.height - 20) + 'px';
+    let h = panel.offsetHeight;
+    if (this.preview) {
+      const { menu, start } = this.preview.measure(view, w, h);
+      panel.style.maxHeight = menu.height + 'px';
+      menu.radius = Math.min(menu.width / 2, menu.height / 2, o.radius);
+      menu.reveal = this.reveal;
+      menu.view = view;
+      this.surface.configure(start, menu, null);
+      return;
+    }
+    if (this.callout) {
+      w = Math.max(1, Math.min(o.width, view.width - 2 * (o.margin ?? 10)));
+      panel.style.width = w + 'px';
+      const box = calloutBounds(rect, w, panel.offsetHeight, view, o, unit);
+      // Keep space for validation messages or commands added while open.
+      // A limit equal to the current height would suppress ResizeObserver.
+      panel.style.maxHeight = box.maxHeight + 'px';
+      this.surface.configure(rect, box);
+      return;
+    }
+    let box = menuBounds(rect, w, h, view, o);
+    if (opening && this.compact && (box.up || h <= rect.height)) {
+      this.compact = false;
+      this.layer.removeAttribute('data-pull-down');
+      w = normal;
+      panel.style.width = w + 'px';
+      h = panel.offsetHeight;
+      box = menuBounds(rect, w, h, view, o);
+    }
+    if (this.compact) {
+      box.pullDown = !box.up;
+      if (!box.up) {
+        box.y = Math.min(Math.max(rect.y, view.y + 10), view.y + view.height - box.height - 10);
+        if (o.align !== 'center') {
+          const near = box.fromRight ? rect.x + rect.width - w + 6 * unit : rect.x - 6 * unit;
+          box.x = Math.min(Math.max(near, view.x + 10), view.x + view.width - box.width - 10);
+        }
+      }
+    }
+    box.radius = Math.min(w / 2, h / 2, this.compact && this.useCompactRadius ? 28 * unit : o.radius);
+    const face = source || rect;
+    const radius = radiusOf(host, face.width, face.height);
+    const from = {
+      x: face.x,
+      y: face.y,
+      width: Math.max(1, face.width),
+      height: Math.max(1, face.height),
+      radius: this.point ? 10 : Math.min(face.height / 2, face.width / 2, radius),
+    };
+    this.layer.toggleAttribute(
+      'data-lg-slide',
+      o.mode === 'menu' &&
+        o.tracking !== false &&
+        o.slideToSelect !== false &&
+        panel.scrollHeight <= panel.clientHeight + 1 &&
+        o.activation !== 'manual'
+    );
+    // A narrow or upward menu may need full-size rows. Keep the requested
+    // reveal in both directions even when the compact layout cannot fit.
+    box.reveal = this.reveal || (!box.pullDown && o.transition === 'pull-down');
+    this.surface.configure(from, box, this.point ? null : host);
+  }
+  refresh() {
+    if (!this.visible || this.dead || !this.opened) return;
+    if (
+      !this.host.isConnected ||
+      !this.host.getClientRects().length ||
+      (this.source && (!this.host.contains(this.source) || !this.source.getClientRects().length))
+    ) {
+      this.close({ immediate: true, restore: false });
+      return;
+    }
+    this.refreshItems();
+    this.measure(this.surface.progress.x < 1 ? this.surface.from : null);
+    // A size jump with reduced motion has no subsequent animation-end
+    // callback. The scrollport observer may have seen the old frame.
+    if (this.layer.dataset.state === 'open') this.scrollLayout();
+  }
+  open({
+    keyboard = false,
+    last = false,
+    point = null,
+    source: origin = this.host,
+    contact = false,
+  } = {}) {
+    if (this.dead || this.opened || disabled(this.host) || !this.host.isConnected) return;
+    const target = this.contextSource(origin);
+    if (!target || disabled(target) || !target.isConnected) return;
+    if (!emit(target, 'glassbeforeopen', { panel: this.panel, point, source: target })) return;
+    if (!target.isConnected || !this.host.contains(target) || this.dead) return;
+    if (this.visible && target !== this.source) this.close({ restore: false, immediate: true });
+    this.source = target;
+    if (active && active !== this) active.close({ immediate: true, restore: false });
+    active = this;
+    this.opened = true;
+    const { host, panel, layer, surface } = this;
+    const { mode } = this.options;
+    if (!this.visible) {
+      // A keyboard context command has no pointer coordinates. Anchor it
+      // inside the chosen item instead of morphing the entire list away.
+      if (!point && !this.preview && this.options.activation === 'context') {
+        const r = target.getBoundingClientRect();
+        point = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      }
+      this.point = point;
+      this.preview?.begin(target);
+      this.visible = true;
+      this.restoreFocus = true;
+      if (!point && !this.preview && !this.callout) {
+        surface.handoff = handoff(host, this.glass);
+      }
+      delete layer.dataset.moved;
+      this.savedFocus = activeIn(host);
+      const source = point ? null : (this.glass?.root || host).getBoundingClientRect();
+      this.glass?.feedback.release();
+      panel.hidden = false;
+      this.syncTheme();
+      if (layer.showPopover) layer.showPopover();
+      else layer.style.display = 'block';
+      this.refreshItems();
+      this.measure(source);
+      if (contact && this.compact && this.glass) {
+        const until = this.glass.feedback.menuLift();
+        if (until) surface.lift = { until, face: this.glass.root };
+      }
+      this.observer.observe(host);
+      this.observer.observe(panel);
+      this.watching = new AbortController();
+      const signal = this.watching.signal;
+      const refresh = () => this.refresh();
+      window.addEventListener('resize', refresh, { signal });
+      window.visualViewport?.addEventListener('resize', refresh, { signal });
+      const scroll = (event) => {
+        // Opening after a focus scroll can dispatch its pending scroll event
+        // after showPopover. A still-visible button remains the anchor.
+        if (this.layer.contains(event.target) || !this.opened) return;
+        const b = target.getBoundingClientRect(),
+          view = viewRect();
+        if (
+          b.bottom < view.y ||
+          b.top > view.y + view.height ||
+          b.right < view.x ||
+          b.left > view.x + view.width
+        ) {
+          this.close({ restore: false, immediate: true });
+          return;
+        }
+        if (!this.point || this.preview) this.refresh();
+      };
+      const root = host.getRootNode();
+      for (const target of root === document ? [window] : [window, root])
+        target.addEventListener('scroll', scroll, { capture: true, passive: true, signal });
+      document.addEventListener(
+        'keydown',
+        (e) => {
+          if (
+            e.key === 'Escape' &&
+            !e.composedPath().includes(layer) &&
+            !layer.contains(activeIn(layer)) &&
+            this.opened
+          ) {
+            e.stopPropagation();
+            e.preventDefault();
+            this.close();
+          }
+        },
+        { capture: true, signal }
+      );
+      window.addEventListener('blur', () => this.close({ restore: false, immediate: true }), { signal });
+    }
+    this.restoreFocus = true;
+    host.setAttribute('aria-expanded', 'true');
+    panel.inert = false;
+    layer.dataset.state = 'opening';
+    surface.play(true);
+    const items = this.rows();
+    this.nextFocus =
+      mode !== 'menu'
+        ? (panel.querySelector('[autofocus],[data-lg-autofocus]') ??
+          panel.querySelector(
+            'input:not([disabled]),textarea:not([disabled]),select:not([disabled]),button:not([disabled]),[href]'
+          ))
+        : keyboard
+          ? items[last ? items.length - 1 : 0]
+          : panel;
+    this.focusPanel();
+  }
+  focusPanel() {
+    if (!this.opened) return;
+    if (this.surface.frame.style.visibility === 'hidden') {
+      cancelAnimationFrame(this.focusing);
+      this.focusing = requestAnimationFrame(() => this.focusPanel());
+      return;
+    }
+    (this.nextFocus || this.panel).focus({ preventScroll: true });
+  }
+  close({ restore = true, immediate = false } = {}) {
+    this.clearTracking?.(immediate);
+    if (!this.visible || this.dead) return;
+    if (!this.opened && !immediate) return;
+    this.opened = false;
+    this.restoreFocus = restore;
+    this.layer.dataset.state = 'closing';
+    this.host.setAttribute('aria-expanded', 'false');
+    cancelAnimationFrame(this.focusing);
+    this.panel.inert = true;
+    if (this.preview) {
+      this.preview.frame.inert = true;
+    } else if (!this.point && this.host.isConnected && !this.callout) {
+      const r = this.host.getBoundingClientRect();
+      if (r.width && r.height)
+        this.surface.landAt({
+          x: r.x,
+          y: r.y,
+          width: r.width,
+          height: r.height,
+          radius: radiusOf(this.host, r.width, r.height),
+        });
+    }
+    this.surface.play(false, immediate);
+  }
+  toggle(opts) {
+    if (this.opened) this.close();
+    else this.open(opts);
+  }
+  settled(open) {
+    if (open) {
+      this.scrollLayout();
+      if (this.layer.dataset.state === 'open') return;
+      this.layer.dataset.state = 'open';
+      emit(this.host, 'glassopen', { panel: this.panel, source: this.source });
+      return;
+    }
+    if (!this.visible) return;
+    this.clearTracking?.(true);
+    if (active === this) active = null;
+    this.visible = false;
+    this.observer.disconnect();
+    this.watching?.abort();
+    if (this.layer.hidePopover) {
+      if (this.layer.matches(':popover-open')) this.layer.hidePopover();
+    } else this.layer.style.display = 'none';
+    this.layer.dataset.state = 'closed';
+    const origin = this.source;
+    this.preview?.finish();
+    this.source = null;
+    this.surface.handoff?.restore();
+    this.surface.handoff = null;
+    this.panel.hidden = true;
+    this.layer.removeAttribute('data-pull-down');
+    this.levels?.reset();
+    this.panel.inert = false;
+    const focus = activeIn(this.host);
+    if (
+      this.restoreFocus &&
+      this.host.isConnected &&
+      (!focus || focus === document.body || this.layer.contains(focus))
+    ) {
+      // The delegated card can be a non-focusable article. If the user
+      // opened it from a nested control, return to that exact control.
+      const context = this.preview || this.options.contextTarget;
+      const target = context
+        ? origin?.contains(this.savedFocus)
+          ? this.savedFocus
+          : origin
+        : this.point
+          ? this.savedFocus
+          : this.host;
+      target?.focus?.({ preventScroll: true });
+    }
+    emit(this.host, 'glassclose', { panel: this.panel, source: origin });
+  }
+  destroy() {
+    if (this.dead) return;
+    this.close({ restore: false, immediate: true });
+    this.observer.disconnect();
+    cancelAnimationFrame(this.focusing);
+    const p = this.panel;
+    containing.delete(p);
+    this.marker.replaceWith(p);
+    this.levels?.destroy();
+    for (const restore of this.restoreItems.values()) restore();
+    this.restoreItems.clear();
+    if (this.originalStyle === null) p.removeAttribute('style');
+    else p.setAttribute('style', this.originalStyle);
+    if (this.preview) {
+      previews.delete(this.preview.node);
+      this.preview.destroy();
+    }
+    this.surface.destroy();
+    this.layer.remove();
+    super.destroy();
+  }
+}

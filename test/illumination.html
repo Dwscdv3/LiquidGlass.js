@@ -1,0 +1,23 @@
+<!doctype html><meta charset=utf-8>
+<title>HDR illumination control</title>
+<style>
+body{background:#111;margin:0}
+main{position:absolute;inset:20% 0;display:flex;border-left:2vw solid #f0f;border-right:2vw solid #0f0}
+main>div{flex:1;position:relative;isolation:isolate}
+span{display:block;position:absolute;inset:0}
+</style><main></main>
+<script type="module">
+import {white4x} from '/src/white.js';
+const labels=[];
+for (const mode of ['reference','normal','multiply','screen','plus-lighter','overlay','hard-light','lighten']){
+ for(const gray of ['#fff','#888','#000']){
+  const cell=document.createElement('div');cell.style.background=gray;
+  document.querySelector('main').append(cell);labels.push(mode+gray);
+  if(mode==='reference')continue;
+  const shine=document.createElement('span');
+  shine.style.cssText='background:url('+white4x+') center/cover;opacity:.3;mix-blend-mode:'+mode;
+  cell.append(shine);
+ }
+}
+window.result={labels};
+</script>
