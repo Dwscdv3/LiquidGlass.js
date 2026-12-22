@@ -8,6 +8,14 @@ const mean = (xs) => xs.reduce((a, x) => a + x, 0) / xs.length;
 const round = (x) => Math.round(x * 100) / 100;
 const rmse = (xs) => round(Math.sqrt(mean(xs.map((x) => x * x))));
 const crop = { x: 0, y: 720, width: 375, height: 84 };
+// Vertical extents of the *refracted rail*, measured independently of
+// the outer lens silhouette in the 3x 17-53-25 recording.
+const railEdges = new Map([
+  [4436, [709, 28, 205]],
+  [6002, [480, 33, 207]],
+  [7006, [580, 32, 206]],
+  [9003, [318, 33, 207]],
+]);
 const median = (xs) => xs.sort((a, b) => a - b)[xs.length >> 1];
 // The lower rim is measured in raw video pixels, 3 px/pt. Measure the
 // web lens by its transformed DOM box, independently of the source curve.
@@ -144,7 +152,37 @@ try {
       let yRun = 0;
       while (yRun < 40 && neckLine(119 - yRun) >= 15) yRun++;
       const levels = [285, 340, 378, 552, 604, 824, 878, 920].map((x) => patch(x));
-      shots.push({ tick, rect: rect.map((r) => r.map(round)), levels, neck: yRun });
+      let inside;
+      if (railEdges.has(tick)) {
+        const [center, top, bottom] = railEdges.get(tick);
+        // Exclude text and specular fringes with a median across columns.
+        const edge = (start, end, sign) =>
+          median(
+            Array.from({ length: 21 }, (_, i) => {
+              const x = center - 50 + i * 5;
+              const luma = (y) => median(Array.from({ length: 7 }, (_, j) => green(x - 3 + j, y)));
+              let best = -Infinity,
+                found;
+              let previous = luma(start);
+              for (let y = start + 1; y < end; y++) {
+                const next = luma(y);
+                const delta = sign * (next - previous);
+                if (delta > best) {
+                  best = delta;
+                  found = y;
+                }
+                previous = next;
+              }
+              return found;
+            })
+          );
+        inside = [edge(24, 44, 1), edge(196, 213, -1)];
+        assert(
+          Math.abs(inside[0] - top) <= 2 && Math.abs(inside[1] - bottom) <= 2,
+          JSON.stringify({ tick, inside, top, bottom })
+        );
+      }
+      shots.push({ tick, rect: rect.map((r) => r.map(round)), levels, neck: yRun, inside });
     }
     const rows = await page.evaluate((selector) => {
       const el = document.querySelector('#appBar [data-glass-selector]');

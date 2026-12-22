@@ -130,9 +130,112 @@ try {
     assert(result.lit.coverage > 88 && result.lit.coverage < 110);
     assert(Math.abs(result['svg-mask'].coverage - result.svg.coverage) < 4);
     await gestures(browser, key);
+    for (const dpr of [1, 3]) await symbols(browser, key, dpr);
   });
 } finally {
   server.close();
+}
+// Raster bounds include the round caps and the deliberate optical
+// offset of the chevron. Also exercise automatic glyph cleanup.
+async function symbols(browser, key, dpr) {
+  const p = await browser.newPage({
+    viewport: { width: 340, height: 371 },
+    deviceScaleFactor: dpr,
+    colorScheme: 'dark',
+  });
+  try {
+    await p.goto(url + '/test/blank.html');
+    await p.addStyleTag({ url: url + '/src/liquid-glass.css' });
+    const boxes = await p.evaluate(async () => {
+      const { enhance } = await import('/src/liquid-glass.js');
+      const { mountInk } = await import('/src/contact-light.js');
+      document.body.className = 'lg-ui';
+      document.body.dataset.lgTheme = 'dark';
+      document.body.style.cssText = 'margin:0;padding:9px 0;background:#151619;color:white';
+      for (const scale of [1, 1.25, 1.375, 1.5]) {
+        const row = document.createElement('div');
+        row.style.cssText =
+          'display:flex;justify-content:space-evenly;align-items:center;height:88px;--lg-scale:' + scale;
+        for (const icon of ['back', 'close', 'done', 'forward']) {
+          const button = document.createElement('button');
+          button.dataset.lg = 'button';
+          button.dataset.lgIcon = icon;
+          button.setAttribute('aria-label', icon);
+          if (icon === 'done') button.dataset.primary = '';
+          row.append(button);
+        }
+        document.body.append(row);
+      }
+      document.body.insertAdjacentHTML(
+        'beforeend',
+        '<button hidden id="own" data-lg="button" data-lg-icon="done">OK</button>'
+      );
+      window.ui = enhance();
+      window.checkMask = () => {
+        const undo = [...document.querySelectorAll('svg.lg-symbol')].map((svg) =>
+          mountInk(svg.parentElement, false, true, true)
+        );
+        const count = undo.filter((f) => f.plane?.style.maskImage.includes('svg+xml')).length;
+        undo.forEach((f) => f());
+        return count;
+      };
+      return [...document.querySelectorAll('div > button')].map((b) => {
+        const r = b.getBoundingClientRect();
+        return [b.dataset.lgIcon, r.x + r.width / 2, r.y + r.height / 2, r.width];
+      });
+    });
+    await p.evaluate(() => document.fonts.ready);
+    assert.equal(boxes.length, 16);
+    assert.equal(await p.locator('#own svg.lg-symbol').count(), 0);
+    const { width, data } = PNG.sync.read(
+      await p.screenshot({ path: '.test-output/' + key + '-toolbar-marks-' + dpr + '.png' })
+    );
+    const measurements = [];
+    for (const [icon, x, y, w] of boxes) {
+      const cx = x * dpr,
+        cy = y * dpr,
+        size = w * dpr;
+      const xs = [],
+        ys = [];
+      for (let j = Math.floor(cy - size * 0.26); j <= cy + size * 0.26; j++) {
+        for (let i = Math.floor(cx - size * 0.26); i <= cx + size * 0.26; i++) {
+          if (data[(width * j + i) * 4] > 144) {
+            xs.push(i);
+            ys.push(j);
+          }
+        }
+      }
+      const left = Math.min(...xs),
+        right = Math.max(...xs),
+        top = Math.min(...ys),
+        bottom = Math.max(...ys);
+      const [rw, rh, dx] =
+        icon === 'done'
+          ? [0.42, 0.42, 0]
+          : icon === 'close'
+            ? [0.39, 0.39, 0]
+            : [0.205, 0.356, icon === 'back' ? -0.026 : 0.026];
+      const measured = [
+        right - left + 1,
+        bottom - top + 1,
+        (left + right + 1) / 2 - cx,
+        (top + bottom + 1) / 2 - cy,
+      ];
+      const target = [rw * size, rh * size, dx * size, icon === 'done' ? 0.008 * size : 0];
+      measurements.push(measured.slice(0, 2).join('x'));
+      assert(
+        measured.every((v, i) => Math.abs(v - target[i]) < 1.55),
+        JSON.stringify({ icon, dpr, w, measured, target })
+      );
+    }
+    console.log(key, dpr + 'x toolbar marks', measurements.join(' '));
+    assert.equal(await p.evaluate(() => checkMask()), 16);
+    await p.evaluate(() => ui.destroy());
+    assert.equal(await p.locator('svg.lg-symbol').count(), 0);
+    assert.equal(await p.locator('#own').textContent(), 'OK');
+  } finally {
+    await p.close();
+  }
 }
 async function gestures(browser, key) {
   const page = await browser.newPage({
@@ -178,10 +281,19 @@ async function gestures(browser, key) {
       };
     });
     const settle = async (index) =>
-      page.waitForFunction(
-        (i) => !measure(i).ink && measure(i).opacity === 0 && measure(i).a === 1,
-        index
-      );
+      page.waitForFunction((i) => {
+        // A spring crosses its rest size with nonzero velocity. A matrix
+        // serialized to six significant digits can read 1 on that frame.
+        const { host, root } = controls[i].glass;
+        const light = measure(i);
+        return (
+          !host.hasAttribute('data-lg-lifted') &&
+          !root.style.transform &&
+          !light.ink &&
+          light.opacity === 0 &&
+          light.a === 1
+        );
+      }, index);
     for (const [i, selector, k] of [
       [0, '#wide', 1.375],
       [1, '#blue', 1],

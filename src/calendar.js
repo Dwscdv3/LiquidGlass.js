@@ -81,12 +81,7 @@ export class GlassCalendar extends Enhancement {
     this.on(now, 'click', () => this.choose(isoDate(today())));
     footer.append(reset, now);
     panel.append(header, week, this.days, footer);
-    this.menu = new GlassMenu(
-      this.button,
-      panel,
-      { ...options, mode: 'popover' },
-      { width: 348, reveal: true }
-    );
+    this.menu = new GlassMenu(this.button, panel, { ...options, mode: 'popover' }, { width: 348 });
     this.on(this.button, 'glassbeforeopen', () => this.refresh());
     this.on(this.days, 'click', (e) => {
       const button = e.target.closest('button');

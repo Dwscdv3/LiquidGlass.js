@@ -64,7 +64,8 @@ export class MenuLevels {
     this.animate?.cancel();
     if (menu.surface.reduced.matches) return;
     const rtl = getComputedStyle(menu.panel).direction === 'rtl';
-    this.animate = menu.panel.animate(
+    this.animate = menu.clock.animate(
+      menu.panel,
       [
         { translate: (rtl ? -1 : 1) * direction * 23 + 'px', opacity: 0.05, filter: 'blur(4px)' },
         { translate: '0px', opacity: 1, filter: 'blur(0px)' },

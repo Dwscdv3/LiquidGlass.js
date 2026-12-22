@@ -9,25 +9,33 @@ const mime = {
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.avif': 'image/avif',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.json': 'application/json',
   '.woff2': 'font/woff2',
+  '.txt': 'text/plain',
+  '.ts': 'text/plain',
 };
-export async function serve(port = 0) {
+export async function serve(port = 0, { pages = false } = {}) {
+  const prefix = pages ? '/LiquidGlass.js' : '';
+  const directory = pages ? resolve(root, 'dist/pages') : root;
   const server = createServer(async (req, res) => {
     try {
       const { pathname } = new URL(req.url, 'http://localhost/');
       if (pathname === '/favicon.ico') return res.writeHead(204).end();
-      const relative = pathname === '/' ? 'index.html' : pathname.slice(1);
+      if (!pathname.startsWith(prefix + '/')) throw Error();
+      const relative = pathname.slice(prefix.length + 1) || 'index.html';
       if (
-        !/^(?:(?:src|demo|assets|dist|test)\/)*[a-z0-9_-]+(?:\.global)?\.(?:html|js|css|avif|svg|png|json|woff2|txt)$/i.test(
+        !/^(?:(?:src|demo|assets|dist|test)\/)*[a-z0-9_-]+(?:\.global)?\.(?:html|js|css|avif|webp|svg|png|json|woff2|txt)$/i.test(
           relative
         ) &&
-        relative !== 'node_modules/html2canvas/dist/html2canvas.min.js'
+        !(pages
+          ? ['demo/html2canvas.min.js', 'liquid-glass.d.ts'].includes(relative)
+          : relative === 'node_modules/html2canvas/dist/html2canvas.min.js')
       )
         throw Error();
-      const data = await readFile(resolve(root, relative));
+      const data = await readFile(resolve(directory, relative));
       res.writeHead(200, { 'Content-Type': mime[extname(relative)], 'Cache-Control': 'no-cache' });
       res.end(data);
     } catch {
@@ -35,10 +43,12 @@ export async function serve(port = 0) {
     }
   });
   await new Promise((ok, fail) => server.on('error', fail).listen(port, '127.0.0.1', ok));
-  return { server, url: 'http://127.0.0.1:' + server.address().port };
+  return { server, url: 'http://127.0.0.1:' + server.address().port + prefix };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { url } = await serve(Number(process.env.PORT || 4173));
+  const { url } = await serve(Number(process.env.PORT || 4173), {
+    pages: process.argv.includes('--pages'),
+  });
   console.log(url);
 }

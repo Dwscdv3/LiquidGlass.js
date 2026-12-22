@@ -34,7 +34,7 @@ export function albumLab(root, icon, appearance) {
    </div>
  </div>
  <div class="album-head">
-  <button type="button" id="album-back" data-lg="button" aria-label="返回组件库">${glyph('M15 4l-8 8 8 8')}</button>
+  <button type="button" id="album-back" data-lg="button" aria-label="返回组件库" data-lg-icon="back"></button>
   <strong class="album-name" aria-hidden="true">相册</strong>
   <button type="button" id="album-add" data-lg="button" aria-label="打开本机图片" title="只在本页临时预览">${glyph('M5 12h14M12 5v14')}</button>
   <button type="button" id="album-more" data-lg="menu" data-lg-target="album-actions" aria-label="更多操作">${icon('more')}</button>

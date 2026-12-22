@@ -33,7 +33,7 @@ test('tab spring predicts heights in both parts of the long swipe using only cen
   );
   const lens = new Droplet(true, 1.68);
   const err = selector.map(([t, x, top, bottom], i) => {
-    lens.reset(trace[i][1]);
+    lens.reset(trace[i][1], trace[i][2]);
     const h = bottom - top + 1;
     return [(221 * (1 - lens.strain) - h) ** 2, (219 - h) ** 2];
   });

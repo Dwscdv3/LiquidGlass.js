@@ -76,7 +76,9 @@ export function buttonField(contact, spread, fx, fy, width, height, face, contou
       contour?.span ?? Math.min(width, height) / 2,
       contour?.power
     );
-    const wave = releaseField(initial, Math.max(initial * 1.5, reach), contact.elapsed);
+    // The outer stop of a compact button mask is transparent. Carry the
+    // 64% intensity stop (3/8 of its radius) to the far edge of the glass.
+    const wave = releaseField(initial, Math.max(initial * 1.5, reach / 0.375), contact.elapsed);
     r = wave.width;
     strength *= wave.fade * wave.density;
   }
@@ -119,12 +121,24 @@ export function lightReach(w, h, x, y, span = 0, power = 2) {
   return Math.sqrt(maximum);
 }
 
-export const releaseTime = 420;
+export const releaseTime = 300;
+// Allow about 120 ms to travel one standard control diameter on short surfaces.
+// A radius is free to continue beyond the clipped glass as the light fades.
+const minimumSpreadSpeed = 0.5;
 export function releaseField(initial, reach, elapsed) {
-  const travel = smooth(0, 365, elapsed);
-  const width = mix(initial, Math.max(initial, reach), travel);
-  // Start moving at lift-off. Let the existing glow spread before fading
-  // it, and keep a soft tail instead of cutting a hole in the centre.
-  const fade = 1 - smooth(80, releaseTime, elapsed);
-  return { width, fade: fade ** 1.875, density: (initial / width) ** 1.2 };
+  // Expand and attenuate on the same clock. Front-load the travel so
+  // even the far corner of a wide field catches the light by half time.
+  const t = clamp(elapsed / releaseTime, 0, 1);
+  const distance = Math.max(0, reach - initial);
+  const minimum = reach > 0 ? minimumSpreadSpeed * releaseTime : 0;
+  // Continue at the tangent where the easing reaches the speed floor.
+  // Taking max(radius, speed * time) would still stall before the crossover.
+  const power = 3.25;
+  const until = distance > 0 ? Math.max(0, 1 - (minimum / (power * distance)) ** (1 / (power - 1))) : 0;
+  const u = Math.min(t, until);
+  const width = initial + distance * (1 - (1 - u) ** power) + minimum * (t - u);
+  const fade = 1 - smooth(0, 1, t);
+  // Limit dilution on wide fields. Their far edge used to be effectively
+  // dark long before the release radius reached it.
+  return { width, fade, density: 0.64 + 0.36 * Math.sqrt(initial / width) };
 }

@@ -1,3 +1,4 @@
+import { clockFor } from './timeline.js';
 import { buttonResponse, capsulePull, capsuleWeight } from './button-pull.js';
 import { mix, smooth } from './trajectory.js';
 
@@ -434,6 +435,7 @@ export function bindPress(
   host,
   { motion, signal, draw, enabled = () => true, canPull = true, keepAlive, spot }
 ) {
+  const clock = clockFor(host);
   const live = new PressMotion(spot ? 1 : buttonResponse);
   let state = live;
   let frame = 0,
@@ -486,12 +488,12 @@ export function bindPress(
       (active &&
         (source === null || (beam && beam.diffuseAt !== null && beam.mix < 1) || keepAlive?.(state)))
     )
-      frame = requestAnimationFrame(tick);
+      frame = clock.frame(tick);
   }
   function wake() {
     if (frame) return;
-    last = performance.now();
-    frame = requestAnimationFrame(tick);
+    last = clock.now();
+    frame = clock.frame(tick);
   }
   function begin(id, px, py, target) {
     if (source !== null || host.matches(':disabled,[aria-disabled=true]') || host.closest('[inert]'))
@@ -519,7 +521,7 @@ export function bindPress(
     startX = px;
     startY = py;
     targetX = targetY = 0;
-    holdUntil = performance.now() + 70;
+    holdUntil = clock.now() + 70;
     needsLift = true;
     focusX = clamp((px - bounds.left) / bounds.width, 0, 1);
     focusY = clamp((py - bounds.top) / bounds.height, 0, 1);
@@ -544,11 +546,11 @@ export function bindPress(
     const samples = e.getCoalescedEvents?.();
     spot?.move(e.clientX, e.clientY, samples);
     if (beam && canPull) {
-      beam.move(e.clientX, e.clientY, performance.now(), samples);
+      beam.move(e.clientX, e.clientY, clock.now(), samples);
       focusX = (e.clientX - bounds.left) / bounds.width;
       focusY = (e.clientY - bounds.top) / bounds.height;
       if (motion.matches) {
-        beam.mix = beam.spread(performance.now(), true);
+        beam.mix = beam.spread(clock.now(), true);
         paint();
       }
     }
@@ -567,7 +569,7 @@ export function bindPress(
     if (source === null) return;
     tracking?.abort();
     spot?.release(cancel);
-    if (!cancel && !motion.matches && state.menuStart === undefined) beam?.release(performance.now());
+    if (!cancel && !motion.matches && state.menuStart === undefined) beam?.release(clock.now());
     if (!spot) liftLayer(host, false, true);
     source = null;
     targetX = targetY = 0;
@@ -689,12 +691,30 @@ export function bindPress(
       beam.light = beam.symbol = undefined;
     }
     state.menuStart = Math.max(0.115, state.age);
-    const until = performance.now() + (state.menuStart + 0.018 - state.age) * 1000;
+    const until = clock.now() + (state.menuStart + 0.018 - state.age) * 1000;
     holdUntil = Math.max(holdUntil, until + 29);
     wake();
     return until;
   }
   return { reset, down, release: () => end(), completeLift, paint, present, dispose };
+}
+
+// Chromium floors the transformed SVG backdrop's device origin. Even a
+// one-part-per-million expansion could move the entire reflection left/up
+// one pixel until the spring stopped. Centre the filter's sample in the
+// same device pixel as at rest. Keep the glass, label and hit area intact.
+function alignBackdrop(pane, face, box) {
+  if (!face) {
+    pane.style.transform = '';
+    return;
+  }
+  const dpr = devicePixelRatio;
+  function bias(pos, scale) {
+    const origin = Math.round(pos) * dpr;
+    return (Math.floor(origin) + 0.5 - origin) / (scale * dpr);
+  }
+  pane.style.transform =
+    'translate(' + bias(box?.left || 0, face[0]) + 'px,' + bias(box?.top || 0, face[3]) + 'px)';
 }
 
 export function bindMotion(glass, mounted) {
@@ -717,6 +737,7 @@ export function bindMotion(glass, mounted) {
   let profile = 'standard',
     special = false;
   const contrast = matchMedia('(prefers-contrast:more),(forced-colors:active)');
+  let sampleBox;
   let lastAge = -1,
     lastStyle,
     lastDark,
@@ -753,6 +774,11 @@ export function bindMotion(glass, mounted) {
       glass.face = m;
       transform = 'matrix(' + m.join(',') + ')';
     }
+    const lens = glass.state.lens === 'svg' && glass.face;
+    if (!lens) sampleBox = null;
+    else if (beam) sampleBox = beam.box;
+    else if (!Number.isInteger(devicePixelRatio)) sampleBox ??= host.getBoundingClientRect();
+    alignBackdrop(glass.backdrop.pane, lens, sampleBox);
     root.style.transform = transform;
     if (project) content.style.transform = project(glass.face, w, h);
     if (editable) {

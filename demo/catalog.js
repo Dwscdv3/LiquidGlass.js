@@ -1,103 +1,85 @@
 import { enhance, controlFor, GlassSearch } from '../src/liquid-glass.js';
 import { examples } from './examples.js';
-import { sections, topics, scopes } from './inventory.js';
-import { wallpaper } from './scenes.js';
+import { sections, topics } from './inventory.js';
+import { landscapes } from './landscapes.js';
 import { reduceMotion } from '../src/dom.js';
 
 import { bindBar } from './bar.js';
 const featured = [
   'buttons',
-  'toggles',
+  'menus',
+  'group',
   'segmented-controls',
-  'tab-bars',
   'sliders',
-  'pickers',
+  'toggles',
+  'tab-bars',
+  'calendar',
   'sheets',
   'context-menus',
-  'calendar',
-  'group',
-  'action-sheets',
   'navigation-bar',
+  'auto-toolbar',
 ];
-const reported = [
-  'sidebars',
-  'path-controls',
-  'tab-bars',
-  'collections',
-  'ornaments',
-  'segmented-controls',
-  'column-views',
+// Keep the taller scrolling examples together, followed by the photo strip.
+const tall = ['search-fields', 'navigation-bar', 'auto-toolbar', 'scroll-edges', 'image-views'];
+const allTopics = [
+  ...topics.filter((t) => !tall.includes(t.slug)),
+  ...topics.filter((t) => tall.includes(t.slug)),
 ];
+const reported = ['tab-bars', 'segmented-controls'];
+const swatches = { buttons: 'art-0', menus: 'art-1', group: 'art-2' };
+function bindEdge(card, ui) {
+  const feed = card.querySelector('#edge-feed');
+  const title = card.querySelector('header strong');
+  const edge = ui.get(card.querySelector('[data-lg=edge]'));
+  const blur = card.querySelector('#edge-blur');
+  const dim = card.querySelector('#edge-dim');
+  const index = () =>
+    Math.max(0, Math.min(landscapes.length - 1, Math.round(feed.scrollTop / feed.clientHeight)));
+  let position = 1;
+  const caption = () => {
+    if (!feed.clientHeight) return;
+    position = feed.scrollTop / feed.clientHeight;
+    const next = landscapes[index()].title;
+    if (title.textContent !== next) title.textContent = next;
+  };
+  feed.addEventListener('scroll', caption, { passive: true });
+  card.addEventListener('click', (e) => {
+    const button = e.target.closest('[data-step]');
+    if (!button) return;
+    const i = (index() + Number(button.dataset.step) + landscapes.length) % landscapes.length;
+    feed.scrollTo({
+      top: i * feed.clientHeight,
+      behavior: reduceMotion().matches ? 'instant' : 'smooth',
+    });
+  });
+  card.addEventListener('input', () => {
+    edge.setGradient({ blur: blur.valueAsNumber, dim: dim.valueAsNumber / 100 });
+    card.querySelector('output[for=edge-blur]').value = blur.value + ' px';
+    card.querySelector('output[for=edge-dim]').value = dim.value + '%';
+  });
+  // Moving the card between categories can reset its scrollport. Keep
+  // the same photo and fractional offset across reparenting and resizing.
+  return () => {
+    feed.scrollTop = position * feed.clientHeight;
+    edge.refresh();
+    caption();
+  };
+}
 function setupCard(card, slug) {
   const $ = (q) => card.querySelector(q);
   const all = (q) => Array.from(card.querySelectorAll(q));
   const report = (msg) => {
     if ($('.case-report')) $('.case-report').textContent = msg;
   };
-  let ticks = 0;
-  const refresh = async (signal) => {
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    if (signal.aborted) return;
-    const list = $('#pull-list');
-    list.append(list.querySelector('li'));
-    report('刷新了 ' + ++ticks + ' 次');
-  };
+  for (const img of all('img[data-landscape]')) img.src = landscapes[img.dataset.landscape].src;
   const ui = enhance(card, {
     byId: {
-      'filter-wheel': {},
-      'thumb-grid': { columns: (el) => getComputedStyle(el).gridTemplateColumns.split(' ').length },
-      'check-selection': { multiple: true },
       'launch-context': { glass: false },
-      'launch-home': { glass: false },
-      'launch-info': { width: 220, transition: 'callout' },
-      'photo-side': { open: true },
-      'pull-list': { load: refresh },
-      'sheet-panel': { modal: false },
-      'sheet-preview': { modal: false },
+      'launch-info': { transition: 'callout' },
       'sheet-edit': { detent: 'medium' },
     },
   });
   if (slug === 'auto-toolbar') bindBar(card, ui.get($('[data-lg=tabbar]')));
-  if (slug === 'token-fields') ui.get($('input')).setTokens(['风景']);
-  if (slug === 'pickers') {
-    const input = $('select');
-    input.selectedIndex = 2;
-    ui.get(input).refresh();
-  }
-  if (slug === 'time') {
-    all('select').forEach((s, i) => {
-      s.selectedIndex = i ? 41 : 9;
-      ui.get(s).refresh();
-    });
-  }
-  if (slug === 'image-views') {
-    const c = document.createElement('canvas');
-    c.width = 640;
-    c.height = 340;
-    wallpaper(c);
-    $('img').src = c.toDataURL();
-  }
-  if (slug === 'activity-views') {
-    const button = $('[data-lg-dismiss=share]');
-    button.disabled = !navigator.share;
-    if (button.disabled) report('浏览器未提供系统分享，可复制标题。');
-    button.addEventListener('click', async () => {
-      try {
-        await navigator.share({ title: '海边散步', text: '海边散步 · 8 张照片' });
-        report('已调用系统分享。');
-      } catch (e) {
-        report(e.name === 'AbortError' ? '已取消分享。' : '当前环境无法分享。');
-      }
-    });
-    $('[data-lg-dismiss=copy]').addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText('海边散步');
-        report('已复制相册标题。');
-      } catch {
-        report('当前环境无法访问剪贴板。');
-      }
-    });
-  }
   card.addEventListener('glassaction', (e) => {
     report('已选择「' + e.detail.item.textContent.trim() + '」');
   });
@@ -120,37 +102,19 @@ function setupCard(card, slug) {
       done: '已完成',
       save: '已保存本页修改',
       remove: '已移除示例相册',
-      add: '已添加到示例相册',
-      cover: '已设为示例封面',
-      delete: '已删除示例照片',
       confirm: '已确认',
       close: '已关闭',
     }[e.detail.value];
     if (message) report(message);
   });
-  card.addEventListener('glasspage', (e) => report('第 ' + (e.detail.index + 1) + ' 页，共 4 页'));
-  card.addEventListener('glasstokens', (e) => report('当前有 ' + e.detail.values.length + ' 个标签。'));
   card.addEventListener('glasscopy', (e) => report('已复制 ' + e.detail.length + ' 个字符。'));
   card.addEventListener('glasserror', () => report('当前环境无法完成此操作。'));
   card.addEventListener('glassselect', (e) => {
-    const { index, indices, item } = e.detail;
+    const { index, item } = e.detail;
     if (reported.includes(slug)) {
       const button = item || e.target.querySelectorAll('button')[index];
       report('当前选择「' + button.textContent.trim() + '」');
     }
-    if (slug === 'split-views') $('.case-thumb').className = 'case-thumb art-' + index;
-    if (slug === 'column-views' && e.target === $('.lg-rows')) {
-      const column = all('.lg-rows')[1];
-      const names = index ? ['晚霞', '沙滩'] : ['雨天', '夜光'];
-      Array.from(column.children, (b, i) => {
-        b.textContent = names[i];
-      });
-      ui.get(column).select(0);
-    }
-    if (slug === 'edit-list') report('选中 ' + indices.length + ' 项');
-    if (slug === 'charts') report(item.getAttribute('aria-label'));
-    if (slug === 'ornaments') $('.case-scene').className = 'case-scene art-' + index;
-    if (slug === 'sidebars') $('[data-lg-main]').className = 'case-scene art-' + (index + 1);
   });
   card.addEventListener('input', (e) => {
     const input = e.target;
@@ -160,100 +124,27 @@ function setupCard(card, slug) {
       report(hex.toUpperCase() + (opacity === 100 ? '' : ' · ' + opacity + '%'));
       card.style.setProperty('--sample-color', hex);
     }
-    if (slug === 'digit-entry-views') {
-      input.value = input.value.replace(/[^0-9]/g, '').slice(0, 4);
-      report(input.value.length === 4 ? '编号完整' : '还需 ' + (4 - input.value.length) + ' 位');
-    }
     if (slug === 'search-fields') {
       const needle = input.value.trim().toLowerCase();
       for (const li of all('li')) li.hidden = !li.textContent.toLowerCase().includes(needle);
       report(all('li:not([hidden])').length + ' 个相册');
     }
-    if (slug === 'activity-rings' || slug === 'gauges') {
-      $('.lg-ring').style.setProperty('--value', input.value / 100);
-      $('.case-ring').setAttribute('aria-valuenow', input.value);
-    }
-    if (slug === 'controls') {
-      card.toggleAttribute('data-reader', input.checked);
-      report(input.checked ? '阅读模式已开启。' : '阅读模式已关闭。');
-    }
-    if (slug === 'widgets') report('完成 ' + all('input:checked').length + ' / 2 项');
-    if (slug === 'sliders' || slug === 'gauges') $('[data-value]').textContent = input.value + '%';
-    if (slug === 'text-fields' || slug === 'text-views')
-      report(input.value.length + ' / ' + input.maxLength);
-    if (slug === 'combo-boxes') report(input.value || '未指定地点');
-    if (slug === 'rating-indicators') report(input.value + ' 星');
-    if (slug === 'badges') $('.lg-badge').textContent = input.value;
-    if (slug === 'virtual-keyboards') input.value = input.value.replace(/[^0-9]/g, '').slice(0, 5);
+    if (slug === 'sliders') $('[data-value]').textContent = input.value + '%';
   });
   card.addEventListener('change', (e) => {
     const input = e.target;
-    if (slug === 'image-wells') {
-      const file = input.files?.[0];
-      if (!file) return;
-      if (!/^image\/(png|jpeg|webp|avif)$/.test(file.type)) {
-        report('请选择支持的静态图片。');
-        return;
-      }
-      const image = $('img'),
-        url = URL.createObjectURL(file);
-      image.onload = () => {
-        URL.revokeObjectURL(url);
-        image.hidden = false;
-        report(file.name);
-      };
-      image.onerror = () => {
-        URL.revokeObjectURL(url);
-        image.hidden = true;
-        report('无法读取这张图片。');
-      };
-      image.src = url;
-    }
-    if (slug === 'time')
-      report(
-        all('select')
-          .map((e) => e.value)
-          .join(' ∶ ')
-      );
-    if (['pickers', 'pop-up-buttons', 'calendar', 'steppers'].includes(slug))
+    if (['pop-up-buttons', 'calendar'].includes(slug))
       report(input.value ? '当前值为 ' + input.value : '已清空。');
     if (slug === 'toggles') report('已开启 ' + all('input:checked').length + ' 项');
   });
   card.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.closest('.lg-keypad')) {
-      const entry = $('input');
-      entry.value =
-        b.textContent === '清空'
-          ? ''
-          : b.textContent === '退格'
-            ? entry.value.slice(0, -1)
-            : (entry.value + b.textContent).slice(0, 5);
-      entry.dispatchEvent(new Event('input', { bubbles: true }));
-      return;
-    }
-    if (b.hasAttribute('data-sort')) {
-      const dir = b.dataset.sort === 'asc' ? -1 : 1;
-      b.dataset.sort = dir === 1 ? 'asc' : 'desc';
-      const number = (row) => parseFloat(row.cells[1].textContent);
-      const rows = all('tbody tr').sort((a, b) => dir * (number(a) - number(b)));
-      $('tbody').append(...rows);
-      b.textContent = '大小 ' + (dir === 1 ? '↑' : '↓');
-      b.parentElement.setAttribute('aria-sort', dir === 1 ? 'ascending' : 'descending');
-    }
     if (b.closest('#demo-merge')) {
-      const group = $('#demo-merge'),
-        widget = controlFor(group);
+      const group = $('#demo-merge');
       const split = group.toggleAttribute('data-split');
       group.firstElementChild.setAttribute('aria-pressed', String(!split));
-      cancelAnimationFrame(group.frame);
-      const start = performance.now();
-      const tick = (now) => {
-        widget.refresh();
-        if (now - start < 475 && !reduceMotion().matches) group.frame = requestAnimationFrame(tick);
-      };
-      group.frame = requestAnimationFrame(tick);
+      controlFor(group).refresh();
       report(split ? '两枚按钮已分离。' : '两枚按钮已融合。');
     }
     switch (b.dataset.demo) {
@@ -272,95 +163,45 @@ function setupCard(card, slug) {
       case 'save':
         report('已保存在本页');
         break;
-      case 'expand': {
-        const expanded = b.getAttribute('aria-expanded') !== 'true';
-        b.setAttribute('aria-expanded', String(expanded));
-        report(expanded ? '6 月 11 日 · 12 张照片 · 41 MB' : '点封面查看详细信息。');
-        break;
-      }
-      case 'progress': {
-        if (card.timer) {
-          clearInterval(card.timer);
-          card.timer = null;
-          b.textContent = '继续';
-          break;
-        }
-        const progress = $('progress');
-        if (progress.value === 100) progress.value = 0;
-        b.textContent = '暂停';
-        card.timer = setInterval(() => {
-          progress.value = Math.min(100, progress.value + 4);
-          $('[data-value]').textContent = progress.value + '%';
-          if (progress.value === 100) {
-            clearInterval(card.timer);
-            card.timer = null;
-            b.textContent = '重新开始';
-          }
-        }, 110);
-        break;
-      }
-      case 'shortcut':
-        $('textarea').hidden = false;
-        $('textarea').focus();
-        report('草稿只在本页保留。');
-        break;
-      case 'goal': {
-        const v = (Number($('.case-ring').getAttribute('aria-valuenow')) + 10) % 110;
-        $('.case-ring').setAttribute('aria-valuenow', v);
-        $('.lg-ring').style.setProperty('--value', v / 100);
-        report(v + '%');
-        break;
-      }
-      case 'live': {
-        const p = $('progress');
-        p.value = (p.value % 3) + 1;
-        $('output').textContent = ['打包', '在途', '已送达'][p.value - 1];
-        break;
-      }
-      case 'route':
-        report('沿河向北 200 米，再向左转。');
-        break;
-      case 'air':
-        $('.case-status span').textContent = ++ticks % 2 ? '✈　 ▰' : '▂▄▆ 　5G　▰';
-        break;
-      case 'face':
-        $('.case-clock').style.setProperty(
-          '--clock-color',
-          ['#a6f4f1', '#ffe195', '#ffadca'][++ticks % 3]
-        );
-        break;
-      case 'refresh':
-        ui.get($('#pull-list')).run();
-        break;
-      case 'pause': {
-        const paused = b.textContent === '暂停';
-        $('.lg-spinner').style.animationPlayState = paused ? 'paused' : 'running';
-        b.textContent = paused ? '继续' : '暂停';
-        break;
-      }
-      case 'empty': {
-        const empty = b.textContent === '新建相册';
-        $('.lg-empty strong').textContent = empty ? '未命名相册' : '这里还没有照片';
-        $('.lg-empty p').textContent = empty ? '0 张照片' : '创建相册，开始整理照片。';
-        b.textContent = empty ? '移除相册' : '新建相册';
-        break;
-      }
     }
   });
   return ui;
 }
 function snippet(slug, markup) {
+  if (slug === 'scroll-edges')
+    return `<link rel="stylesheet" href="./liquid-glass.css">
+<section class="lg-ui" style="position:relative; isolation:isolate">
+  <div id="feed" style="height:320px;overflow:auto">
+    <!-- 替换成你的滚动内容 -->
+    <img src="./photo-1.webp" alt="" style="display:block;width:100%;height:620px;object-fit:cover">
+  </div>
+  <header id="bar" data-lg="edge" data-lg-edge="gradient" data-lg-scroll="feed"
+          style="position:absolute;inset:0 0 auto;padding:24px;color:white">
+    风景照片
+  </header>
+</section>
+<label>模糊 <input id="blur" data-lg="slider" type="range" max="24" value="12"></label>
+<label>变暗 <input id="dim" data-lg="slider" type="range" max="60" value="15"></label>
+<script type="module">
+  import { enhance } from './liquid-glass.js';
+  const ui = enhance(document);
+  const edge = ui.get(document.querySelector('#bar'));
+  const blur = document.querySelector('#blur');
+  const dim = document.querySelector('#dim');
+  const paint = () => edge.setGradient({
+    blur: blur.valueAsNumber,
+    dim: dim.valueAsNumber / 100
+  });
+  blur.addEventListener('input', paint);
+  dim.addEventListener('input', paint);
+  paint();
+</script>`;
+  markup = markup.replace(/data-landscape="(\d+)"/g, 'src="./photo-$1.webp"');
   const extra =
     {
-      'edit-list': ', {list:{multiple:true}}',
       'context-menus': ', {context:{glass:false}}',
-      popovers: ", {popover:{width:220,transition:'callout'}}",
-      sidebars: ', {sidebar:{open:true}}',
-      'home-screen-quick-actions': ', {context:{glass:false}}',
+      popovers: ", {popover:{transition:'callout'}}",
       sheets: ", {sheet:{detent:'medium'}}",
-      panels: ', {panel:{modal:false}}',
-      windows: ', {window:{modal:false}}',
-      'refresh-control': ', {refresh:{async load(signal){\n    // 在这里读取数据并更新列表\n  }}}',
     }[slug] || '';
   return `<link rel="stylesheet" href="./liquid-glass.css">
 <section class="lg-ui" id="sample-${slug}" data-lg-theme="auto">
@@ -378,7 +219,7 @@ function snippet(slug, markup) {
 
 export function catalog(root, icon) {
   const markup = examples(icon);
-  const filters = [['featured', '常用'], ...sections.map((s) => [s.key, s.title]), ['all', '全部']];
+  const filters = [['featured', '精选'], ...sections.map((s) => [s.key, s.title]), ['all', '全部']];
   root.innerHTML = `
    <div class="catalog-heading">
      <h2>组件目录 <output id="catalog-count" aria-live="polite"></output></h2>
@@ -386,7 +227,7 @@ export function catalog(root, icon) {
        <select id="catalog-scale">
         <option value="1">100%</option>
         <option value="1.25">125%</option>
-        <option value="1.375" selected>137.5% · 默认</option>
+        <option value="1.375" selected>137.5%</option>
         <option value="1.5">150%</option>
        </select>
      </label>
@@ -396,8 +237,8 @@ export function catalog(root, icon) {
      ${filters.map(([key, title]) => `<button data-category="${key}" type="button">${title}</button>`).join('')}
    </div>
    <div id="catalog-grid"></div>
-   <div class="lg-empty" hidden id="catalog-no-results"><strong>没有匹配的组件</strong><button class="lg-action" type="button">显示全部</button></div>
-   <footer class="catalog-end">网页示例覆盖 <a href="https://developer.apple.com/design/human-interface-guidelines/components" target="_blank" rel="noreferrer">Apple 组件指南</a> 的 64 个条目和 12 种常用组合。系统体验只在页内演示。</footer>
+   <div hidden id="catalog-no-results"><strong>没有匹配的组件</strong><button class="lg-action" type="button">显示全部</button></div>
+   <footer class="catalog-end">本页展示 ${topics.length} 个液态玻璃示例。<a href="https://github.com/Dwscdv3/LiquidGlass.js" target="_blank" rel="noreferrer">GitHub 源码</a> · <a href="https://developer.apple.com/design/human-interface-guidelines/components" target="_blank" rel="noreferrer">Apple 组件指南</a></footer>
  `;
   const query = root.querySelector('#catalog-query');
   const grid = root.querySelector('#catalog-grid');
@@ -405,24 +246,39 @@ export function catalog(root, icon) {
   const scale = root.querySelector('#catalog-scale');
   scale.addEventListener('change', () => {
     grid.style.setProperty('--lg-scale', scale.value);
-    for (const { card, ui } of pages.values()) if (!card.hidden) ui.refresh();
+    for (const { card, ui, restore } of pages.values()) {
+      if (card.hidden) continue;
+      ui.refresh();
+      restore?.();
+    }
   });
   const empty = root.querySelector('#catalog-no-results');
   const search = new GlassSearch(query);
   let category = 'featured';
   function render(item) {
-    const { slug, name, scope, category } = item;
+    const { slug, name } = item;
     const card = document.createElement('article');
     card.className = 'case-card';
     card.dataset.example = slug;
-    const url =
-      category === 'ios'
-        ? 'https://developer.apple.com/documentation/uikit/views-and-controls'
-        : 'https://developer.apple.com/design/human-interface-guidelines/' + slug;
+    const url = [
+      'navigation-bar',
+      'auto-toolbar',
+      'group',
+      'calendar',
+      'confirmation',
+      'scroll-edges',
+    ].includes(slug)
+      ? 'https://developer.apple.com/documentation/uikit/views-and-controls'
+      : 'https://developer.apple.com/design/human-interface-guidelines/' + slug;
     card.innerHTML = `<div class="case-heading">
-    <h3>${name}</h3><button class="case-code" title="查看接入代码" aria-label="${name}的接入代码">‹/›</button>
-    </div><div class="case-body">${markup[slug]}</div>
-    <div class="case-foot"><a href="${url}" target="_blank" rel="noreferrer">${slug.replaceAll('-', ' ')} ↗</a><span>${scopes[scope]}</span></div>`;
+    <h3>${name}</h3>
+    <a href="${url}" target="_blank" rel="noreferrer" title="Apple 开发者文档" aria-label="${name}的 Apple 开发者文档"><span lang="en">${slug.replaceAll('-', ' ')}</span>${icon('go')}</a>
+    <button type="button" class="case-code" title="查看接入代码" aria-label="${name}的接入代码">${icon('code')}</button>
+    </div><div class="case-body">${markup[slug]}</div>`;
+    const report = card.querySelector('.case-report');
+    if (report) card.append(report);
+    const swatch = swatches[slug];
+    if (swatch) card.querySelector('.case-body').classList.add('case-scene', swatch);
     grid.append(card);
     card.querySelector('.case-code').onclick = () => {
       document.querySelector('#sample').textContent = snippet(slug, markup[slug]);
@@ -432,8 +288,10 @@ export function catalog(root, icon) {
       document.querySelector('#snippet').showModal();
     };
     const ui = setupCard(card, slug);
-    pages.set(slug, { card, ui });
-    return { card, ui };
+    const entry = { card, ui };
+    if (slug === 'scroll-edges') entry.restore = bindEdge(card, ui);
+    pages.set(slug, entry);
+    return entry;
   }
   function refresh() {
     const q = query.value.trim().toLowerCase().replaceAll('-', ' ');
@@ -442,24 +300,34 @@ export function catalog(root, icon) {
       ? [exact]
       : q
         ? topics.filter((t) =>
-            [t.name, t.slug.replaceAll('-', ' '), t.control, 'glass' + t.control, scopes[t.scope]].some(
-              (value) => value.toLowerCase().includes(q)
+            [t.name, t.slug.replaceAll('-', ' '), t.control, 'glass' + t.control].some((value) =>
+              value.toLowerCase().includes(q)
             )
           )
         : category === 'featured'
           ? featured.map((slug) => topics.find((t) => t.slug === slug))
           : category === 'all'
-            ? topics
+            ? allTopics
             : topics.filter((t) => t.category === category);
     for (const button of root.querySelectorAll('[data-category]')) {
       button.setAttribute('aria-pressed', String(!q && button.dataset.category === category));
     }
-    for (const { card } of pages.values()) card.hidden = true;
-    list.forEach((item, index) => {
-      const { card } = pages.get(item.slug) || render(item);
-      card.hidden = false;
-      card.style.order = index;
-    });
+    // Keep focus order and visual order identical, including after a search.
+    const visible = new Set(list.map((item) => item.slug));
+    for (const [slug, { card }] of pages) {
+      if (!visible.has(slug)) card.hidden = true;
+    }
+    let before = grid.firstElementChild;
+    for (const item of list) {
+      const { card, ui, restore } = pages.get(item.slug) || render(item);
+      if (before && card !== before) grid.insertBefore(card, before);
+      before = card.nextElementSibling;
+      if (card.hidden) {
+        card.hidden = false;
+        ui.refresh();
+      }
+      restore?.();
+    }
     empty.hidden = !!list.length;
     root.querySelector('#catalog-count').textContent = list.length + ' / ' + topics.length;
   }

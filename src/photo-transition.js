@@ -1,3 +1,4 @@
+import { clockFor } from './timeline.js';
 import { Spring } from './motion.js';
 import { element, reduceMotion, restoreAttr } from './dom.js';
 import { radiusOf } from './contour.js';
@@ -35,6 +36,7 @@ export function transitionPhoto(image, target, options = {}) {
   )
     throw TypeError('Use an image or canvas and a target element');
   active.get(target)?.cancel();
+  const clock = clockFor(image);
   const motion = reduceMotion();
   if (motion.matches || !target.isConnected || !container?.isConnected) return null;
   const source = bounds(from);
@@ -134,7 +136,7 @@ export function transitionPhoto(image, target, options = {}) {
     return done;
   };
   paint(source, 0);
-  let last = performance.now();
+  let last = clock.now();
   function tick(now) {
     if (!target.isConnected || !stage.isConnected || src !== target.getAttribute('src')) return cancel();
     const to = destination();
@@ -142,10 +144,10 @@ export function transitionPhoto(image, target, options = {}) {
     const done = paint(to, clamp((now - last) / 1000, 0, 0.064));
     last = now;
     if (done && !pending()) stop(true);
-    else raf = requestAnimationFrame(tick);
+    else raf = clock.frame(tick);
   }
   // A stalled network request must never block an existing viewer.
-  timer = setTimeout(cancel, 900);
-  raf = requestAnimationFrame(tick);
+  timer = setTimeout(cancel, 900 / clock.rate);
+  raf = clock.frame(tick);
   return handle;
 }

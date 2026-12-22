@@ -20,8 +20,11 @@ try {
       input{caret-color:transparent!important}
     `,
     });
-    await page.clock.install();
-    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1800)));
+    // Fix the phase of the 16 ms frame clock. The 80 and 144 ms samples
+    // otherwise vary by up to a frame with the speed of page setup.
+    const start = Date.UTC(2026, 11, 21);
+    await page.clock.install({ time: new Date(start) });
+    await page.clock.pauseAt(new Date(start + 2048));
     await page.evaluate(async () => {
       const { enhance, GlassGroup } = await import('/src/liquid-glass.js');
       document.body.className = 'lg-ui';
@@ -38,8 +41,7 @@ try {
         <section data-lg="tabs" class="lg-tabs"><button>A</button><button>B</button></section>
         <input type="number" value="1" data-lg="stepper">
         <button class="lg-action" data-primary>Save</button><input class="lg-text" placeholder="Field">
-        <button data-lg="button" id="disabled" disabled>Disabled</button>
-        <input data-lg="rating" type="range" max="5" value="3">`;
+        <button data-lg="button" id="disabled" disabled>Disabled</button>`;
       window.ui = enhance();
       window.sideGroup = new GlassGroup(document.querySelector('#sides'));
       window.report = (selector) => {
@@ -81,12 +83,10 @@ try {
       '#plain',
       '.lg-switch',
       '.lg-range',
-      '.lg-segment',
       '.lg-tabs',
       '.lg-stepper',
       '.lg-action',
       '.lg-text',
-      '.lg-rating',
     ]) {
       await press(selector);
       await step(320);
@@ -94,16 +94,35 @@ try {
       await page.mouse.up();
       await step(80);
       const early = await sample(selector);
-      await step(128);
+      await step(64);
       const mid = await sample(selector);
-      await step(240);
+      await step(176);
       const end = await sample(selector);
       const samples = (data[selector] = { held, early, mid, end });
+      if (selector === '#dot' || selector === '.lg-switch') {
+        // Allow one animation frame between pointerup and the first paint.
+        assert(
+          early.r >= held.r + 31 &&
+            early.r <= held.r + 41 &&
+            mid.r >= held.r + 63 &&
+            mid.r <= held.r + 73,
+          selector + JSON.stringify(samples)
+        );
+      }
+      if (selector === '.lg-search' || selector === '.lg-text') {
+        const { width } = await page.locator(selector).boundingBox();
+        // Compare the two gradients by their half-bright contour. In a plain
+        // text field r is the Gaussian core. On glass it is the outer stop.
+        const halfLight = (r) => r * (mid.pulse ? 1.25 : 0.46);
+        const far = width * (1 - 0.18) - 10;
+        assert(halfLight(held.r) < far && halfLight(mid.r) > far, selector + JSON.stringify(samples));
+      }
       if (
         !(
           held.visible &&
           held.r > 89 &&
           early.r > held.r + 1 &&
+          early.alpha < held.alpha &&
           mid.r > early.r &&
           mid.visible &&
           mid.alpha > 0 &&
@@ -154,7 +173,30 @@ try {
       assert(!(await sample(selector)).visible, selector + ' ran release under reduced motion');
     }
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    // Segments have a refractive thumb but no light-sensitive plate.
+    const noSegmentLight = async () => {
+      assert(!(await sample('.lg-segment')).visible);
+      assert.equal(
+        await page
+          .locator('.lg-segment:is([data-lg-pulse],[data-lg-spot]), .lg-segment [data-glass-light]')
+          .count(),
+        0
+      );
+    };
     await press('.lg-segment');
+    await step(128);
+    await noSegmentLight();
+    await page.mouse.up();
+    await step(48);
+    await noSegmentLight();
+    await page.locator('.lg-segment button').first().focus();
+    await page.keyboard.down('Space');
+    await step(128);
+    await noSegmentLight();
+    await page.keyboard.up('Space');
+    await step(48);
+    await noSegmentLight();
+    await press('.lg-tabs');
     await step(128);
     await page.mouse.up();
     await step(48);

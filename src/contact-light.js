@@ -112,6 +112,69 @@ export function lightSymbol(el, x, y, edge = false) {
   }
   style[prop + 'Position'] = (1 - x) * 100 + '% ' + (1 - y) * 100 + '%';
 }
+// Carry the two live light planes across a change of silhouette. Read
+// inline paint only: the source already resolves radius, release, SDR/HDR
+// and the actual pointer position. The new lens owns the clipping.
+export function projectContact(parent, soft = false) {
+  const layer = document.createElement('span');
+  layer.setAttribute('aria-hidden', 'true');
+  layer.style.cssText = 'position:absolute;inset:0;pointer-events:none;mask-size:100% 100%';
+  const spot = document.createElement('span');
+  spot.style.cssText = 'position:absolute;pointer-events:none;transform-origin:0 0';
+  if (soft) spot.style.maskImage = 'radial-gradient(ellipse closest-side,#000 57%,transparent 110%)';
+  const planes = Array.from({ length: 2 }, () => {
+    const el = document.createElement('span');
+    el.style.cssText = 'position:absolute;inset:0';
+    spot.append(el);
+    return el.style;
+  });
+  layer.append(spot);
+  parent.append(layer);
+  let crest;
+  return {
+    layer,
+    draw(glass, { x, y, w, h }, alpha, surface) {
+      layer.style.opacity = alpha;
+      if (surface) layer.style.maskImage = surface.shadow.style.maskImage;
+      const pos = spot.style;
+      pos.left = x + 'px';
+      pos.top = y + 'px';
+      // Field gradients use local CSS pixels. Scale the plane with the
+      // departing face, otherwise its centre drifts towards the top left.
+      const [width, height] = glass.size;
+      pos.width = width + 'px';
+      pos.height = height + 'px';
+      pos.transform = 'scale(' + w / width + ',' + h / height + ')';
+      const lights = [glass.glow.style, glass.feedback.light.style];
+      for (let i = 0; i < planes.length; i++) {
+        const src = lights[i],
+          dst = planes[i];
+        dst.opacity = src.opacity;
+        dst.background = src.background;
+        dst.maskImage = src.maskImage;
+      }
+      // Keep the live crest only on a toolbar's outer arc. A joined
+      // neck already has a luminance mask in the shared surface.
+      const band = glass.crest;
+      if (surface && band && band.style.display !== 'none') {
+        if (!crest) {
+          crest = band.cloneNode(true);
+          spot.append(crest);
+        }
+        crest.style.opacity = band.style.opacity;
+        crest.firstElementChild.style.maskImage = band.firstElementChild.style.maskImage;
+        surface.clipCrest(crest, {
+          x,
+          y,
+          w: width,
+          h: height,
+          matrix: [w / width, 0, 0, h / height, (w - width) / 2, (h - height) / 2],
+        });
+      } else if (crest) crest.style.opacity = 0;
+    },
+  };
+}
+
 export function fadingSymbol(viewport) {
   afterLight ??= spotImage('tail');
   const el = document.createElement('span');

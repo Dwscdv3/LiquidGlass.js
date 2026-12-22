@@ -2,7 +2,7 @@ import { scaleOf, rimMetrics } from './metrics.js';
 import { bindMotion } from './motion.js';
 import { makeMaps, clamp } from './optics.js';
 import { autoLens, makeBackdrop } from './backdrop.js';
-import { defaults, settings } from './settings.js';
+import { clearWash, defaults, settings } from './settings.js';
 import { gpuShine } from './shine.js';
 import { white4x } from './white.js';
 import { watchTheme } from './theme.js';
@@ -24,6 +24,10 @@ function avifSupported() {
   }
   return avif;
 }
+// During a menu handoff the cast follows the source lens. Opacity on its
+// ancestor would instead flatten the live backdrop in Chromium.
+const cast = (color) =>
+  'color-mix(in srgb,' + color + ' calc(100% * var(--lg-material-share,1)),transparent)';
 function layer(parent, tag = 'span') {
   const el = document.createElement(tag);
   el.style.cssText =
@@ -31,6 +35,22 @@ function layer(parent, tag = 'span') {
   parent.append(el);
   el.style.cornerShape = 'inherit';
   return el;
+}
+
+// Fade individual optical planes. A fractional opacity on their common
+// parent would make it a new backdrop root and cut off SVG refraction.
+export function materialFade(glass) {
+  const { root, backdrop, external, tint, rim, glow, feedback } = glass;
+  return (level) => {
+    const alpha = level === 1 ? '' : String(level);
+    root.style.setProperty('--lg-material-share', alpha);
+    backdrop.pane.style.opacity = external.style.opacity = alpha;
+    if (glass.canvas) glass.canvas.style.opacity = alpha;
+    // Preserve authored tint opacity and the independently animated crest.
+    const filter = alpha ? 'opacity(' + alpha + ')' : '';
+    tint.style.filter = rim.style.filter = glow.style.filter = feedback.light.style.filter = filter;
+    if (glass.crest) glass.crest.style.filter = filter;
+  };
 }
 
 export class LiquidGlass {
@@ -244,6 +264,12 @@ export class LiquidGlass {
     );
   }
 
+  // Automatic material reflects ambient colour at rest in either theme.
+  // Only contact uses extended white. Keep explicit HDR lab sources selectable.
+  get neutralRim() {
+    return this.dark || this.options.light === 'auto' || this.options.light === 'sdr';
+  }
+
   paintRim() {
     // Match the neutral highlight through the optional foreground tint.
     // Primary fills and explicit GPU lighting keep their own top layer.
@@ -260,7 +286,7 @@ export class LiquidGlass {
 
   paintLight() {
     const { peak, shine } = this.options;
-    const light = this.dark ? 'sdr' : this.state.light;
+    const light = this.neutralRim ? 'sdr' : this.state.light;
     this.paintRim();
     this.rim.style.opacity = Math.min(1, shine);
     this.source.style.background =
@@ -279,9 +305,13 @@ export class LiquidGlass {
     const busy = regular && this.state.busy;
     const undercoat = this.state.lens === 'css' ? '#36363675' : 'transparent';
     this.paintRim();
+    // The neutral crest already supplies the top reflection. Adding a
+    // second white inset to light glass also amplified the contact peak.
     this.tint.style.backgroundImage = dark
       ? 'none'
-      : 'linear-gradient(125deg,#fff3,#ffffff09 48%,#ffffff20)';
+      : this.neutralRim
+        ? clearWash
+        : 'linear-gradient(125deg,#fff3,#ffffff09 48%,#ffffff20)';
     this.tint.style.backgroundColor = dark
       ? regular
         ? busy
@@ -295,14 +325,16 @@ export class LiquidGlass {
         : 'transparent';
     this.tint.style.boxShadow = dark
       ? 'none'
-      : 'inset 0 1px 2px #fff5,inset 0 -1px 3px #12143126,inset 0 0 10px #ffffff30,inset 0 0 1px 1px #1214311a';
+      : this.neutralRim
+        ? 'inset 0 -1px 2px #1214311a,inset 0 0 1px 1px #1214310e'
+        : 'inset 0 1px 2px #fff5,inset 0 -1px 3px #12143126,inset 0 0 10px #ffffff30,inset 0 0 1px 1px #1214311a';
     this.root.style.boxShadow = busy
       ? dark
-        ? '0 9px 26px -5px #000a,0 2px 6px #0004'
-        : '0 9px 28px -6px #11193868,0 2px 7px #0c14312b'
+        ? `0 9px 26px -5px ${cast('#000a')},0 2px 6px ${cast('#0004')}`
+        : `0 9px 28px -6px ${cast('#11193868')},0 2px 7px ${cast('#0c14312b')}`
       : dark
-        ? '0 9px 28px -7px #0008,0 2px 5px #0002'
-        : '0 9px 28px -7px #0c0e2f47,0 2px 5px #0c0e2f14';
+        ? `0 9px 28px -7px ${cast('#0008')},0 2px 5px ${cast('#0002')}`
+        : `0 9px 28px -7px ${cast('#0c0e2f47')},0 2px 5px ${cast('#0c0e2f14')}`;
   }
 
   refresh() {
@@ -320,12 +352,12 @@ export class LiquidGlass {
     this.size = [w, h, r];
     this.dark = (this.state.appearance ?? this.state.theme) === 'dark';
     const scale = scaleOf(this.host);
-    const key = [w, h, r, width, power, devicePixelRatio, this.dark, scale].join('/');
+    const key = [w, h, r, width, power, devicePixelRatio, this.neutralRim, scale].join('/');
     if (this.mapKey !== key) {
       this.mapKey = key;
       this.rimStyle = rimMetrics(scale);
       this.maps = makeMaps(w, h, r, width, devicePixelRatio, false, power, false, {
-        dark: this.dark,
+        neutralRim: this.neutralRim,
         ...this.rimStyle,
       });
       this.rim.style.maskImage = 'url("' + this.maps.mask + '")';

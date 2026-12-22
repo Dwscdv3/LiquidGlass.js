@@ -3,7 +3,7 @@ import { buttonMaterial } from './settings.js';
 import { scaleOf, pressLength } from './metrics.js';
 import { Enhancement, element, action, emit, reduceMotion, searchContent, addClass } from './dom.js';
 import { Spring, illumination, liftLayer } from './motion.js';
-import { Droplet, SwitchTint } from './droplet.js';
+import { Droplet, SliderPull, SwitchTint, liftTimeScale, sliderFill } from './droplet.js';
 import { dropletLens } from './droplet-optics.js';
 import { clamp } from './optics.js';
 import { makeBackdrop } from './backdrop.js';
@@ -68,16 +68,18 @@ class GlassTrack extends Enhancement {
       this.tint = new SwitchTint(input.checked);
       this.pulse = element('span', 'lg-switch-pulse');
       this.track.append(this.pulse);
-    }
+    } else this.pull = new SliderPull();
     this.position = new Spring(this.fraction());
     this.target = this.position.x;
     this.down = false;
     this.travelling = false;
     this.on(input, 'input', (event) => {
-      // A committed checkbox click includes taps on a native label and
-      // keyboard activation. Drag commits dispatch their own untrusted
-      // events, and a prevented native click never reaches this point.
-      if (isSwitch && event.isTrusted && !this.down && this.fraction() !== this.target) {
+      // Native range inputs jump on pointerdown, before we know how
+      // long the user will hold. Animate that jump from the current
+      // position. The native value and input/change events stay immediate.
+      // A switch starts its throw on click, after the pointer is released.
+      const jump = isSwitch ? !this.down : this.point && !this.point.moved;
+      if (jump && event.isTrusted && this.fraction() !== (isSwitch ? this.target : this.position.x)) {
         this.travelling = true;
         this.needsLift = true;
       }
@@ -90,18 +92,29 @@ class GlassTrack extends Enhancement {
       if (e.button !== 0 || !e.isPrimary || input.matches(':disabled') || e.defaultPrevented) return;
       input.setPointerCapture(e.pointerId);
       this.down = true;
-      this.travelling = false;
+      if (isSwitch) this.travelling = false;
       this.ignoreClick = false;
-      this.holdUntil = performance.now() + 96;
+      this.holdUntil = this.clock.now() + 96;
       this.needsLift = true;
       this.point = { id: e.pointerId, x: e.clientX, initial: this.fraction(), moved: false };
+      this.pull?.start(e.clientX, this.shell, this.distance, this.point.initial, this.direction);
       this.wake();
     });
     this.on(input, 'pointermove', (e) => {
       const point = this.point;
-      if (!isSwitch || e.pointerId !== point?.id) return;
+      if (e.pointerId !== point?.id) return;
       const dx = e.clientX - point.x;
       if (Math.abs(dx) > 4) point.moved = true;
+      if (!isSwitch) {
+        // Use direct tracking as soon as a tap becomes a drag, even
+        // when the first native value happened to be snapped to a step.
+        if (point.moved) this.travelling = false;
+        if (!this.motion.matches) {
+          this.pull.move(e.clientX);
+          if (this.pull.target || this.pull.animation) this.wake();
+        }
+        return;
+      }
       if (point.moved) {
         this.target = clamp(point.initial + (dx / (this.distance || 24)) * this.direction, 0, 1);
         this.tint.preview(this.target);
@@ -114,6 +127,7 @@ class GlassTrack extends Enhancement {
       this.down = false;
       this.point = null;
       if (e.type !== 'pointerup') {
+        this.travelling = false;
         this.needsLift = false;
         this.holdUntil = 0;
       }
@@ -159,8 +173,9 @@ class GlassTrack extends Enhancement {
           'End',
         ].includes(e.key)
       ) {
+        if (!isSwitch) this.travelling = false;
         this.needsLift = true;
-        this.holdUntil = performance.now() + 96;
+        this.holdUntil = this.clock.now() + 96;
         this.down = true;
         this.wake();
       }
@@ -200,13 +215,34 @@ class GlassTrack extends Enhancement {
     this.unit = scaleOf(this.shell);
     const width = pressLength(this.shell.clientWidth, parseFloat(getComputedStyle(this.shell).width));
     this.distance = Math.max(0, width - (this.isSwitch ? 42 : 36) * this.unit);
+    if (!this.isSwitch) {
+      this.cap = Math.max(0, (w - h) / 2);
+      this.shell.style.setProperty('--lg-range-cap', this.cap + 'px');
+      this.track.style.direction = this.direction < 0 ? 'rtl' : 'ltr';
+    }
+    this.enclosedWidth = style.getPropertyValue('--lg-contain-thumb').trim() === '1' ? w : 0;
     this.restSize = (36 * this.unit) / w;
     this.restY = (24 * this.unit) / h;
-    const mask = dropletLens(this.lens, w, h, this.isSwitch ? 'switch' : 'slider', this.unit);
-    this.staticFilter = this.lens.pane.style.backdropFilter;
+    // ResizeObserver may echo the initial layout after the shared map
+    // cache has moved on to other controls. Reuse the installed filter.
+    const mapKey = [w, h, this.unit, devicePixelRatio].join('/');
+    if (this.mapKey !== mapKey) {
+      this.refract = dropletLens(
+        this.lens,
+        this.thumb,
+        this.rim,
+        this.isSwitch ? 'switch' : 'slider',
+        w,
+        h,
+        36 * this.unit,
+        24 * this.unit,
+        this.unit
+      );
+      this.staticFilter = this.lens.pane.style.backdropFilter;
+      this.mapKey = mapKey;
+    }
     this.rim.style.background =
       this.isSwitch && this.media.matches ? 'url("' + white4x + '") center/cover' : 'white';
-    this.rim.style.maskImage = 'url("' + mask + '")';
     this.paint();
   }
   paint() {
@@ -214,9 +250,12 @@ class GlassTrack extends Enhancement {
     liftLayer(this.shell, this.down, this.travelling || this.needsLift || this.lift.x || this.lift.v);
     const p = clamp(this.lift.x, 0, 1);
     const stretch = this.motion.matches ? 0 : this.droplet.strain * p;
-    const x = (this.position.x - 0.5) * this.distance * this.direction;
     const size = this.restSize;
     const sx = (size + (1 - size) * this.lift.x) * (1 + 0.93 * stretch);
+    // On a filled colour track the raised lens grows inward at both
+    // limits. Only adjust its painted travel, never the native input.
+    const span = Math.max(0, this.distance - this.enclosedWidth * (sx - size));
+    const x = (this.position.x - 0.5) * span * this.direction;
     const restY = this.restY;
     const sy = (restY + (1 - restY) * this.lift.x) * (1 - stretch);
     this.thumb.style.transform = 'translate(calc(-50% + ' + x + 'px),-50%) scale(' + sx + ',' + sy + ')';
@@ -224,7 +263,7 @@ class GlassTrack extends Enhancement {
       '0 ' + (2 + 4 * p) + 'px ' + (8 + 8 * p) + 'px rgb(19 26 65 / ' + (0.22 - 0.065 * p) + ')';
     this.solid.style.opacity = 1 - p;
     this.rim.style.opacity = p * (this.isSwitch ? (this.media.matches ? 0.55 : 0.95) : 0.24);
-    this.lens.gain(p);
+    this.refract(p);
     const blur = 2.65 * Math.sin(Math.PI * p);
     this.lens.pane.style.backdropFilter =
       blur > 0.05 ? 'blur(' + blur.toFixed(2) + 'px) ' + this.staticFilter : this.staticFilter;
@@ -240,7 +279,7 @@ class GlassTrack extends Enhancement {
     if (this.isSwitch) {
       this.fill.style.opacity = clamp(this.tint.x, 0, 1);
       this.pulse.style.opacity = 0.21 * this.tint.pulse;
-    } else this.fill.style.width = 100 * clamp(this.position.x, 0, 1) + '%';
+    } else this.fill.style.width = 100 * sliderFill(this.position.x, this.distance, this.cap) + '%';
   }
   wake() {
     if (this.dead) return;
@@ -253,13 +292,14 @@ class GlassTrack extends Enhancement {
       this.lift.reset(+this.down);
       this.position.reset(this.target);
       this.droplet.reset();
+      this.pull?.clear();
       this.tint?.reset(this.tint.target);
       this.paint();
       return;
     }
     if (this.raf) return;
-    this.time = performance.now();
-    this.raf = requestAnimationFrame((t) => this.tick(t));
+    this.time = this.clock.now();
+    this.raf = this.clock.frame((t) => this.tick(t));
   }
   tick(t) {
     this.raf = 0;
@@ -269,19 +309,19 @@ class GlassTrack extends Enhancement {
     const delta = this.travelling ? Math.min(elapsed, 1 / 30) : elapsed;
     this.time = t;
     const pressing = this.down || this.travelling || t < this.holdUntil || this.needsLift;
-    this.lift.step(+!!pressing, delta, pressing ? 65 : 25, pressing ? 0.72 : 0.67);
+    this.lift.step(+!!pressing, delta / liftTimeScale, pressing ? 65 : 25, pressing ? 0.72 : 0.67);
     if (this.lift.x > 0.92) this.needsLift = false;
     const previous = this.position.x;
     if (this.travelling) {
-      // Show the entire throw in glass. Arrival is determined from the
-      // spring, never from a timer started at pointerdown. Render the
-      // destination at full lift for a frame before starting to deflate.
-      if (this.lift.x >= 0.95) {
-        this.position.step(this.target, delta, 38, 0.9);
-        if (Math.abs(this.target - this.position.x) < 0.003 && Math.abs(this.position.v) < 0.6) {
-          this.position.reset(this.target);
+      // Lift and travel start together on a quick tap. Only the pause
+      // before retraction depends on the switch reaching its endpoint.
+      this.position.step(this.target, delta, this.isSwitch ? 38 : 23, 0.9);
+      if (Math.abs(this.target - this.position.x) < 0.003 && Math.abs(this.position.v) < 0.6) {
+        this.position.reset(this.target);
+        this.travelling = false;
+        if (this.isSwitch) {
           this.lift.reset(1);
-          this.travelling = false;
+          this.holdUntil = t + 100;
         }
       }
     } else {
@@ -292,9 +332,11 @@ class GlassTrack extends Enhancement {
     const travel = this.isSwitch ? 86 : (this.distance || 0) / (this.unit || 1);
     const dx = (this.position.x - previous) * travel * (this.direction || 1);
     this.droplet.move(dx, delta, this.down || this.travelling);
+    const pulling = this.pull?.step(!!this.point, delta);
     this.tint?.advance(delta);
     this.paint();
     if (
+      pulling ||
       this.tint?.moving ||
       this.droplet.moving ||
       this.lift.x !== +this.down ||
@@ -303,12 +345,13 @@ class GlassTrack extends Enhancement {
       this.position.v ||
       (pressing && !this.down)
     )
-      this.raf = requestAnimationFrame((now) => this.tick(now));
+      this.raf = this.clock.frame((now) => this.tick(now));
   }
   destroy() {
     if (this.dead) return;
     cancelAnimationFrame(this.raf);
     clearTimeout(this.ignoreTimer);
+    this.pull?.clear();
     this.observer.disconnect();
     super.destroy();
   }
@@ -371,12 +414,16 @@ export class GlassStepper extends Enhancement {
 
 export class GlassSegment extends GlassTabs {
   constructor(host, options = {}) {
-    const existing = host.classList.contains('lg-segment');
-    super(host, { glass: false, ...options });
-    if (!existing) {
-      this.restore.push(addClass(host, 'lg-segment'));
-      this.refresh();
+    // Let the first layout build segment optics. Generating tab-bar
+    // textures and immediately replacing all of them costs a frame.
+    const restore = host.classList.contains('lg-segment') ? null : addClass(host, 'lg-segment');
+    try {
+      super(host, { glass: false, ...options });
+    } catch (error) {
+      restore?.();
+      throw error;
     }
+    if (restore) this.restore.push(restore);
   }
 }
 
@@ -409,8 +456,7 @@ export class GlassPicker extends Enhancement {
           return !select.multiple;
         },
       },
-      // A text trigger shares the compact menu trajectory without the
-      // ellipsis icon's text magnification or detached return lobe.
+      // Keep the compact menu's glass transition and the form's natural type size.
       { width: 220, reveal: true }
     );
     this.on(select, 'change', () => this.refresh());

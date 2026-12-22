@@ -123,7 +123,7 @@ export class GlassSidebar extends Enhancement {
       this.finish();
       return;
     }
-    const start = performance.now();
+    const start = this.clock.now();
     const tick = (now) => {
       const age = Math.max(0, now - start);
       if (age >= reveal.duration) {
@@ -131,9 +131,9 @@ export class GlassSidebar extends Enhancement {
         return;
       }
       this.paint(mix(from, goal, reveal.at(age)[0]));
-      this.raf = requestAnimationFrame(tick);
+      this.raf = this.clock.frame(tick);
     };
-    this.raf = requestAnimationFrame(tick);
+    this.raf = this.clock.frame(tick);
   }
   toggle() {
     this.show(!this.opened);

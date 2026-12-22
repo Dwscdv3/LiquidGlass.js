@@ -16,8 +16,8 @@ import {
   GlassPicker,
   GlassSearch,
 } from './controls.js';
-import { GlassDialog, GlassNotice, GlassRefresh, GlassPages } from './presentation.js';
-import { GlassWheel, GlassList, GlassRating } from './selection.js';
+import { GlassDialog } from './presentation.js';
+import { GlassWheel, GlassList } from './selection.js';
 import { LiquidGlass } from './glass.js';
 import { GlassCalendar } from './calendar.js';
 import { GlassColorWell } from './color-well.js';
@@ -44,11 +44,8 @@ const constructors = {
   segment: GlassSegment,
   picker: GlassPicker,
   search: GlassSearch,
-  pages: GlassPages,
-  notice: GlassNotice,
   wheel: GlassWheel,
   list: GlassList,
-  rating: GlassRating,
   date: GlassCalendar,
   color: GlassColorWell,
   navigation: GlassNavigation,
@@ -64,7 +61,6 @@ function behavior(el, options) {
     return GlassGroup.connect(el, { contactOnly: true, ...options });
   if (Object.hasOwn(constructors, type)) return new constructors[type](el, options);
   if (type === 'tokens') return new GlassSearch(el, { tokens: true, ...options });
-  if (type === 'refresh') return new GlassRefresh(el, options.load || (() => {}));
   if (['sheet', 'alert', 'actions', 'confirmation', 'activity', 'window', 'panel'].includes(type))
     return new GlassDialog(el, { kind: type, ...options });
   if (['context', 'menu', 'popover'].includes(type)) {
@@ -151,8 +147,7 @@ export function enhance(root = document, options = {}) {
             const target = controlFor(panel);
             if (!target?.show || e.defaultPrevented) return;
             e.preventDefault();
-            if (target instanceof GlassNotice) target.show();
-            else target.show(el);
+            target.show(el);
           };
           el.addEventListener('click', open);
           openers.set(el, open);

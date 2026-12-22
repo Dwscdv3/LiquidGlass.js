@@ -5,17 +5,8 @@ import { Spring } from './motion.js';
 import { GlassTabs } from './tabs.js';
 import { GlassButton } from './button.js';
 import { clamp } from './optics.js';
+import { glyph, symbols } from './symbols.js';
 
-function glyph(path) {
-  const ns = 'http://www.w3.org/2000/svg',
-    svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  const shape = document.createElementNS(ns, 'path');
-  shape.setAttribute('d', path);
-  svg.append(shape);
-  return svg;
-}
 const surface = {
   interactive: false,
   variant: 'regular',
@@ -171,7 +162,7 @@ export class GlassTabBar extends Enhancement {
     icon.append(glyph('M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0'));
     icon.setAttribute('aria-label', '搜索');
     icon.setAttribute('aria-expanded', 'false');
-    done.append(glyph('M5 5l14 14M5 19 19 5'));
+    done.append(glyph(symbols.close));
     done.setAttribute('aria-label', '关闭搜索');
     input.before(wrap);
     searchContent(wrap, icon, input);
@@ -322,7 +313,7 @@ export class GlassTabBar extends Enhancement {
       return;
     }
     if (this.raf) return;
-    let time = performance.now();
+    let time = this.clock.now();
     const tick = (t) => {
       const dt = clamp((t - time) / 1000, 0, 0.065);
       time = t;
@@ -331,10 +322,10 @@ export class GlassTabBar extends Enhancement {
       this.paint();
       this.raf =
         a !== +this.compact || b !== +this.searching || this.fold.v || this.searchLevel.v
-          ? requestAnimationFrame(tick)
+          ? this.clock.frame(tick)
           : 0;
     };
-    this.raf = requestAnimationFrame(tick);
+    this.raf = this.clock.frame(tick);
   }
   destroy() {
     if (this.dead) return;

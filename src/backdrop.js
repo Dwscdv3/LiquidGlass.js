@@ -1,8 +1,16 @@
+import { dropletGuard } from './optics.js';
 let serial = 0;
 // A CSS factor keeps the user's local material preference live during
 // a press or a menu transition. It never blurs the label or the HDR crest.
 export const backdropBlur = (px) => 'blur(calc(' + px + 'px * var(--lg-blur-scale, 1)))';
 const ns = 'http://www.w3.org/2000/svg';
+// A pull-down transitions between this curve and identity. A contrast()
+// approximation also lifts reds and dulls the brightest blue samples.
+const blackFloor = [
+  0.1, 0.102, 0.111, 0.18, 0.243, 0.307, 0.37, 0.434, 0.497, 0.56, 0.623, 0.686, 0.749, 0.812, 0.875,
+  0.938, 1,
+];
+const floorCurve = blackFloor.join(' ');
 function svg(tag, attrs) {
   const node = document.createElementNS(ns, tag);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
@@ -11,20 +19,22 @@ function svg(tag, attrs) {
 
 // Match neutral contrast and the colour residual independently.
 // The components are sRGB codes because the filter is explicitly sRGB.
-function colorMatrix(gray, color, base) {
+function colorMatrix(gray, color, base, opaque = false) {
   const y = [0.2126, 0.7152, 0.0722];
   const rows = y.map((_, i) => [
     ...y.map((weight, j) => (i === j ? color : 0) + weight * (gray - color)),
     0,
     base,
   ]);
-  rows.push([0, 0, 0, 1, 0]);
+  rows.push(opaque ? [0, 0, 0, 0, 1] : [0, 0, 0, 1, 0]);
   return rows.flat().join(' ');
 }
 
 // Near-black fill deliberately compresses the first sRGB levels. The
 // specular band still responds to the deeper, uncompressed colours.
-const buttonLight = colorMatrix(0.16, 0.8, 0.457);
+// A button inside a separate backdrop root can be over transparent pixels.
+// Let the rim mask supply coverage while the surface supplies the colour.
+const buttonLight = colorMatrix(0.16, 0.8, 0.457, true);
 const panelLight = colorMatrix(-0.55, 0.8, 0.62);
 
 // Browsers can parse url() without rendering a displacement. Auto mode is
@@ -44,6 +54,7 @@ export function makeBackdrop(root, dispersion = false, attachPane = true) {
     'aria-hidden': true,
     style: 'position:absolute;pointer-events:none',
   });
+  const pad = dispersion ? dropletGuard : 0;
   const filter = svg('filter', {
     id,
     x: '0%',
@@ -52,9 +63,14 @@ export function makeBackdrop(root, dispersion = false, attachPane = true) {
     height: '100%',
     'color-interpolation-filters': 'sRGB',
   });
+  if (pad) {
+    filter.setAttribute('filterUnits', 'userSpaceOnUse');
+    filter.setAttribute('x', -pad);
+    filter.setAttribute('y', -pad);
+  }
   const field = svg('feImage', {
-    x: 0,
-    y: 0,
+    x: -pad,
+    y: -pad,
     width: '100%',
     height: '100%',
     preserveAspectRatio: 'none',
@@ -115,7 +131,7 @@ export function makeBackdrop(root, dispersion = false, attachPane = true) {
   // An opaque lighten layer can make Chromium skip the underlying backdrop.
   // Lift just the near-black samples *after* displacement. Leave bright
   // coloured texture available to both sides of the specular crest.
-  let transfer, matte, composite;
+  let transfer, matte, composite, floor;
   const apply = (lens, vector, refraction, blur, saturation, width, height, dark = false, coverage) => {
     // An enclosing superellipse with overflow clipping can suppress
     // Chromium's CSS mask on a backdrop-filter. Bound the filter itself
@@ -133,16 +149,17 @@ export function makeBackdrop(root, dispersion = false, attachPane = true) {
       matte?.remove();
       composite?.remove();
     }
-    if (dark && !transfer) {
-      transfer = svg('feComponentTransfer', { result: 'transmitted' });
-      for (const component of 'RGB')
-        transfer.append(
-          svg('feFunc' + component, {
-            type: 'table',
-            tableValues:
-              '.100 .102 .111 .18 .243 .307 .37 .434 .497 .56 .623 .686 .749 .812 .875 .938 1',
-          })
-        );
+    if (dark && floor !== +dark) {
+      if (!transfer) {
+        transfer = svg('feComponentTransfer', { result: 'transmitted' });
+        for (const component of 'RGB') transfer.append(svg('feFunc' + component, { type: 'table' }));
+      }
+      floor = +dark;
+      const curve =
+        floor === 1
+          ? floorCurve
+          : blackFloor.map((v, i) => (i / 16 + (v - i / 16) * floor).toFixed(5)).join(' ');
+      for (const channel of transfer.children) channel.setAttribute('tableValues', curve);
     }
     if (dark && !transfer.parentNode)
       filter.insertBefore(transfer, composite?.parentNode ? composite : null);
@@ -222,46 +239,97 @@ export function makeBackdrop(root, dispersion = false, attachPane = true) {
     if (!tone.parentNode) filter.insertBefore(tone, end);
     reflect(mask, 'transmitted', panelLight, 2);
   };
+  // Only the folded rim needs the softened backdrop. Leave the centre
+  // transparent so the browser can draw the original scaled DOM and SVG.
+  apply.softenRim = (mask, sigma) => {
+    pane.style.maskImage = 'linear-gradient(black,black),url("' + mask + '")';
+    pane.style.maskSize = '100% 100%';
+    pane.style.maskComposite = 'exclude';
+    pane.style.backdropFilter += ' blur(' + sigma.toFixed(3) + 'px)';
+  };
+  // Combine displacement vectors before sampling the live backdrop. There
+  // is still only one displaced image per colour, even mid-transition.
+  const blends = new Map();
+  function variant(name, vectors) {
+    let channels = blends.get(name);
+    if (!vectors) {
+      channels?.forEach(({ image, mix }) => {
+        image.remove();
+        mix.remove();
+      });
+      blends.delete(name);
+      return;
+    }
+    if (!channels) {
+      channels = fields.map((field, i) => {
+        const image = field.cloneNode(false);
+        image.setAttribute('result', name + i);
+        const mix = svg('feComposite', {
+          in2: name + i,
+          operator: 'arithmetic',
+          result: name + 'Blend' + i,
+        });
+        offsets[i].before(image, mix);
+        return { image, mix };
+      });
+      blends.set(name, channels);
+    }
+    channels.forEach(({ image }, i) => {
+      image.setAttribute('width', lastWidth + 2 * pad);
+      image.setAttribute('height', lastHeight + 2 * pad);
+      if (image.getAttribute('href') !== vectors[i]) image.setAttribute('href', vectors[i]);
+    });
+    let last;
+    return (base, fraction) => {
+      const changed = last !== fraction;
+      last = fraction;
+      return channels.map(({ mix }, i) => {
+        if (changed) {
+          mix.setAttribute('k2', 1 - fraction);
+          mix.setAttribute('k3', fraction);
+        }
+        if (mix.getAttribute('in') !== base[i]) mix.setAttribute('in', base[i]);
+        // Bypass both the unused texture and interpolation at either end.
+        return fraction === 0 ? base[i] : fraction === 1 ? name + i : name + 'Blend' + i;
+      });
+    };
+  }
+  apply.alternate = (rest, moving) => {
+    const travel = variant('moving', moving);
+    const shrink = variant('rest', rest);
+    const primary = fields.map((field) => field.getAttribute('result'));
+    let lastTravel, lastShrink;
+    const update = (weight, gap = 0) => {
+      if (lastTravel === gap && lastShrink === weight) return;
+      lastTravel = gap;
+      lastShrink = weight;
+      let sources = primary;
+      if (travel) sources = travel(sources, gap);
+      if (shrink) sources = shrink(sources, weight);
+      offsets.forEach((offset, i) => {
+        if (offset.getAttribute('in2') !== sources[i]) offset.setAttribute('in2', sources[i]);
+      });
+    };
+    update(0);
+    return travel || shrink ? update : null;
+  };
   apply.gain = (value) => {
     if (gain === value) return;
     gain = value;
     if (amount) displace();
   };
-  // On a dark navigation plate, all light glyphs under the selector
-  // acquire the accent, even if only part of a neighbouring icon is inside.
-  // Remap before splitting RGB so the exposed parts retain their real colour.
-  let ink;
-  apply.accent = (color) => {
-    if (!color) {
-      ink?.remove();
-      ink = undefined;
-      for (const node of offsets) node.setAttribute('in', 'SourceGraphic');
-      return;
-    }
-    if (!ink) {
-      ink = svg('feComponentTransfer', { in: 'SourceGraphic', result: 'symbols' });
-      for (const channel of 'RGB') ink.append(svg('feFunc' + channel, { type: 'table' }));
-      filter.prepend(ink);
-      for (const node of offsets) node.setAttribute('in', 'symbols');
-    }
-    for (let i = 0; i < 3; i++) {
-      const v = color[i] / 255;
-      ink.children[i].setAttribute(
-        'tableValues',
-        [0, 0.125, 0.25, 0.318, 0.25 + v * 0.28, 0.17 + v * 0.54, 0.07 + v * 0.77, 0.91 * v, v].join(' ')
-      );
-    }
-  };
   apply.resize = (w, h) => {
     if (lastWidth !== w) {
       lastWidth = w;
-      for (const node of fields) node.setAttribute('width', w);
+      if (pad) filter.setAttribute('width', w + 2 * pad);
+      for (const node of fields) node.setAttribute('width', w + 2 * pad);
       matte?.setAttribute('width', w);
       crest?.[0].setAttribute('width', w);
     }
     if (lastHeight !== h) {
       lastHeight = h;
-      for (const node of fields) node.setAttribute('height', h);
+      if (pad) filter.setAttribute('height', h + 2 * pad);
+      for (const node of fields) node.setAttribute('height', h + 2 * pad);
       matte?.setAttribute('height', h);
       crest?.[0].setAttribute('height', h);
     }

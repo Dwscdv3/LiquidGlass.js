@@ -32,77 +32,102 @@ export function silhouette(source) {
   }
   return result;
 }
+// The top layer is viewport-relative. Chromium scrolls the document in
+// whole device pixels even when DOMRect reports a fractional device offset.
+// Reuse that raster origin so the last frame doesn't move the glyph a pixel.
+function scrollPhase(host) {
+  const dpr = devicePixelRatio;
+  if (Number.isInteger(dpr)) return '';
+  const phase = (n) => n - Math.round(n * dpr) / dpr;
+  let x = 0,
+    y = 0;
+  for (let node = host; node; node = node.parentElement || node.getRootNode().host) {
+    if (node !== host) {
+      x += phase(node.scrollLeft);
+      y += phase(node.scrollTop);
+    }
+    if (getComputedStyle(node).position === 'fixed') break;
+  }
+  return x || y ? x + 'px ' + y + 'px' : '';
+}
+
 export function projectSymbol(host, el) {
   el.replaceChildren();
   if (!host) return false;
+  el.style.translate = scrollPhase(host);
   const label = host.querySelector(':scope > [data-glass-content]') || host;
   const icon = label.querySelector(':scope > svg:not([aria-hidden][width="0"])');
   const text = label.textContent.trim();
   const style = getComputedStyle(icon || label);
   el.style.color = style.color;
-  if (icon && !text) {
-    const svg = silhouette(icon);
+  if (label.classList.contains('lg-color-disc')) {
+    const chip = label.querySelector(':scope > .lg-color-chip');
+    if (!chip) return false;
+    const color = getComputedStyle(chip, '::before');
+    const disc = document.createElement('span');
+    disc.className = 'lg-color-disc';
+    disc.style.width = style.width;
+    disc.style.height = style.height;
+    const swatch = document.createElement('span');
+    swatch.className = 'lg-color-chip';
+    swatch.style.setProperty('--lg-swatch', color.backgroundColor);
+    swatch.style.setProperty('--lg-alpha', color.opacity);
+    disc.append(swatch);
+    el.append(disc);
+    return true;
+  }
+  let svg;
+  if (icon) {
+    svg = silhouette(icon);
     if (!svg) return false;
     svg.style.width = style.width;
     svg.style.height = style.height;
     svg.style.fill = style.fill === 'none' ? 'none' : 'currentColor';
     svg.style.stroke = style.stroke === 'none' ? 'none' : 'currentColor';
     svg.style.strokeWidth = style.strokeWidth;
-    el.append(svg);
-    return true;
+    if (!text) {
+      el.append(svg);
+      return true;
+    }
   }
-  if (text && !icon && [...text].length < 12) {
-    el.textContent = text;
-    el.style.font = style.font;
-    el.style.letterSpacing = style.letterSpacing;
+  const picker = host.matches('.lg-picker > .lg-picker-button');
+  if (text && (picker || [...text].length < 12)) {
+    const ink = document.createElement('span');
+    const type = getComputedStyle(label);
+    if (picker) ink.className = 'lg-return-picker';
+    ink.textContent = text;
+    for (const key of [
+      'fontFamily',
+      'fontSize',
+      'fontWeight',
+      'fontStyle',
+      'lineHeight',
+      'letterSpacing',
+      'wordSpacing',
+      'direction',
+      'textRendering',
+      'textShadow',
+      'fontSynthesis',
+      'fontVariant',
+      'fontKerning',
+      'fontVariationSettings',
+      'fontFeatureSettings',
+    ])
+      ink.style[key] = type[key];
+    if (svg) {
+      // Preserve a simple text + disclosure icon in either order. Never
+      // bring the original subtree or event listeners into the projection.
+      ink.style.display = 'inline-flex';
+      ink.style.alignItems = 'center';
+      ink.style.gap = type.columnGap;
+      if (label.firstChild === icon) ink.prepend(svg);
+      else ink.append(svg);
+    }
+    el.append(ink);
     return true;
   }
   return false;
 }
-// A fractional opacity on the trigger makes it a backdrop root. In HDR
-// Chromium its descendant SVG lens can stay empty even after opacity is
-// restored. Keep the sampling path intact and dissolve the planes separately.
-export function handoff(host, glass) {
-  const { style } = host;
-  const { opacity, transition } = style;
-  const hadStyle = host.hasAttribute('style');
-  const ink = glass && host.querySelector(':scope > [data-glass-content]');
-  const hadInkStyle = ink?.hasAttribute('style');
-  const inkOpacity = ink?.style.opacity;
-  const strength = ink ? Number(getComputedStyle(ink).opacity) : 1;
-  const lens = glass?.backdrop.pane;
-  const overlays = glass
-    ? [
-        glass.rim,
-        glass.glow,
-        glass.feedback.light,
-        glass.root.querySelector('[data-glass-crest]'),
-      ].filter(Boolean)
-    : [];
-  style.transition = 'none';
-  function fade(level, projected = false) {
-    if (!glass) {
-      style.opacity = String(level);
-      return;
-    }
-    style.opacity = level ? opacity : '0';
-    const alpha = level === 1 ? '' : String(level);
-    lens.style.opacity = glass.tint.style.opacity = glass.external.style.opacity = alpha;
-    if (glass.canvas) glass.canvas.style.opacity = alpha;
-    if (ink) ink.style.opacity = level === 1 ? inkOpacity : projected ? '0' : String(level * strength);
-    // The light and crest already have independent, animated opacity.
-    for (const plane of overlays) plane.style.filter = alpha ? 'opacity(' + alpha + ')' : '';
-  }
-  function restore() {
-    fade(1);
-    style.opacity = opacity;
-    style.transition = transition;
-    if (!hadStyle && !style.length) host.removeAttribute('style');
-    if (ink && !hadInkStyle && !ink.style.length) ink.removeAttribute('style');
-  }
-  return { fade, restore, ink: !!ink };
-}
-
 export function drawSymbol(el, f, from, projected) {
   if (!f.iconLight || !f.surface) {
     el.style.display = 'none';
@@ -112,9 +137,13 @@ export function drawSymbol(el, f, from, projected) {
   // partially transparent white symbols here creates a one-frame dark dip.
   el.style.display = 'grid';
   el.style.opacity = f.iconLight * (projected ? 1 : f.surface);
-  el.style.left = from.x + from.width / 2 + f.iconX - f.x + 'px';
-  el.style.top = from.y + from.height / 2 + f.iconY - f.y + 'px';
+  // Lay out the label inside the original button box. Translating by
+  // half a glyph run rasterizes its baseline on another pixel at 1x.
+  el.style.left = from.x + f.iconX + 'px';
+  el.style.top = from.y + f.iconY + 'px';
+  el.style.width = from.width + 'px';
+  el.style.height = from.height + 'px';
   const z = 0.88 + 0.12 * f.iconLight;
-  el.style.transform = 'translate(-50%,-50%) scale(' + z + ')';
+  el.style.transform = z === 1 ? 'none' : 'scale(' + z + ')';
   el.style.filter = f.iconLight < 0.9 ? 'blur(' + (1 - f.iconLight) * 0.8 + 'px)' : 'none';
 }

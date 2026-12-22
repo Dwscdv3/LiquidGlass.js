@@ -1,7 +1,97 @@
+import { PNG } from 'pngjs';
 import { browsers } from './browsers.mjs';
 import { serve } from './serve.mjs';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+// Measure the page itself. Computed mask-image can be correct even when
+// Chromium drops a nested backdrop mask at a continuous corner clip.
+async function checkGradients(page, url, key) {
+  await page.goto(url + '/test/blank.html');
+  await page.setViewportSize({ width: 630, height: 420 });
+  await page.addStyleTag({ url: url + '/src/liquid-glass.css' });
+  await page.evaluate(async () => {
+    const { enhance } = await import('/src/liquid-glass.js');
+    document.body.innerHTML = `
+      <style>
+        body{margin:0} #port{position:absolute;inset:0;overflow:auto;scrollbar-width:none}
+        #stripes{height:2000px;display:flex;background:white}
+        i{width:126px;background:repeating-linear-gradient(to right,#101010 0 var(--w),#f0f0f0 var(--w) calc(2 * var(--w)))}
+        header,footer{position:absolute;inset:0 0 auto;height:180px;--lg-edge-extra:0px}
+        footer{inset:auto 0 0}
+      </style>
+      <div id="port"><div id="stripes"><i style="--w:2px"></i><i style="--w:5px"></i><i style="--w:11px"></i><i style="--w:20px"></i></div></div>
+      <header data-lg="edge" data-lg-scroll="port" data-lg-edge="gradient"></header>
+      <footer data-lg="edge" id="end" data-lg-scroll="port"></footer>`;
+    window.ui = enhance(document.body, {
+      byId: { end: { side: 'bottom', style: 'gradient', blur: 12, dim: 0.24, adaptive: false } },
+    });
+    window.edge = ui.get(document.querySelector('header'));
+  });
+  const read = async (y, blur, dim, name) => {
+    await page.evaluate(
+      async ({ y, blur, dim }) => {
+        document.querySelector('#port').scrollTop = y;
+        edge.setGradient({ blur, dim });
+        for (let f = 0; f < 3; f++) await new Promise(requestAnimationFrame);
+      },
+      { y, blur, dim }
+    );
+    const { data, width } = PNG.sync.read(
+      await page.screenshot(name ? { path: '.test-output/' + key + '-gradient-' + name + '.png' } : {})
+    );
+    return (line, col = 2) => {
+      const row = Array.from(
+        { length: 84 },
+        (_, i) => data[4 * (width * line + col * 126 + 21 + i) + 1]
+      );
+      return col === 4
+        ? Math.round(row.reduce((a, b) => a + b, 0) / row.length)
+        : Math.max(...row) - Math.min(...row);
+    };
+  };
+  const rest = await read(0, 12, 0.24);
+  const half = await read(21, 12, 0.24);
+  const both = await read(90, 12, 0.24, 'both');
+  const blur = await read(90, 12, 0, 'blur');
+  assert.equal(rest(8), 224);
+  assert(both(8) < half(8) && half(8) < rest(8));
+  assert(both(8, 4) < half(8, 4) && half(8, 4) < rest(8, 4));
+  for (let i = 0; i < 4; i++) {
+    assert(blur(8, i) < 95 && blur(168, i) > 177);
+    assert.equal(both(190, i), 224);
+    for (const line of [8, 36, 84, 132, 165])
+      assert(Math.abs(both(line, i) - both(419 - line, i)) < 10, 'reversed gradient ' + line + '/' + i);
+  }
+  assert(blur(8) < 15 && blur(84) > 50 && blur(84) < 150 && blur(150) > 201);
+  assert.equal(blur(8, 4), 255);
+  const dim = await read(90, 0, 0.24, 'dim');
+  assert(dim(8, 4) > 192 && dim(8, 4) < 202 && dim(80, 4) < 225 && dim(170, 4) > 246);
+  assert.equal(await page.locator('header .lg-scroll-edge > span').count(), 0);
+  const off = await read(90, 0, 0);
+  assert.equal(off(8), rest(8));
+  assert.equal(off(8, 4), 255);
+  assert.equal(await page.locator('header .lg-scroll-edge').isVisible(), false);
+  assert(
+    await page.evaluate(() =>
+      [{ blur: -1 }, { dim: 1.1 }, { dim: NaN }].every((params) => {
+        try {
+          edge.setGradient(params);
+          return false;
+        } catch (e) {
+          return e instanceof RangeError;
+        }
+      })
+    )
+  );
+  await page.evaluate(() => edge.setGradient({ blur: 12, dim: 0.15 }));
+  assert.equal(await page.locator('header .lg-scroll-edge > span').count(), 3);
+  await page.emulateMedia({ forcedColors: 'active' });
+  assert.equal(await page.locator('header .lg-scroll-edge > span:visible').count(), 0);
+  await page.emulateMedia({ forcedColors: 'none' });
+  await page.evaluate(() => ui.destroy());
+  assert.equal(await page.locator('.lg-scroll-edge,.lg-edge-position,.lg-edge-container').count(), 0);
+}
+
 const { url, server } = await serve();
 await mkdir('.test-output', { recursive: true });
 try {
@@ -37,7 +127,7 @@ try {
          <article style="background:#fffcf8" data-lg-busy>内容层中的长文字<br>滚动后依旧可读</article>
          <canvas width="300" height="350" data-lg-sample="v1"></canvas>
        </section>
-       <header data-lg="edge" data-lg-scroll="list">
+       <header data-lg="edge" id="adaptive-header" data-lg-scroll="list">
         <button id="glass" data-lg="button">常规</button>
         <button id="clear" data-lg="button">透明</button>
        </header>
@@ -51,8 +141,9 @@ try {
         window.ui = enhance(document.body, {
           byId: {
             glass: { variant: 'regular' },
-            big: { variant: 'regular' },
-            end: { side: 'bottom', style: 'hard' },
+            big: { variant: 'regular', adaptive: true },
+            'adaptive-header': { adaptive: true },
+            end: { side: 'bottom', style: 'hard', adaptive: true },
           },
         });
         window.listing = document.querySelector('#list');
@@ -76,6 +167,12 @@ try {
         await p.waitForTimeout(200);
         await p.screenshot({ path: '.test-output/' + key + '-adaptive-' + name + '.png' });
       };
+      await wait();
+      assert.equal(await tone(), null, 'default controls inherit the region theme');
+      await scroll(650);
+      assert.equal(await tone(), null, 'scrolling does not opt in to individual contrast changes');
+      await scroll(0);
+      await p.evaluate(() => adaptive.set({ adaptive: true }));
       await wait();
       assert.equal(await tone(), 'light');
       assert.equal(await busy(), false);
@@ -130,6 +227,7 @@ try {
       assert.equal(await p.evaluate(() => listing.scrollHeight === original), true);
       await p.evaluate(() => ui.destroy());
       assert.equal(await p.locator('.lg-scroll-edge,[data-lg-contrast]').count(), 0);
+      await checkGradients(p, url, key);
       assert.deepEqual(outside, []);
       assert.deepEqual(errors, []);
       console.log(

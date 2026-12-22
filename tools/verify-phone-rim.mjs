@@ -174,20 +174,19 @@ async function sampleFusion(browser, url) {
           else b.sample(t);
         }
       };
-      // Group optics live on the shared material. The toolbar still owns
-      // its own backdrop. Exercise both through their actual paint layers.
-      const surfaces = [...bars, ...groups.map((group) => group.material)];
+      // Both paths paint through the same surface, including the cast shadow.
+      const surfaces = [...bars, ...groups].map((control) => control.material);
       window.tone = (theme) => {
         setTheme(document.body, theme);
         return surfaces.map((b) => {
-          const back = b.back || b.backdrop;
+          const back = b.backdrop;
           const images = back.pane.parentElement.querySelectorAll('[result="crest"]');
           return [images.length, b.rim.style.display];
         });
       };
       window.setReflection = (mode) => {
         for (const b of surfaces) {
-          const back = b.back || b.backdrop;
+          const back = b.backdrop;
           const mask = (b.mask ??= back.pane.parentElement
             .querySelector('[result="crest"]')
             .getAttribute('href'));
@@ -198,12 +197,29 @@ async function sampleFusion(browser, url) {
         }
       };
       barPose('b', 0);
+      // Compare the actual vector, mask, transfer function and bounds
+      // exactly, independently of the GPU's final 8-bit quantization.
+      window.rememberBars = () => {
+        const checks = bars.map((bar) => {
+          const pane = bar.material.backdrop.pane;
+          const filter = () => pane.parentElement.querySelector('filter');
+          const graph = filter().cloneNode(true);
+          const style = pane.style.cssText;
+          const outline = JSON.stringify(pane.getBoundingClientRect());
+          return () =>
+            graph.isEqualNode(filter()) &&
+            style === pane.style.cssText &&
+            outline === JSON.stringify(pane.getBoundingClientRect());
+        });
+        window.sameBars = () => checks.every((check) => check());
+      };
     });
     const shot = async () => {
       await p.evaluate(() => frame());
       return PNG.sync.read(await p.screenshot());
     };
     const current = await shot();
+    await p.evaluate(() => rememberBars());
     for (const dark of [false, true]) {
       const state = await p.evaluate((v) => tone(v), dark ? 'dark' : 'light');
       for (const x of state) assert.deepEqual(x, dark ? [1, 'none'] : [0, 'block']);
@@ -215,20 +231,30 @@ async function sampleFusion(browser, url) {
     const neutral = await capture('neutral');
     const off = await capture('off');
     const restored = await capture('current');
-    // Compare the toolbar itself exactly. An unrelated, stationary
-    // group's filter can dither by one sRGB level on recomposition.
+    // Repeated captures of an untouched filter can differ by one code
+    // value on colour bands, two at a few rim pixels. Bound both local
+    // errors and the mean so even a uniform one-level shift fails.
     function equalBar(a, b) {
       const stride = a.width * 4;
-      let groupDelta = 0;
+      let groupDelta = 0,
+        peak = 0,
+        total = 0;
       for (let i = 0; i < a.data.length; i += stride) {
         const start = i + stride / 3,
           end = start + stride / 3;
-        assert(a.data.subarray(start, end).equals(b.data.subarray(start, end)));
+        for (let j = start; j < end; j++) {
+          const delta = Math.abs(a.data[j] - b.data[j]);
+          peak = Math.max(peak, delta);
+          total += delta;
+        }
         for (let j = end; j < i + stride; j++)
           groupDelta = Math.max(groupDelta, Math.abs(a.data[j] - b.data[j]));
       }
+      const mae = total / (a.width * a.height); // 1/3 width, 3 colour channels
+      assert(peak <= 2 && mae < 0.02, JSON.stringify({ peak, mae }));
       assert(groupDelta <= 1, 'stationary group changed by ' + groupDelta);
     }
+    assert(await p.evaluate(() => sameBars()), 'theme change altered the toolbar filter');
     equalBar(restored, current);
     const positions = [];
     for (let x = -66; x < 0; x++)
@@ -264,7 +290,9 @@ async function sampleFusion(browser, url) {
     };
     // Reversing without advancing time must also keep the coloured pixels.
     const mid = await pose(null, 121);
+    await p.evaluate(() => rememberBars());
     const reversed = await pose('a', 0);
+    assert(await p.evaluate(() => sameBars()), 'reversal altered the toolbar filter');
     equalBar(mid, reversed);
     await pose(null, null);
     const last = await pose('b', 490);

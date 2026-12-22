@@ -10,7 +10,7 @@ import { GlassButton } from './button.js';
 import { radiusOf } from './contour.js';
 import { bindSurface } from './motion.js';
 import { trackMenu } from './menu-tracking.js';
-import { handoff } from './menu-symbol.js';
+import { handoff } from './menu-handoff.js';
 import { MenuLevels } from './menu-levels.js';
 import { ContextPreview } from './context-preview.js';
 
@@ -58,11 +58,8 @@ export class GlassMenu extends Enhancement {
     // Share the pull-down trajectory independently of row density. A
     // context command may originate at a point or beside a live preview.
     this.reveal =
-      !this.callout &&
       this.options.transition !== 'standard' &&
-      (activation === 'context' ||
-        !!design.reveal ||
-        (mode === 'popover' && this.options.transition === 'pull-down'));
+      (activation === 'context' || !!design.reveal || mode === 'popover');
     if (!['auto', 'pull-down', 'standard', 'callout'].includes(this.options.transition))
       throw TypeError('Unknown menu transition');
     this.defaultWidth = options.width === undefined;
@@ -130,6 +127,7 @@ export class GlassMenu extends Enhancement {
       trigger.closest('dialog') ||
       document.body;
     container.append(this.layer);
+    this.undo.push(this.clock.attach(this.layer));
     this.syncTheme = watchTheme(trigger, options.theme, this.events.signal, (value) => {
       this.layer.dataset.theme = value;
       if (this.visible) {
@@ -137,15 +135,25 @@ export class GlassMenu extends Enhancement {
         this.contact?.render();
       }
     });
-    const Surface = this.callout ? CalloutSurface : MorphSurface;
+    // An arrow is a property of the final outline. Only a floating
+    // callout lacks a glass trigger whose contour can keep moving.
+    this.floating = this.callout && (!this.glass || glass === false || activation === 'context');
+    const Surface = this.floating ? CalloutSurface : MorphSurface;
     this.surface = new Surface(this.layer, panel, {
       speed: options.speed,
       cornerSmoothing: options.cornerSmoothing,
       onRest: (open) => this.settled(open),
     });
-    this.scrollLayout = overlayScrollbar(this, panel, this.surface.viewport, () => {
+    if (this.callout) this.surface.frame.classList.add('lg-callout');
+    const port = design.scrollport || panel;
+    this.scrollLayout = overlayScrollbar(this, port, this.surface.viewport, () => {
       const inset = Math.ceil(this.surface.to?.radius ?? this.options.radius);
-      return [inset, inset];
+      if (port === panel) return [inset, inset];
+      const header = port.previousElementSibling;
+      return [
+        Math.max(inset, port.offsetTop, header ? header.offsetTop + header.offsetHeight : 0),
+        Math.max(inset, panel.clientHeight - port.offsetTop - port.offsetHeight),
+      ];
     });
     if (preview) {
       previews.add(preview);
@@ -227,7 +235,11 @@ export class GlassMenu extends Enhancement {
         return;
       }
       const item = e.target.closest(entries);
-      if (!item || !panel.contains(item) || disabled(item) || mode !== 'menu') return;
+      if (!item || !panel.contains(item) || mode !== 'menu') return;
+      if (disabled(item)) {
+        e.preventDefault();
+        return;
+      }
       if (e.defaultPrevented) return;
       if (item.hasAttribute('data-lg-submenu')) {
         e.preventDefault();
@@ -255,7 +267,6 @@ export class GlassMenu extends Enhancement {
     this.on(this.surface.reduced, 'change', () => {
       if (this.visible) this.surface.play(this.opened);
     });
-    this.on(this.surface.media, 'change', () => this.refresh());
     this.observer = new ResizeObserver(() => this.refresh());
   }
   contextSource(node) {
@@ -341,6 +352,7 @@ export class GlassMenu extends Enhancement {
     }
     if (index >= 0) {
       e.preventDefault();
+      delete this.layer.dataset.moved;
       items[index].focus();
     }
   }
@@ -366,18 +378,26 @@ export class GlassMenu extends Enhancement {
     if (opening) {
       // Measure the actual pull-down first. On a short screen a regular
       // menu may need to open upward even when compact rows fit below.
-      this.compact =
+      this.pull =
         !this.point &&
         !this.preview &&
         o.mode === 'menu' &&
         o.activation !== 'context' &&
         o.transition !== 'standard' &&
+        (o.transition === 'pull-down' || rect.height <= 82 * unit);
+      // Keep long labels on the same trajectory with regular row spacing.
+      this.compact =
+        this.pull &&
         o.side !== 'top' &&
         compact > rect.width &&
-        (o.transition === 'pull-down' || (rect.width <= rect.height * 2.8 && rect.height <= 82 * unit));
+        (o.transition === 'pull-down' || rect.width <= rect.height * 2.8);
       this.layer.toggleAttribute('data-pull-down', this.compact);
     }
     let w = this.compact ? compact : normal;
+    // Corner actions share the nominal radius used by the continuous
+    // outline. Its longer CSS shoulder is not the button centre.
+    if (o.mode === 'popover')
+      this.layer.style.setProperty('--lg-panel-radius', Math.min(w / 2, o.radius) + 'px');
     panel.style.width = w + 'px';
     panel.style.maxHeight = Math.max(1, view.height - 20) + 'px';
     let h = panel.offsetHeight;
@@ -390,17 +410,21 @@ export class GlassMenu extends Enhancement {
       this.surface.configure(start, menu, null);
       return;
     }
+    let box;
     if (this.callout) {
       w = Math.max(1, Math.min(o.width, view.width - 2 * (o.margin ?? 10)));
       panel.style.width = w + 'px';
-      const box = calloutBounds(rect, w, panel.offsetHeight, view, o, unit);
+      box = calloutBounds(rect, w, panel.offsetHeight, view, o, unit);
       // Keep space for validation messages or commands added while open.
       // A limit equal to the current height would suppress ResizeObserver.
       panel.style.maxHeight = box.maxHeight + 'px';
-      this.surface.configure(rect, box);
-      return;
-    }
-    let box = menuBounds(rect, w, h, view, o);
+      if (this.floating) {
+        this.surface.configure(rect, box);
+        return;
+      }
+      box.height += box.tip;
+      box.view = view;
+    } else box = menuBounds(rect, w, h, view, o);
     if (opening && this.compact && (box.up || h <= rect.height)) {
       this.compact = false;
       this.layer.removeAttribute('data-pull-down');
@@ -410,7 +434,6 @@ export class GlassMenu extends Enhancement {
       box = menuBounds(rect, w, h, view, o);
     }
     if (this.compact) {
-      box.pullDown = !box.up;
       if (!box.up) {
         box.y = Math.min(Math.max(rect.y, view.y + 10), view.y + view.height - box.height - 10);
         if (o.align !== 'center') {
@@ -419,7 +442,8 @@ export class GlassMenu extends Enhancement {
         }
       }
     }
-    box.radius = Math.min(w / 2, h / 2, this.compact && this.useCompactRadius ? 28 * unit : o.radius);
+    if (!this.callout)
+      box.radius = Math.min(w / 2, h / 2, this.compact && this.useCompactRadius ? 28 * unit : o.radius);
     const face = source || rect;
     const radius = radiusOf(host, face.width, face.height);
     const from = {
@@ -437,9 +461,12 @@ export class GlassMenu extends Enhancement {
         panel.scrollHeight <= panel.clientHeight + 1 &&
         o.activation !== 'manual'
     );
-    // A narrow or upward menu may need full-size rows. Keep the requested
-    // reveal in both directions even when the compact layout cannot fit.
+    // Row density and opening direction do not determine whether a real
+    // button hands its glass to the menu. Forms keep their text at 1:1.
+    box.pullDown = this.compact || (this.pull && !!this.glass);
     box.reveal = this.reveal || (!box.pullDown && o.transition === 'pull-down');
+    box.attached = !!this.glass && !this.point && (box.pullDown || box.reveal);
+    this.layer.toggleAttribute('data-lg-pull-optics', box.pullDown && !box.reveal);
     this.surface.configure(from, box, this.point ? null : host);
   }
   refresh() {
@@ -488,7 +515,7 @@ export class GlassMenu extends Enhancement {
       this.preview?.begin(target);
       this.visible = true;
       this.restoreFocus = true;
-      if (!point && !this.preview && !this.callout) {
+      if (!point && !this.preview && !this.floating) {
         surface.handoff = handoff(host, this.glass);
       }
       delete layer.dataset.moved;
@@ -501,7 +528,7 @@ export class GlassMenu extends Enhancement {
       else layer.style.display = 'block';
       this.refreshItems();
       this.measure(source);
-      if (contact && this.compact && this.glass) {
+      if (contact && surface.to?.attached) {
         const until = this.glass.feedback.menuLift();
         if (until) surface.lift = { until, face: this.glass.root };
       }
@@ -588,7 +615,7 @@ export class GlassMenu extends Enhancement {
     this.panel.inert = true;
     if (this.preview) {
       this.preview.frame.inert = true;
-    } else if (!this.point && this.host.isConnected && !this.callout) {
+    } else if (!this.point && this.host.isConnected && !this.floating) {
       const r = this.host.getBoundingClientRect();
       if (r.width && r.height)
         this.surface.landAt({

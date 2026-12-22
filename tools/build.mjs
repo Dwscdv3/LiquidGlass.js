@@ -54,6 +54,14 @@ if (
 function script(text) {
   return '<script>' + text.replace(/<\/script/gi, '<\\/script') + '</script>';
 }
+// Preserve the single-file demos. Photos stay outside the library bundles.
+let demo = result.outputFiles[0].text;
+for (const name of ['alpine', 'coast', 'dunes']) {
+  const path = './demo/' + name + '.webp';
+  const data = await readFile(path);
+  if (!demo.includes(path)) throw Error('Missing demo photograph ' + path);
+  demo = demo.replaceAll(path, 'data:image/webp;base64,' + data.toString('base64'));
+}
 const offline = html
   .replaceAll('./demo/phone.html', './LiquidGlass-phone.html')
   .replace(
@@ -64,9 +72,7 @@ const offline = html
   .replace('<script src="./node_modules/html2canvas/dist/html2canvas.min.js"></script>', () =>
     script('/* html2canvas\n' + license + '*/\n' + capture)
   )
-  .replace('<script type="module" src="./demo/main.js"></script>', () =>
-    script(result.outputFiles[0].text)
-  );
+  .replace('<script type="module" src="./demo/main.js"></script>', () => script(demo));
 await writeFile('dist/LiquidGlass.html', offline);
 await writeFile('dist/LiquidGlass-motion.html', offline.replace('<html ', '<html data-start="motion" '));
 await writeFile(
@@ -119,3 +125,8 @@ const report = phone
   .replace('href="../index.html"', 'href="./LiquidGlass.html"');
 await writeFile('dist/LiquidGlass-phone.html', report);
 console.log('Phone measurements: dist/LiquidGlass-phone.html');
+
+if (process.argv.includes('--pages')) {
+  const { writePages } = await import('./pages.mjs');
+  await writePages({ html, app: result.outputFiles[0].contents, report, capture, license });
+}

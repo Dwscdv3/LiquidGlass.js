@@ -1,5 +1,5 @@
 import { sample } from './phone-toolbar.js';
-import { dropletCurve } from './phone-droplet.js';
+import { selectorCurve } from './phone-droplet.js';
 import { smooth } from '../src/trajectory.js';
 import { clamp } from '../src/optics.js';
 
@@ -83,12 +83,18 @@ export function appExample(root, bar) {
     // Original bounding box of the dark rail, with a 3x backing scale.
     // Drive the selector from measured positions, including endpoint give.
     rail.flex.state.pressure.reset(down);
+    // Use the observed centre on both axes. Only the centre is input:
+    // the spring predicts the height and refraction supplies both edges.
+    const centerY = (sample(trace, tick, 2) + sample(trace, tick, 3) + 1) / 2;
+    const travel = rail.flex.amount * rail.flex.size.height;
+    rail.flex.state.y.reset(((centerY - 120) * down) / (3 * travel));
     rail.pressure.reset(down);
     const a = rail.flex.matrix[0];
     const raw = 1 + (center - 458 / 3) / (a * rail.pitch);
     const x = down * raw + (1 - down) * 2;
     rail.position.reset(x);
-    rail.droplet.reset(sample(dropletCurve(trace, true), tick));
+    const curve = selectorCurve(trace);
+    rail.droplet.reset(sample(curve, tick), sample(curve, tick, 2));
     rail.mark((rail.selected = clamp(Math.round(x), 0, 2)));
     rail.paint();
   }

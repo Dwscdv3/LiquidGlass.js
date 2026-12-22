@@ -12,7 +12,7 @@ export const defaults = Object.freeze({
   peak: 2.4,
   interactive: true,
   pressStyle: 'auto',
-  adaptive: true,
+  adaptive: false,
   motionStrength: 1,
   cornerSmoothing: 0.55,
 });
@@ -27,6 +27,8 @@ export const buttonMaterial = Object.freeze({
   shine: defaults.shine,
   peak: defaults.peak,
 });
+// The moving and the single-control lens see the same clear surface.
+export const clearWash = 'linear-gradient(125deg,#ffffff19,#ffffff07 48%,#ffffff11)';
 const bounds = {
   refraction: [0, 96],
   bezel: [1, 128],

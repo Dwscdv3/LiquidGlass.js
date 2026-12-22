@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f6f7f9">
-  <title>LiquidGlass.js · 玻璃材质实验室</title>
+  <title>LiquidGlass.js · 液态玻璃组件库</title>
+  <meta name="description" content="在普通 DOM 网页里体验液态玻璃。拖动水滴、按住按钮滑选菜单，切换深浅外观，观察实时折射与 HDR 高光。">
   <link rel="stylesheet" href="./demo/style.css">
   <link rel="stylesheet" href="./src/liquid-glass.css">
 </head>
@@ -24,9 +25,9 @@
     <h1>LiquidGlass<span>.js</span></h1>
   </div>
   <nav aria-label="视图">
-    <button aria-pressed="true" data-page="lab">材质实验室</button>
+    <button aria-pressed="true" data-page="components">组件库</button>
+    <button aria-pressed="false" data-page="lab">材质实验室</button>
     <button aria-pressed="false" data-page="motion">液态动效</button>
-    <button aria-pressed="false" data-page="components">组件库</button>
     <button aria-pressed="false" data-page="hdr">HDR 对照</button>
   </nav>
   <div class="demo-actions">
@@ -37,7 +38,7 @@
   </div>
 </header>
 <main>
-<section id="lab" aria-label="材质实验室">
+<section id="lab" aria-label="材质实验室" hidden>
   <div class="preview">
     <div id="stage" class="stage">
       <div id="surface" data-scene="0">
@@ -215,7 +216,11 @@
   <p>将打包的 JS、CSS、字体和字体许可放在页面旁。使用本地服务器打开模块示例。</p>
   <pre><code id="sample"></code></pre>
   <p id="code-note"></p>
-  <button id="copy" class="code">复制代码</button>
+  <div class="snippet-actions">
+    <button id="copy" class="code">复制代码</button>
+    <a href="https://github.com/Dwscdv3/LiquidGlass.js/blob/main/GUIDE.md" target="_blank" rel="noreferrer">接入指南</a>
+    <a href="https://github.com/Dwscdv3/LiquidGlass.js" target="_blank" rel="noreferrer">GitHub ↗</a>
+  </div>
 </dialog>
 <dialog id="clip-dialog" aria-labelledby="clip-title">
   <div class="heading"><h2 id="clip-title"></h2><button id="clip-pin">并排对照</button><button class="icon" aria-label="关闭录屏" id="clip-close">×</button></div>

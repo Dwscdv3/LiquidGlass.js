@@ -1,6 +1,6 @@
 import { bindControlLight } from './control-light.js';
 import { scaleOf } from './metrics.js';
-import { Enhancement, disabled, element, action, emit, reduceMotion, uid, restoreAttr } from './dom.js';
+import { Enhancement, disabled, element, emit, reduceMotion, uid, restoreAttr } from './dom.js';
 import { clamp } from './optics.js';
 import { wrap, updateInput } from './controls.js';
 
@@ -258,45 +258,5 @@ export class GlassList extends Enhancement {
     else this.values.add(index);
     this.mark(index);
     emit(this.host, 'glassselect', { index, indices: Array.from(this.values), item: this.items[index] });
-  }
-}
-
-// The browser's numeric constraints, labels, focus and form value still apply.
-export class GlassRating extends Enhancement {
-  constructor(input) {
-    super(input);
-    if (!input.matches('input[type=range]')) throw TypeError('Use a range from 0 to the star count');
-    this.count = clamp(Math.floor(+input.max || 5), 1, 10);
-    this.attr(input, 'min', '0');
-    this.attr(input, 'max', this.count);
-    this.attr(input, 'step', 1);
-    this.shell = wrap(this, 'lg-rating');
-    bindControlLight(this.shell, this.events.signal);
-    this.stars = element('span', 'lg-stars');
-    this.stars.setAttribute('aria-hidden', 'true');
-    this.shell.prepend(this.stars);
-    for (let i = 0; i < this.count; i++) this.stars.append(element('span', '', '★'));
-    this.on(input, 'input', () => this.refresh());
-    this.on(input, 'change', () => this.refresh());
-    this.on(input, 'click', (e) => {
-      if (!e.detail || disabled(input)) return;
-      const bounds = input.getBoundingClientRect();
-      const f =
-        getComputedStyle(input).direction === 'rtl' ? bounds.right - e.clientX : e.clientX - bounds.left;
-      const n = clamp(Math.ceil((this.count * f) / bounds.width), 1, this.count);
-      if (input.valueAsNumber !== n) {
-        input.valueAsNumber = n;
-        updateInput(input);
-      }
-    });
-    this.undo.push(restoreAttr(input, 'aria-valuetext'));
-    this.refresh();
-  }
-  refresh() {
-    const value = this.host.valueAsNumber;
-    this.host.setAttribute('aria-valuetext', value + ' 星，共 ' + this.count + ' 星');
-    Array.from(this.stars.children, (star, i) => {
-      star.toggleAttribute('data-active', i < value);
-    });
   }
 }

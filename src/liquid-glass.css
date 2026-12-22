@@ -121,12 +121,16 @@
   corner-shape: inherit;
 }
 .lg-morph-base > span {
-  background: color-mix(in srgb, var(--lg-menu-wash) calc(19% + 81% * var(--lg-depth, 1)), transparent);
+  background: color-mix(
+    in srgb,
+    var(--lg-menu-wash) calc(19% * var(--lg-menu-mix, 1) + 81% * var(--lg-depth, 1)),
+    transparent
+  );
 }
 .lg-morph-base {
   box-shadow:
-    inset 0 1px 1px var(--lg-border),
-    inset 0 0 0 1px #8f8f9a38;
+    inset 0 1px 1px color-mix(in srgb, var(--lg-border) calc(100% * var(--lg-surface, 1)), transparent),
+    inset 0 0 0 1px rgb(143 143 154 / calc(0.22 * var(--lg-surface, 1)));
 }
 .lg-morph-viewport > .lg-menu {
   position: relative;
@@ -154,6 +158,11 @@
 .lg-menu-layer .lg-menu [hidden] {
   display: none !important;
 }
+/* Leave authored row colours and currentColor icons intact, including
+   while a destructive action is hovered or has keyboard focus. */
+:where(.lg-menu-layer .lg-menu:not(.lg-popover) :is(button, a, [role^='menuitem'])) {
+  color: inherit;
+}
 .lg-menu-layer .lg-menu:not(.lg-popover) :is(button, a, [role^='menuitem']) {
   display: flex;
   align-items: center;
@@ -175,18 +184,28 @@
   box-shadow: none;
   text-decoration: none;
   cursor: pointer;
-  color: inherit;
   background: transparent;
   transition: background 0.1s;
   transform: none;
 }
-.lg-menu-layer[data-moved] .lg-menu:not(.lg-popover) :is(button, a, [role^='menuitem']):hover,
-.lg-menu-layer .lg-menu:not(.lg-popover) :is(button, a, [role^='menuitem']):is(:focus-visible, :active) {
-  color: inherit;
+.lg-menu-layer[data-moved]
+  .lg-menu:not(.lg-popover)
+  :is(button, a, [role^='menuitem']):where(
+    :not(:disabled, [aria-disabled='true'], [inert], [inert] *)
+  ):hover,
+.lg-menu-layer:not([data-moved])
+  .lg-menu:not(.lg-popover)
+  :is(button, a, [role^='menuitem']):where(
+    :not(:disabled, [aria-disabled='true'], [inert], [inert] *)
+  ):focus-visible {
   outline: none;
   background: var(--lg-fill);
 }
-.lg-menu-layer .lg-menu:not(.lg-popover) :is(button, a, [role^='menuitem']):active {
+.lg-menu-layer
+  .lg-menu:not(.lg-popover)
+  :is(button, a, [role^='menuitem']):where(
+    :not(:disabled, [aria-disabled='true'], [inert], [inert] *)
+  ):active {
   background: var(--lg-hover);
 }
 .lg-menu-layer .lg-menu :is(button, a, [role^='menuitem']) svg {
@@ -198,6 +217,7 @@
   color: var(--lg-warn);
 }
 .lg-menu-layer .lg-menu :is(button, a, [role^='menuitem']):is(:disabled, [aria-disabled='true']) {
+  transition: none;
   opacity: 0.43;
   cursor: default;
 }
@@ -222,7 +242,6 @@
 }
 .lg-menu-layer[data-pull-down] .lg-menu {
   padding: calc(10px * var(--lg-scale, var(--lg-base-scale)));
-  font-size: calc(16px * var(--lg-scale, var(--lg-base-scale)));
 }
 .lg-menu-layer[data-pull-down] .lg-menu:not(.lg-popover) :is(button, a, [role^='menuitem']) {
   padding: calc(6px * var(--lg-scale, var(--lg-base-scale)))
@@ -254,6 +273,8 @@
   .lg-morph-viewport > .lg-menu[data-lg-scroll-overlay],
   .lg-overlay[data-lg-scroll-overlay],
   .lg-overlay .lg-sheet-scroll[data-lg-scroll-overlay],
+  .lg-colors .lg-color-body[data-lg-scroll-overlay],
+  .lg-navigation[data-lg-scroll-overlay],
   .lg-collapsing[data-lg-scroll-overlay],
   .lg-ui .lg-collapsing[data-lg-scroll-overlay] {
     scrollbar-width: none;
@@ -306,7 +327,9 @@
      even if the pointer and keyboard happen to select the same row. */
   .lg-menu-layer
     .lg-menu:not(.lg-popover)
-    :is(button, a, [role^='menuitem']):is(:focus-visible, [data-lg-tracked]) {
+    :is(button, a, [role^='menuitem']):where(
+      :not(:disabled, [aria-disabled='true'], [inert], [inert] *)
+    ):is(:focus-visible, [data-lg-tracked]) {
     outline: 2px solid Highlight !important;
     outline-offset: -3px;
   }
@@ -323,14 +346,13 @@
   .lg-segment,
   .lg-wheel,
   .lg-calendar,
-  .lg-page-control,
-  .lg-keypad,
   .lg-context-preview,
   .lg-menu:not(.lg-popover)
 ),
 :where(.lg-ui, .lg-overlay, .lg-menu)
   :where(button, label, summary, [role='button'], [role='tab'], [role='option'], [role='switch']) {
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 :where(.lg-ui, .lg-overlay, .lg-menu, .lg-control, .lg-toolbar)
   :where(:read-write, input[readonly], textarea),
@@ -352,8 +374,8 @@
   font-family: var(--lg-font, var(--lg-system-font));
   color: inherit;
 }
-.lg-control:has(input:disabled),
-.lg-control:has(select:disabled) {
+.lg-control:has(> input:disabled),
+.lg-control:has(> select:disabled) {
   opacity: 0.45;
 }
 .lg-control:is(.lg-switch, .lg-range):has(input:focus-visible) {
@@ -390,6 +412,22 @@
   min-width: calc(90px * var(--lg-scale, var(--lg-base-scale)));
   width: 100%;
   height: round(nearest, 38px * var(--lg-scale, var(--lg-base-scale)), 1px);
+}
+.lg-slider-row {
+  display: flex;
+  align-items: center;
+  gap: calc(3px * var(--lg-scale, var(--lg-base-scale)));
+  min-width: 0;
+}
+.lg-slider-row > svg {
+  flex: none;
+  width: calc(18px * var(--lg-scale, var(--lg-base-scale)));
+  height: calc(18px * var(--lg-scale, var(--lg-base-scale)));
+  fill: currentColor;
+}
+.lg-slider-row > .lg-range {
+  flex: 1;
+  min-width: 0;
 }
 .lg-range input::-webkit-slider-thumb {
   appearance: none;
@@ -434,11 +472,11 @@
 .lg-range .lg-track {
   background: var(--lg-slider-track, light-dark(#d5d5d7, #333335));
   height: calc(6px * var(--lg-scale, var(--lg-base-scale)));
-  left: calc(18px * var(--lg-scale, var(--lg-base-scale)));
-  right: calc(18px * var(--lg-scale, var(--lg-base-scale)));
+  inset-inline: calc(18px * var(--lg-scale, var(--lg-base-scale)) - var(--lg-range-cap, 0px));
 }
 .lg-range .lg-track-fill {
-  inset-inline-end: auto;
+  inset-inline: 0 auto;
+  border-radius: 999px;
   background: var(--lg-slider-fill, light-dark(var(--lg-accent, #007aff), #247cd9));
 }
 .lg-knob {
@@ -501,8 +539,8 @@
   opacity: 0.3;
   cursor: default;
 }
-.lg-stepper button:active {
-  background: var(--lg-fill);
+.lg-stepper button:enabled:active {
+  filter: brightness(0.82);
 }
 .lg-stepper input[type='number'] {
   appearance: textfield;
@@ -523,16 +561,23 @@
   font-weight: 500;
   padding: calc(10px * var(--lg-scale, var(--lg-base-scale)))
     calc(17px * var(--lg-scale, var(--lg-base-scale)));
-  background: var(--lg-fill, #80808a1f);
+  --lg-picker-fill: var(--lg-fill, #80808a1f);
   color: var(--lg-accent, #007aff);
   transform: none;
 }
-.lg-picker [data-glass-content] {
+/* The fallback button owns its fill only without a glass surface. A
+   stationary background would reappear as soon as the host is unhidden. */
+.lg-picker button.lg-picker-button:where(:not(:has(> [data-liquid-glass]))) {
+  background: var(--lg-picker-fill);
+}
+.lg-return-picker,
+.lg-picker:not(.lg-color-control) > .lg-picker-button > [data-glass-content] {
   display: flex;
   gap: round(nearest, 12px * var(--lg-scale, var(--lg-base-scale)), 1px);
   align-items: center;
 }
-.lg-picker [data-glass-content]::after {
+.lg-return-picker::after,
+.lg-picker:not(.lg-color-control) > .lg-picker-button > [data-glass-content]::after {
   content: '';
   width: calc(7px * var(--lg-scale, var(--lg-base-scale)));
   height: calc(7px * var(--lg-scale, var(--lg-base-scale)));
@@ -628,6 +673,7 @@
   border-radius: calc(22px * var(--lg-scale, var(--lg-base-scale)));
 }
 .lg-segment button {
+  transition: none;
   flex: 1;
   min-width: 0;
   font-size: calc(14px * var(--lg-scale, var(--lg-base-scale)));
@@ -699,6 +745,13 @@
   border: 0;
   overflow: clip;
 }
+/* Keep the two round actions centred on the nominal outer arcs.
+   The shoulder of a continuous corner extends further along the edge. */
+.lg-overlay:has(> .lg-sheet-scroll .lg-sheet-header),
+.lg-morph-viewport > .lg-menu.lg-colors {
+  --lg-tool-height: round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px);
+  --lg-corner-inset: max(0px, var(--lg-panel-radius, 36px) - var(--lg-tool-height) / 2);
+}
 .lg-overlay[open]:has(> .lg-sheet-scroll) {
   display: flex;
   flex-direction: column;
@@ -743,6 +796,35 @@
   background: transparent;
   margin-inline: calc(-22px * var(--lg-scale, var(--lg-base-scale)));
   width: calc(100% + 44px * var(--lg-scale, var(--lg-base-scale)));
+}
+.lg-overlay:has(> .lg-sheet-scroll .lg-sheet-header) > .lg-grip {
+  /* Reserve space for the header outside the scrolling body. */
+  margin-bottom: calc(
+    var(--lg-corner-inset) + var(--lg-tool-height) - 22px * var(--lg-scale, var(--lg-base-scale))
+  );
+}
+.lg-overlay .lg-sheet-header {
+  position: absolute;
+  inset-inline: var(--lg-corner-inset);
+  top: var(--lg-corner-inset);
+  z-index: 2;
+  display: grid;
+  grid-template-columns: var(--lg-tool-height) minmax(0, 1fr) var(--lg-tool-height);
+  align-items: center;
+  pointer-events: none;
+}
+.lg-overlay .lg-sheet-header > .lg-button {
+  pointer-events: auto;
+}
+.lg-overlay .lg-sheet-header > h2 {
+  margin: 0;
+  padding: 0 0.4em;
+  text-align: center;
+  font-size: calc(17px * var(--lg-scale, var(--lg-base-scale)));
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .lg-overlay .lg-grip::before {
   content: '';
@@ -824,8 +906,17 @@
   > button:not([data-primary], [data-destructive]) {
   color: inherit;
 }
-.lg-overlay:is([data-kind='alert'], [data-kind='confirmation']) .lg-actions button:active {
-  background: color-mix(in srgb, var(--lg-fill) 45%, transparent);
+.lg-overlay
+  button:enabled:not(
+    .lg-grip,
+    .lg-control *,
+    .lg-segment *,
+    .lg-menu-layer *,
+    .lg-button,
+    [data-lg='group'] > *
+  ):active,
+.lg-ui .lg-action:enabled:active {
+  filter: brightness(0.82);
 }
 .lg-overlay[data-kind='alert'] h2,
 .lg-overlay[data-kind='confirmation'] h2 {
@@ -879,64 +970,6 @@
 .lg-ui .lg-action:disabled {
   opacity: 0.45;
 }
-.lg-scroll-pages {
-  display: flex;
-  overflow: auto;
-  scroll-snap-type: x mandatory;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
-}
-.lg-scroll-pages > * {
-  scroll-snap-align: start;
-  flex: 0 0 100%;
-}
-.lg-page-control {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-.lg-page-control button {
-  display: flex;
-  border: none;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  width: calc(24px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(30px * var(--lg-scale, var(--lg-base-scale)));
-  padding: 0;
-  cursor: pointer;
-}
-.lg-page-control button::before {
-  content: '';
-  width: calc(7px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(7px * var(--lg-scale, var(--lg-base-scale)));
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.2;
-}
-.lg-page-control [aria-pressed='true']::before {
-  opacity: 0.92;
-}
-.lg-refresh {
-  display: grid;
-  place-items: center;
-  font-size: calc(13px * var(--lg-scale, var(--lg-base-scale)));
-  height: 0;
-  overflow: hidden;
-}
-.lg-banner {
-  font: 500 calc(15px * var(--lg-scale, var(--lg-base-scale))) / 1.5
-    var(--lg-font, var(--lg-system-font));
-  padding: calc(13px * var(--lg-scale, var(--lg-base-scale)))
-    calc(18px * var(--lg-scale, var(--lg-base-scale)));
-  background: var(--lg-paper, #fafafae0);
-  backdrop-filter: blur(20px) saturate(1.6);
-  border-radius: calc(22px * var(--lg-scale, var(--lg-base-scale)));
-  box-shadow: 0 4px 24px #10133721;
-}
-.lg-banner[hidden] {
-  display: none;
-}
 .lg-ui :is(input, textarea, select, button) {
   font-family: inherit;
   accent-color: var(--lg-accent);
@@ -967,11 +1000,6 @@
     outline: none;
     background-color: color-mix(in srgb, var(--lg-fill, #8882), currentColor 6%);
   }
-}
-.lg-ui .lg-tile {
-  padding: calc(15px * var(--lg-scale, var(--lg-base-scale)));
-  border: 1px solid var(--lg-divider);
-  border-radius: calc(18px * var(--lg-scale, var(--lg-base-scale)));
 }
 .lg-ui .lg-rows {
   padding: 0;
@@ -1006,18 +1034,6 @@
 .lg-ui .lg-rows > :is(button, a) {
   justify-content: space-between;
 }
-.lg-ui .lg-grid {
-  display: grid;
-  grid-template-columns: repeat(
-    auto-fit,
-    minmax(min(calc(90px * var(--lg-scale, var(--lg-base-scale))), 100%), 1fr)
-  );
-  gap: round(nearest, 10px * var(--lg-scale, var(--lg-base-scale)), 1px);
-}
-.lg-ui .lg-grid > * {
-  min-width: 0;
-  border-radius: calc(16px * var(--lg-scale, var(--lg-base-scale)));
-}
 .lg-ui .lg-figure {
   object-fit: cover;
   display: block;
@@ -1039,22 +1055,42 @@
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
+:where(.lg-tabs) {
+  --lg-tab-blue-light: #005bdb;
+  --lg-tab-blue-dark: #218fff;
+  --lg-accent: light-dark(var(--lg-tab-blue-light), var(--lg-tab-blue-dark));
+}
 .lg-ui .lg-tabs {
   display: flex;
   height: calc(64px * var(--lg-scale, var(--lg-base-scale)));
   border-radius: calc(36px * var(--lg-scale, var(--lg-base-scale)));
-  background: var(--lg-fill);
   user-select: none;
 }
 .lg-ui .lg-tabs:not([data-lg-rail]) {
+  position: relative;
+  z-index: 0;
   box-sizing: border-box;
   padding-inline: var(--lg-tab-padding, 0px);
 }
-.lg-ui .lg-tabs:not(:has(> [data-liquid-glass])):not([data-lg-rail]) {
+/* Keep the tab hit area stable while the material and its shadow expand. */
+.lg-ui .lg-tabs:not([data-lg-rail])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  pointer-events: none;
+  z-index: -3;
+  background: var(--lg-tab-background, var(--lg-fill));
+  box-shadow: var(--lg-tab-shadow, none);
+  transform: var(--lg-rail-transform, none);
+}
+.lg-ui .lg-tabs:not(:has(> [data-liquid-glass])):not([data-lg-rail])::before {
   backdrop-filter: blur(16px);
-  box-shadow: var(--lg-shadow);
+  box-shadow: var(--lg-tab-shadow, var(--lg-shadow));
 }
 .lg-ui .lg-tabs button {
+  transition: none;
   display: flex;
   flex-direction: column;
   gap: calc(2px * var(--lg-scale, var(--lg-base-scale)));
@@ -1125,37 +1161,6 @@
     linear-gradient(125deg, #ffffff12, #ffffff00),
     color-mix(in srgb, var(--lg-solid, #0068df) 91%, transparent) !important;
 }
-.lg-ui .lg-spinner {
-  display: inline-block;
-  height: calc(22px * var(--lg-scale, var(--lg-base-scale)));
-  width: calc(22px * var(--lg-scale, var(--lg-base-scale)));
-  border-radius: 50%;
-  background: repeating-conic-gradient(currentColor 0 15deg, transparent 16deg 36deg);
-  mask: radial-gradient(circle, transparent 0 35%, #000 38%);
-  animation: lg-spin 0.9s steps(10) infinite;
-  opacity: 0.6;
-}
-@keyframes lg-spin {
-  to {
-    rotate: 1turn;
-  }
-}
-.lg-ui progress,
-.lg-ui meter {
-  width: 100%;
-  accent-color: var(--lg-accent);
-  height: calc(10px * var(--lg-scale, var(--lg-base-scale)));
-}
-.lg-ui .lg-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: calc(14px * var(--lg-scale, var(--lg-base-scale)));
-}
-.lg-ui .lg-table :is(td, th) {
-  border-bottom: 1px solid var(--lg-divider);
-  padding: calc(9px * var(--lg-scale, var(--lg-base-scale)));
-  text-align: left;
-}
 .lg-ui .lg-well {
   width: calc(38px * var(--lg-scale, var(--lg-base-scale)));
   height: calc(38px * var(--lg-scale, var(--lg-base-scale)));
@@ -1168,36 +1173,6 @@
   border-radius: 50%;
   border: 2px solid #fff;
 }
-.lg-ui .lg-disclosure {
-  border-bottom: 1px solid var(--lg-divider);
-  padding: calc(9px * var(--lg-scale, var(--lg-base-scale))) 0;
-}
-.lg-ui .lg-disclosure summary {
-  cursor: pointer;
-  list-style: none;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  min-height: calc(34px * var(--lg-scale, var(--lg-base-scale)));
-}
-.lg-ui .lg-disclosure summary::after {
-  content: '';
-  border: solid var(--lg-soft);
-  border-width: 0 calc(2px * var(--lg-scale, var(--lg-base-scale)))
-    calc(2px * var(--lg-scale, var(--lg-base-scale))) 0;
-  transform: rotate(-45deg);
-  width: calc(7px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(7px * var(--lg-scale, var(--lg-base-scale)));
-  transition: transform 0.22s;
-  margin-right: calc(4px * var(--lg-scale, var(--lg-base-scale)));
-}
-.lg-ui .lg-disclosure[open] summary::after {
-  transform: rotate(45deg);
-}
-.lg-ui .lg-disclosure p {
-  color: var(--lg-soft);
-  font-size: calc(14px * var(--lg-scale, var(--lg-base-scale)));
-}
 @media (prefers-reduced-motion: reduce) {
   .lg-ui *,
   .lg-ui *::before,
@@ -1208,8 +1183,7 @@
   }
 }
 @supports (corner-shape: superellipse(1.7)) {
-  .lg-ui :is(.lg-tile, .lg-rows, .lg-grid > *, .lg-figure),
-  .lg-banner {
+  .lg-ui :is(.lg-rows, .lg-figure) {
     corner-shape: superellipse(1.72661);
     border-radius: calc(28px * var(--lg-scale, var(--lg-base-scale)));
   }
@@ -1270,33 +1244,6 @@
   cursor: default;
   scroll-snap-align: none;
 }
-.lg-rating input {
-  appearance: none;
-  position: absolute;
-  width: 100%;
-  inset: 0;
-  opacity: 0;
-  margin: 0;
-  padding: 0;
-  cursor: pointer;
-}
-.lg-rating:focus-within {
-  outline: 2px solid var(--lg-accent, #0068df);
-  outline-offset: 4px;
-  border-radius: calc(8px * var(--lg-scale, var(--lg-base-scale)));
-}
-.lg-stars {
-  color: var(--lg-divider, #8d8d932b);
-  display: flex;
-  font-size: calc(30px * var(--lg-scale, var(--lg-base-scale)));
-  line-height: round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px);
-}
-.lg-stars span {
-  padding-inline: calc(3px * var(--lg-scale, var(--lg-base-scale)));
-}
-.lg-stars [data-active] {
-  color: var(--lg-star, light-dark(#de8600, #ffbd36));
-}
 .lg-ui [hidden],
 .lg-overlay [hidden] {
   display: none !important;
@@ -1321,7 +1268,6 @@
 }
 @media (prefers-reduced-transparency: reduce) {
   .lg-overlay,
-  .lg-banner,
   [data-glass-tint] {
     background: light-dark(#fafafc, #242529) !important;
     backdrop-filter: none;
@@ -1329,16 +1275,15 @@
 }
 @media (forced-colors: active) {
   .lg-overlay,
-  .lg-banner,
   .lg-button,
   .lg-ui .lg-action {
     border: 1px solid ButtonText;
   }
-  .lg-control:is(.lg-switch, .lg-range, .lg-rating) input {
+  .lg-control:is(.lg-switch, .lg-range) input {
     appearance: auto;
     opacity: 1;
   }
-  .lg-control :is(.lg-track, .lg-knob, .lg-stars) {
+  .lg-control :is(.lg-track, .lg-knob) {
     visibility: hidden;
   }
   [data-liquid-glass],
@@ -1449,17 +1394,9 @@
   margin-bottom: calc(8px * var(--lg-scale, var(--lg-base-scale)));
 }
 .lg-nav-bar .lg-back {
-  grid-column: 1;
-  width: calc(40px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(40px * var(--lg-scale, var(--lg-base-scale)));
-  min-width: calc(40px * var(--lg-scale, var(--lg-base-scale)));
-  min-height: calc(40px * var(--lg-scale, var(--lg-base-scale)));
-  padding: 0;
-}
-.lg-nav-bar .lg-back .lg-button-label > svg {
-  display: block;
-  width: calc(22px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(22px * var(--lg-scale, var(--lg-base-scale)));
+  --lg-tool-height: round(down, 40px * var(--lg-scale, var(--lg-base-scale)), 1px);
+  min-width: var(--lg-tool-height);
+  min-height: var(--lg-tool-height);
 }
 .lg-nav-bar strong {
   grid-column: 2;
@@ -1492,78 +1429,8 @@
   transform: translateY(calc(2px * var(--lg-scale, var(--lg-base-scale)))) scale(0.74);
   opacity: 0.9;
 }
-.lg-ui .lg-badge {
-  display: inline-grid;
-  place-items: center;
-  min-width: calc(20px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(20px * var(--lg-scale, var(--lg-base-scale)));
-  padding: 0 calc(6px * var(--lg-scale, var(--lg-base-scale)));
-  color: white;
-  background: #d82b2d;
-  border-radius: calc(99px * var(--lg-scale, var(--lg-base-scale)));
-  font: 600 calc(12px * var(--lg-scale, var(--lg-base-scale))) / 1 var(--lg-font, var(--lg-system-font));
-  font-variant-numeric: tabular-nums;
-}
-.lg-ui .lg-ring {
-  --thickness: calc(10px * var(--lg-scale, var(--lg-base-scale)));
-  width: calc(96px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(96px * var(--lg-scale, var(--lg-base-scale)));
-  display: inline-block;
-  flex: none;
-  border-radius: 50%;
-  background: conic-gradient(
-    var(--color, var(--lg-accent)) calc(100% * var(--value, 0)),
-    var(--lg-fill) 0
-  );
-  mask: radial-gradient(
-    closest-side,
-    transparent calc(100% - var(--thickness) - 0.6px),
-    #000 calc(100% - var(--thickness))
-  );
-}
-.lg-ui .lg-empty {
-  text-align: center;
-  color: var(--lg-soft);
-  font-size: calc(14px * var(--lg-scale, var(--lg-base-scale)));
-  line-height: 1.6;
-}
-.lg-ui .lg-empty > strong {
-  display: block;
-  color: var(--lg-ink);
-  font-size: calc(18px * var(--lg-scale, var(--lg-base-scale)));
-}
-.lg-ui .lg-empty > svg {
-  display: block;
-  width: calc(34px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(34px * var(--lg-scale, var(--lg-base-scale)));
-  margin: 0 auto calc(8px * var(--lg-scale, var(--lg-base-scale)));
-}
-.lg-ui .lg-empty button {
-  margin-top: calc(14px * var(--lg-scale, var(--lg-base-scale)));
-}
 .lg-ui .lg-picker:not(.lg-color-control) label {
   display: contents;
-}
-.lg-ui .lg-keypad {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: calc(7px * var(--lg-scale, var(--lg-base-scale)));
-  touch-action: manipulation;
-}
-.lg-ui .lg-keypad button {
-  border: 0;
-  min-height: calc(39px * var(--lg-scale, var(--lg-base-scale)));
-  border-radius: calc(14px * var(--lg-scale, var(--lg-base-scale)));
-  background: var(--lg-fill);
-  color: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-.lg-ui .lg-keypad button:active {
-  background: var(--lg-hover);
-}
-.lg-ui .lg-keypad button:disabled {
-  opacity: 0.4;
 }
 @media (prefers-reduced-motion: reduce) {
   .lg-collapsing [data-lg-bar] {
@@ -1616,7 +1483,11 @@
   color: var(--lg-soft);
   font-weight: 550;
 }
-.lg-menu-layer .lg-menu:not(.lg-popover) :is(button, a, [role^='menuitem'])[data-lg-tracked] {
+.lg-menu-layer
+  .lg-menu:not(.lg-popover)
+  :is(button, a, [role^='menuitem']):where(
+    :not(:disabled, [aria-disabled='true'], [inert], [inert] *)
+  )[data-lg-tracked] {
   background: var(--lg-hover);
   position: relative;
   isolation: isolate;
@@ -1857,14 +1728,14 @@
 [data-lg-contrast='dark'],
 .lg-tab-plate[data-lg-contrast='dark'] + [data-lg-rail] {
   --lg-material-ink: #fafafe;
-  --lg-accent: #65b5ff;
+  --lg-accent: var(--lg-tab-blue-dark, #65b5ff);
   --lg-ambient-wash: #0b0d1938;
   --lg-fill: #e0e3f22c;
 }
 [data-lg-contrast='light'],
 .lg-tab-plate[data-lg-contrast='light'] + [data-lg-rail] {
   --lg-material-ink: #15151a;
-  --lg-accent: #0062d6;
+  --lg-accent: var(--lg-tab-blue-light, #0062d6);
   --lg-ambient-wash: #ffffff35;
   --lg-fill: #3333431e;
 }
@@ -1917,6 +1788,60 @@
     transparent 100%
   );
 }
+/* The pinned heading and content retain the same positions at rest.
+   Only an opted-in scrollport extends behind the heading. */
+/* A continuous corner clip on the outer panel can replace nested
+   backdrop masks in Chromium. Give the header and scrolling content
+   one shared backdrop root inside that clip. Never isolate the header
+   on its own: its blur must be able to see the content. */
+.lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge > span),
+.lg-colors:has(> .lg-color-heading > .lg-scroll-edge > span) {
+  will-change: opacity;
+}
+:is(.lg-color-heading, .lg-sheet-header) > .lg-scroll-edge {
+  --lg-edge-extra: calc(23px * var(--lg-scale, var(--lg-base-scale)));
+  --lg-edge-blur: 16px;
+  top: calc(-1 * var(--lg-corner-inset));
+  inset-inline: calc(-1 * var(--lg-corner-inset));
+}
+.lg-overlay:has(> .lg-sheet-scroll .lg-sheet-header > .lg-scroll-edge) > .lg-grip {
+  z-index: 3;
+  margin-inline: auto;
+  width: min(48%, calc(120px * var(--lg-scale, var(--lg-base-scale))));
+}
+.lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge) {
+  --lg-underlap: calc(
+    var(--lg-corner-inset) + var(--lg-tool-height) + 10px * var(--lg-scale, var(--lg-base-scale))
+  );
+  margin-top: calc(-1 * var(--lg-underlap));
+  padding-top: var(--lg-underlap);
+  scroll-padding-top: var(--lg-underlap);
+}
+.lg-color-heading:has(> .lg-scroll-edge) {
+  position: relative;
+  z-index: 2;
+}
+.lg-color-heading:has(> .lg-scroll-edge) + .lg-color-body {
+  --lg-underlap: calc(var(--lg-corner-inset) + var(--lg-tool-height));
+  position: relative;
+  z-index: 0;
+  margin-top: calc(-1 * var(--lg-underlap));
+  padding-top: calc(var(--lg-underlap) + var(--lg-color-space));
+  scroll-padding-top: calc(var(--lg-underlap) + var(--lg-color-space));
+}
+.lg-navigation[data-lg-moving] > .lg-scrollbar {
+  visibility: hidden;
+}
+.lg-navigation:not([data-lg-moving]):has(> .lg-nav-bar > .lg-scroll-edge) {
+  overflow: auto;
+  overflow-anchor: none;
+  scroll-padding-top: calc(62px * var(--lg-scale, var(--lg-base-scale)));
+}
+.lg-navigation > .lg-nav-bar:has(> .lg-scroll-edge) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
 .lg-scroll-edge[hidden] {
   display: none;
 }
@@ -1926,6 +1851,46 @@
 }
 .lg-scroll-edge[data-tone='dark'] {
   --lg-edge-color: var(--lg-edge-night, #0c0d12);
+}
+/* Each successively shorter band sees the preceding, finer blur.
+   Keep masks and opacity on the bands so the real page stays visible
+   to backdrop-filter through the transparent parent. */
+.lg-scroll-edge[data-style='gradient'] {
+  backdrop-filter: none;
+  mask-image: none;
+  background: none;
+}
+.lg-scroll-edge[data-style='gradient'] > span {
+  pointer-events: none;
+  position: absolute;
+  inset: 0 0 auto;
+  height: 100%;
+  opacity: var(--lg-edge-progress);
+  --lg-edge-step: 0.16;
+  --lg-edge-stop: 65%;
+  backdrop-filter: blur(calc(var(--lg-edge-blur, 12px) * var(--lg-edge-step)));
+  mask-image: linear-gradient(var(--lg-edge-direction), black var(--lg-edge-stop), transparent);
+}
+.lg-scroll-edge[data-style='gradient'][data-side='bottom'] > span {
+  top: auto;
+  bottom: 0;
+}
+.lg-scroll-edge[data-style='gradient'] > span:nth-child(2) {
+  height: 75%;
+  --lg-edge-step: 0.42;
+  --lg-edge-stop: 52%;
+}
+.lg-scroll-edge[data-style='gradient'] > span:nth-child(3) {
+  height: 54%;
+  --lg-edge-step: 0.89;
+  --lg-edge-stop: 24%;
+}
+.lg-scroll-edge[data-style='gradient']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--lg-edge-direction), black, rgb(0 0 0 / 0.76) 34%, transparent);
+  opacity: calc(var(--lg-edge-progress) * var(--lg-edge-dim, 0.15));
 }
 .lg-scroll-edge[data-style='hard'] {
   --lg-edge-extra: 0px;
@@ -1937,6 +1902,14 @@
   .lg-scroll-edge {
     backdrop-filter: none;
     background: var(--lg-edge-color);
+  }
+  .lg-scroll-edge[data-style='gradient'] > span {
+    display: none;
+  }
+  .lg-scroll-edge[data-style='gradient']::after {
+    background: var(--lg-edge-color);
+    opacity: var(--lg-edge-progress);
+    mask-image: linear-gradient(var(--lg-edge-direction), black 72%, transparent);
   }
 }
 :root:has(.lg-photo-view:modal) {
@@ -2113,13 +2086,13 @@ dialog.lg-photo-view::backdrop {
   min-height: 0;
 }
 .lg-navigation [data-lg-layer='front'] {
-  translate: var(--lg-nav-front) 0;
+  translate: var(--lg-nav-front) var(--lg-nav-front-top, 0px);
   background: var(--lg-scene-fill, light-dark(white, #1c1c21));
   box-shadow: -4px 0 18px #06163c21;
   z-index: 1;
 }
 .lg-navigation [data-lg-layer='behind'] {
-  translate: var(--lg-nav-back) 0;
+  translate: var(--lg-nav-back) var(--lg-nav-back-top, 0px);
 }
 .lg-navigation [data-lg-layer='behind']::after {
   content: '';
@@ -2245,6 +2218,7 @@ dialog.lg-photo-view::backdrop {
 /* Color well. The checkerboard is only an opacity reference. Color samples
    use explicit sRGB so that the theme does not recolor a selected swatch. */
 .lg-color-control .lg-picker-button.lg-color-trigger {
+  --lg-picker-fill: transparent;
   width: round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px);
   height: round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px);
   padding: calc(3px * var(--lg-scale, var(--lg-base-scale)));
@@ -2255,9 +2229,12 @@ dialog.lg-photo-view::backdrop {
 .lg-color-trigger:disabled {
   opacity: 0.46;
 }
+.lg-return-symbol .lg-color-disc,
 .lg-color-control .lg-color-disc {
-  width: calc(38px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(38px * var(--lg-scale, var(--lg-base-scale)));
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 100%;
   padding: calc(4px * var(--lg-scale, var(--lg-base-scale)));
   border-radius: 50%;
   background: conic-gradient(
@@ -2293,13 +2270,42 @@ dialog.lg-photo-view::backdrop {
   border: 2px solid light-dark(#fff, #141417);
 }
 .lg-morph-viewport > .lg-menu.lg-colors {
-  gap: calc(14px * var(--lg-scale, var(--lg-base-scale)));
-  padding: calc(16px * var(--lg-scale, var(--lg-base-scale)))
-    calc(20px * var(--lg-scale, var(--lg-base-scale))) calc(21px * var(--lg-scale, var(--lg-base-scale)));
+  container-type: inline-size;
+  --lg-color-unit: var(--lg-scale, var(--lg-base-scale));
+  --lg-color-space: round(nearest, 14px * var(--lg-color-unit), 1px);
+  --lg-color-padding: min(6.25vw, 20px * var(--lg-color-unit));
+  overflow: clip;
+  padding: var(--lg-corner-inset) var(--lg-color-padding) 0;
   color: var(--lg-ink);
   line-height: 1.3;
 }
-.lg-colors > * {
+/* The top is fixed by the corner buttons. Tighten the six remaining
+   gaps around the controls before requiring a vertical scroll. */
+.lg-morph-viewport > .lg-colors:has(> .lg-color-body > .lg-color-row) {
+  --lg-color-space: round(
+    nearest,
+    clamp(
+      8px * var(--lg-color-unit),
+      (100dvh - 24px - var(--lg-corner-inset) - 400px * var(--lg-color-unit)) / 6,
+      14px * var(--lg-color-unit)
+    ),
+    1px
+  );
+}
+.lg-color-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--lg-color-space);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  margin-inline: calc(-1 * var(--lg-color-padding));
+  padding: var(--lg-color-space) var(--lg-color-padding)
+    calc(var(--lg-color-space) + 4px * var(--lg-color-unit));
+}
+.lg-color-heading,
+.lg-color-body > * {
   flex: none;
   min-width: 0;
 }
@@ -2312,18 +2318,19 @@ dialog.lg-photo-view::backdrop {
   justify-content: space-between;
   gap: calc(8px * var(--lg-scale, var(--lg-base-scale)));
 }
+.lg-color-heading {
+  margin-inline: calc(var(--lg-corner-inset) - var(--lg-color-padding));
+}
 .lg-color-heading strong {
   font-size: calc(17px * var(--lg-scale, var(--lg-base-scale)));
   font-weight: 640;
 }
-.lg-menu.lg-colors :is(.lg-color-drop, .lg-color-done, .lg-color-add) {
+.lg-menu.lg-colors .lg-color-add {
   display: grid;
   place-items: center;
-  width: calc(36px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(36px * var(--lg-scale, var(--lg-base-scale)));
+  width: min(17cqi, 36px * var(--lg-color-unit));
+  height: min(17cqi, 36px * var(--lg-color-unit));
   flex: none;
-  font: inherit;
-  font-size: calc(22px * var(--lg-scale, var(--lg-base-scale)));
   padding: 0;
   border: 0;
   color: inherit;
@@ -2331,29 +2338,19 @@ dialog.lg-photo-view::backdrop {
   border-radius: 50%;
   cursor: pointer;
 }
-.lg-menu.lg-colors .lg-color-done {
-  background: var(--lg-solid);
-  color: #fff;
-}
-.lg-color-drop svg {
-  width: calc(21px * var(--lg-scale, var(--lg-base-scale)));
+.lg-colors :is(.lg-color-heading, .lg-color-add) svg {
+  display: block;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.9;
+  stroke-width: 2;
+  stroke-linecap: round;
   stroke-linejoin: round;
 }
-.lg-color-drop svg path {
-  stroke-linecap: round;
-}
-.lg-menu.lg-colors :is(.lg-color-drop, .lg-color-done, .lg-color-add):active {
-  filter: brightness(1.22);
+.lg-menu.lg-colors .lg-color-add:active {
+  filter: brightness(0.82);
 }
 .lg-color-panes {
-  height: clamp(
-    calc(196px * var(--lg-scale, var(--lg-base-scale))),
-    30dvh,
-    calc(260px * var(--lg-scale, var(--lg-base-scale)))
-  );
+  height: clamp(calc(222px * var(--lg-color-unit)), 34dvh, calc(258px * var(--lg-color-unit)));
   direction: ltr;
 }
 .lg-color-panes > div {
@@ -2434,9 +2431,9 @@ dialog.lg-photo-view::backdrop {
 }
 .lg-color-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) calc(54px * var(--lg-scale, var(--lg-base-scale)));
+  grid-template-columns: minmax(0, 1fr) calc(54px * var(--lg-color-unit));
   align-items: center;
-  column-gap: round(nearest, 12px * var(--lg-scale, var(--lg-base-scale)), 1px);
+  column-gap: round(nearest, 16px * var(--lg-color-unit), 1px);
   direction: ltr;
 }
 .lg-color-row label {
@@ -2446,14 +2443,24 @@ dialog.lg-photo-view::backdrop {
   font-weight: 550;
 }
 .lg-color-row .lg-range {
-  height: round(nearest, 38px * var(--lg-scale, var(--lg-base-scale)), 1px);
+  /* The input moves the centre through width - 36u. Extend the colour
+     track around both ends of the resting 36u × 24u thumb. */
+  --lg-color-inset: calc(3px * var(--lg-color-unit));
+  margin-inline: var(--lg-color-inset);
   min-width: 0;
-  width: 100%;
+  width: auto;
+}
+.lg-color-row .lg-knob {
+  --lg-contain-thumb: 1;
+  width: calc(52px * var(--lg-color-unit));
+  height: calc(26px * var(--lg-color-unit));
 }
 .lg-color-row .lg-track {
-  height: calc(22px * var(--lg-scale, var(--lg-base-scale)));
+  --lg-stop: calc(18px * var(--lg-color-unit) + var(--lg-color-inset));
+  inset-inline: calc(-1 * var(--lg-color-inset));
+  height: calc(24px * var(--lg-color-unit) + 2 * var(--lg-color-inset));
   background:
-    linear-gradient(to right, var(--lg-low), var(--lg-high)),
+    linear-gradient(to right, var(--lg-low) var(--lg-stop), var(--lg-high) calc(100% - var(--lg-stop))),
     repeating-conic-gradient(#fff 0 25%, #c4c4c8 0 50%) center/12px 12px;
 }
 .lg-color-row .lg-track-fill {
@@ -2478,6 +2485,7 @@ dialog.lg-photo-view::backdrop {
   outline: 2px solid var(--lg-danger, #ea344a);
 }
 .lg-color-hex {
+  white-space: nowrap;
   font-size: calc(13px * var(--lg-scale, var(--lg-base-scale)));
   font-weight: 500;
 }
@@ -2486,12 +2494,13 @@ dialog.lg-photo-view::backdrop {
   text-transform: uppercase;
 }
 .lg-color-bottom {
+  gap: min(3cqi, 8px * var(--lg-color-unit));
   border-top: 1px solid var(--lg-divider);
-  padding-top: calc(14px * var(--lg-scale, var(--lg-base-scale)));
+  padding-top: var(--lg-color-space);
 }
 .lg-color-bottom > .lg-color-chip {
-  width: calc(50px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(50px * var(--lg-scale, var(--lg-base-scale)));
+  width: min(20cqi, round(down, 44px * var(--lg-color-unit), 1px));
+  height: min(20cqi, round(down, 44px * var(--lg-color-unit), 1px));
   border-radius: calc(13px * var(--lg-scale, var(--lg-base-scale)));
   corner-shape: superellipse(1.65);
   box-shadow: 0 0 0 1px #80808030;
@@ -2499,12 +2508,12 @@ dialog.lg-photo-view::backdrop {
 .lg-color-saved {
   flex: 1;
   min-width: 0;
-  gap: calc(6px * var(--lg-scale, var(--lg-base-scale)));
+  gap: min(2.4cqi, 6px * var(--lg-color-unit));
   justify-content: flex-end;
 }
 .lg-color-saved .lg-color-tile {
   border-radius: 50%;
-  width: min(calc(28px * var(--lg-scale, var(--lg-base-scale))), 7vw);
+  width: min(11cqi, 28px * var(--lg-color-unit));
   aspect-ratio: 1;
   box-shadow: inset 0 0 0 1px #8884;
 }
@@ -2524,7 +2533,7 @@ dialog.lg-photo-view::backdrop {
   border-radius: 9999px;
   corner-shape: round;
   pointer-events: none;
-  background: light-dark(#00000014, rgb(255 255 255 / var(--lg-pill-fill, 0.21)));
+  background: light-dark(#00000014, rgb(255 255 255 / var(--lg-pill-fill, 0.211)));
   opacity: 0;
 }
 .lg-menu-layer[data-lg-pressing]
@@ -2535,13 +2544,17 @@ dialog.lg-photo-view::backdrop {
 }
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
   .lg-menu-layer[data-theme='dark'] .lg-morph-base > span {
-    background: color-mix(in srgb, #141414 calc(8% + 77% * var(--lg-depth, 1)), transparent);
+    background: color-mix(
+      in srgb,
+      #141414 calc(8% * var(--lg-menu-mix, 1) + 77% * var(--lg-depth, 1)),
+      transparent
+    );
   }
-  .lg-menu-layer[data-theme='dark'][data-pull-down] .lg-morph-base > span {
-    --lg-diffuse: calc(0.14 + 0.66 * var(--lg-depth, 1));
+  .lg-menu-layer[data-theme='dark']:is([data-pull-down], [data-lg-pull-optics]) .lg-morph-base > span {
+    --lg-diffuse: calc(0.14 * var(--lg-menu-mix, 1) + 0.66 * var(--lg-depth, 1));
     --lg-bottom: 25;
     background:
-      linear-gradient(rgb(0 0 0 / 0.047) 20%, transparent 45%),
+      linear-gradient(rgb(0 0 0 / calc(0.047 * var(--lg-menu-mix, 1))) 20%, transparent 45%),
       rgb(var(--lg-bottom) var(--lg-bottom) var(--lg-bottom) / var(--lg-diffuse));
   }
 }
@@ -2559,6 +2572,9 @@ dialog.lg-photo-view::backdrop {
      Paint falloff in the gradient itself and leave the live lens below. */
   background: var(--lg-spot-mask);
   opacity: 0.32;
+}
+.lg-tabs[data-lg-pulse='rail']::after {
+  transform: var(--lg-rail-transform, none);
 }
 :is(.lg-morph-viewport, .lg-overlay)[data-lg-spot='hdr']::before,
 [data-lg-pulse='rail'][data-lg-spot='hdr']::after {
@@ -2628,7 +2644,16 @@ dialog.lg-photo-view::backdrop {
   width: calc(22px * var(--lg-scale, var(--lg-base-scale)));
   height: calc(22px * var(--lg-scale, var(--lg-base-scale)));
 }
-.lg-changing-toolbar[data-lg-composing] > [data-lg-tools] > :not([data-lg-lit]) > [data-liquid-glass] {
+.lg-changing-toolbar[data-lg-composing] > [data-lg-tools] > * > [data-liquid-glass] {
+  visibility: hidden;
+}
+.lg-changing-toolbar[data-lg-composing='returning']
+  > [data-lg-tools][aria-hidden='false']
+  > *
+  > [data-liquid-glass] {
+  visibility: visible;
+}
+.lg-changing-toolbar[data-lg-composing] > [data-lg-tools] > * > [data-glass-light] {
   visibility: hidden;
 }
 .lg-toolbar-lens {
@@ -2639,11 +2664,6 @@ dialog.lg-photo-view::backdrop {
 }
 .lg-toolbar-lens[hidden] {
   display: none;
-}
-.lg-toolbar-rim {
-  position: absolute;
-  inset: 0;
-  mask-size: 100% 100%;
 }
 .lg-nav-bar[data-has-tools] {
   grid-template-columns:
@@ -2660,8 +2680,7 @@ dialog.lg-photo-view::backdrop {
   justify-self: end;
 }
 .lg-nav-bar[data-has-tools] > .lg-back {
-  width: round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px);
-  height: round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px);
+  --lg-tool-height: round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px);
 }
 .lg-nav-bar[data-has-tools] > strong {
   z-index: 0;
@@ -2710,11 +2729,11 @@ dialog.lg-photo-view::backdrop {
   translate: calc(0px - var(--lg-sidebar-offset)) 0;
 }
 
-.lg-callout > span {
+.lg-callout > .lg-callout-backdrop {
   background: light-dark(#f6f6f6a6, #232323a8);
 }
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  .lg-callout[data-lg-graded] > span {
+  .lg-callout[data-lg-graded] > .lg-callout-backdrop {
     background: transparent;
   }
   .lg-callout[data-lg-graded] > .lg-morph-shine {
@@ -2740,20 +2759,16 @@ dialog.lg-photo-view::backdrop {
   border-radius: calc(99px * var(--lg-scale, var(--lg-base-scale)));
   min-height: calc(48px * var(--lg-scale, var(--lg-base-scale)));
 }
-.lg-callout .lg-popover > button:not(.lg-button):active {
-  background: light-dark(#00000022, #ffffff30);
+.lg-callout .lg-popover > button:not(.lg-button):enabled:active {
+  filter: brightness(0.82);
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .lg-callout > span {
+  .lg-callout > .lg-callout-backdrop {
     background: light-dark(#f7f7f7, #252525);
     backdrop-filter: none !important;
   }
 }
 
-/* A moving selector colours just the covered part of a white glyph. */
-.lg-tab-bar > [data-lg-rail][data-lg-lens-ink] button[aria-pressed='true'] {
-  color: inherit !important;
-}
 /* Let the moving face and label clear adjacent controls. Keep the hit box
    at its layout size. These are local levels, below overlays and menus. */
 [data-lg-lifted='return'] {
@@ -2783,6 +2798,7 @@ dialog.lg-photo-view::backdrop {
   font-size: round(nearest, 13px * var(--lg-scale, var(--lg-base-scale)), 1px);
 }
 .lg-ui.lg-toolbar :is(.lg-button, .lg-picker-button, .lg-search, .lg-tool) {
+  --lg-picker-fill: transparent;
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
@@ -2836,6 +2852,14 @@ dialog.lg-photo-view::backdrop {
   width: round(nearest, 20px * var(--lg-scale, var(--lg-base-scale)), 1px);
   height: round(nearest, 20px * var(--lg-scale, var(--lg-base-scale)), 1px);
   display: block;
+}
+.lg-button[data-lg-icon] [data-glass-content] svg.lg-symbol {
+  --lg-mark-size: calc(
+    var(--lg-tool-height, round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px)) / 2
+  );
+  width: var(--lg-mark-size);
+  height: var(--lg-mark-size);
+  flex: none;
 }
 .lg-ui.lg-toolbar .lg-button:has(.lg-avatar:not([hidden])):not([data-lg-icon]) {
   padding-inline-start: calc(
@@ -2910,7 +2934,7 @@ dialog.lg-photo-view::backdrop {
   color: var(--lg-segment-ink, light-dark(#111, white));
   white-space: nowrap;
 }
-.lg-ui .lg-segment button[aria-pressed='true'] {
+.lg-ui .lg-segment:not([data-lg-lens-ink]) button[aria-pressed='true'] {
   font-weight: 600;
 }
 .lg-ui .lg-segment[data-lg-compact] button {
@@ -2930,13 +2954,40 @@ dialog.lg-photo-view::backdrop {
   );
   --lg-fusion-fill: var(--lg-control-fill);
 }
+:where(.lg-picker > .lg-picker-button):not([data-lg-joined]) > [data-liquid-glass],
 [data-lg-tint]
-  :is(.lg-button, .lg-search, .lg-picker-button, .lg-tool):not([data-lg-joined])
+  :is(
+    .lg-button,
+    .lg-search,
+    .lg-picker-button,
+    .lg-tool,
+    .lg-ui :is([data-lg='button'], [data-lg='menu'], [data-lg='popover'])
+  ):not([data-lg-joined])
   > [data-liquid-glass] {
-  background-color: var(--lg-selected-fill, var(--lg-control-fill));
+  --lg-base-fill: var(--lg-selected-fill, var(--lg-control-fill, var(--lg-picker-fill, transparent)));
+  background-color: color-mix(
+    in srgb,
+    var(--lg-base-fill) calc(100% * var(--lg-material-share, 1)),
+    transparent
+  );
+  /* Two translucent fills over each other lose opacity in the middle of
+     a linear crossfade. Solve source-over for the real button's share so
+     their combined alpha stays equal to the requested material density. */
+  background-color: color(
+    from var(--lg-base-fill) srgb r g b /
+      calc(
+        alpha * var(--lg-material-share, 1) / max(0.00001, 1 - alpha * (1 - var(--lg-material-share, 1)))
+      )
+  );
 }
 [data-lg-tint]
-  :is(.lg-button, .lg-search, .lg-picker-button, .lg-tool)
+  :is(
+    .lg-button,
+    .lg-search,
+    .lg-picker-button,
+    .lg-tool,
+    .lg-ui :is([data-lg='button'], [data-lg='menu'], [data-lg='popover'])
+  )
   > [data-liquid-glass]
   > [data-glass-tint] {
   opacity: calc(1 - 0.76 * var(--lg-clear));
@@ -2947,11 +2998,17 @@ dialog.lg-photo-view::backdrop {
   }
   [data-lg-tint] .lg-menu-layer[data-theme='dark'] .lg-morph-base > span {
     --lg-body-density: calc(0.77 - 0.31 * var(--lg-clear) + 0.14 * var(--lg-dense));
-    background-color: rgb(20 20 20 / calc(0.08 + var(--lg-body-density) * var(--lg-depth, 1)));
+    background-color: rgb(
+      20 20 20 / calc(0.08 * var(--lg-menu-mix, 1) + var(--lg-body-density) * var(--lg-depth, 1))
+    );
   }
-  [data-lg-tint] .lg-menu-layer[data-theme='dark'][data-pull-down] .lg-morph-base > span {
+  [data-lg-tint]
+    .lg-menu-layer[data-theme='dark']:is([data-pull-down], [data-lg-pull-optics])
+    .lg-morph-base
+    > span {
     --lg-diffuse: calc(
-      0.14 + (0.66 - 0.4 * var(--lg-clear) + 0.19 * var(--lg-dense)) * var(--lg-depth, 1)
+      0.14 * var(--lg-menu-mix, 1) + (0.66 - 0.4 * var(--lg-clear) + 0.19 * var(--lg-dense)) *
+        var(--lg-depth, 1)
     );
     background-color: rgb(25 25 25 / var(--lg-diffuse));
   }

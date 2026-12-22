@@ -107,6 +107,59 @@ try {
           : document.getElementById('app').outerHTML
       );
       assert.equal(restored, true);
+      // A fixed-height navigation stack scrolls the active page beneath
+      // its pinned controls. Each entry must retain its own position.
+      await p.emulateMedia({ reducedMotion: 'no-preference' });
+      await p.evaluate(async () => {
+        const { enhance } = await import('/src/liquid-glass.js');
+        const host = document.querySelector('#app');
+        host.style.height = '396px';
+        host.dataset.lgEdge = 'gradient';
+        for (const scene of host.children) scene.style.height = '1200px';
+        window.before = host.cloneNode(true);
+        window.ui = enhance(host);
+        window.stack = ui.get(host);
+        window.scrollTo(0, 0);
+        host.scrollTop = 410;
+      });
+      const position = () =>
+        p.evaluate(() => [
+          stack.host.scrollTop,
+          stack.bar.getBoundingClientRect().top - stack.host.getBoundingClientRect().top,
+          stack.edge.veil.hidden,
+        ]);
+      await p.waitForFunction(() => stack.edge.progress === 1);
+      const app = p.locator('#app');
+      await app.locator(':scope > .lg-scrollbar').waitFor();
+      assert.deepEqual(await position(), [410, 0, false]);
+      await p.evaluate(() => stack.push('album'));
+      assert.equal((await position())[1], 0);
+      await still();
+      assert.deepEqual(await position(), [0, 0, true]);
+      await app.evaluate((el) => (el.scrollTop = 130));
+      await p.waitForFunction(() => stack.edge.progress === 1);
+      await touch('touchStart', 46, 266);
+      await touch('touchMove', 142, 266);
+      await p.waitForFunction(() => !!stack.front);
+      assert.equal((await position())[1], 0);
+      await touch('touchCancel');
+      await still();
+      assert.deepEqual(await position(), [130, 0, false]);
+      await p.locator('#app .lg-back').click();
+      assert.equal((await position())[1], 0);
+      await still();
+      assert.deepEqual(await position(), [410, 0, false]);
+      await p.emulateMedia({ reducedMotion: 'reduce' });
+      await p.evaluate(() => stack.push('album'));
+      assert.deepEqual(await position(), [0, 0, true]);
+      await p.evaluate(() => stack.pop());
+      assert.deepEqual(await position(), [410, 0, false]);
+      assert(
+        await p.evaluate(() => {
+          ui.destroy();
+          return before.isEqualNode(document.getElementById('app'));
+        })
+      );
       assert.deepEqual(errors, []);
       console.log(
         key,

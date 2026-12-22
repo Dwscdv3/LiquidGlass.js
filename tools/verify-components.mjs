@@ -1,3 +1,4 @@
+import { checkCornerButtons, checkHeaderGradient } from './corner-checks.mjs';
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
 import { mkdir } from 'node:fs/promises';
@@ -47,10 +48,10 @@ async function run(browser, key, offline = false) {
     await p.mouse.move(x, y);
     return { x, y, b };
   };
-  await p.goto(
-    offline ? pathToFileURL(resolve('dist/LiquidGlass-components.html')).href : url + '/#components'
-  );
+  await p.goto(offline ? pathToFileURL(resolve('dist/LiquidGlass-components.html')).href : url + '/');
   await p.waitForSelector('#catalog-query');
+  const labGlass = p.locator('#glass [data-liquid-glass]');
+  assert.equal(await labGlass.count(), 0, 'The material lab should not render behind the catalog');
   await p.evaluate(() => document.fonts.ready);
   assert.equal(await p.locator('.case-card:visible').count(), 12);
   const font = await p.evaluate(async () => {
@@ -68,7 +69,7 @@ async function run(browser, key, offline = false) {
     const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
     return fonts;
   };
-  const families = await fonts('#menu-choice');
+  const families = await fonts('#scene-title');
   console.log(
     prefix,
     'fonts',
@@ -77,6 +78,94 @@ async function run(browser, key, offline = false) {
   assert(
     families.some((f) => f.isCustomFont && /Noto|LG UI|LGUI/i.test(f.familyName + f.postScriptName))
   );
+  const pictures = p.locator('.ui-pictures img');
+  assert.equal(await pictures.count(), 3);
+  await pictures.evaluateAll(async (nodes) => Promise.all(nodes.map((el) => el.decode())));
+  assert(await pictures.evaluateAll((nodes) => nodes.every((el) => el.naturalWidth > 1000 && el.alt)));
+  const scenes = p.locator('.ui-scenes button');
+  for (const [i, title] of [
+    [1, '潮汐海岸'],
+    [2, '日落沙丘'],
+    [0, '山湖晨光'],
+  ]) {
+    if (i === 0) await scenes.last().press('Home');
+    else await scenes.nth(i).click();
+    assert.equal(await p.locator('#scene-title').textContent(), title);
+    assert.equal(await p.locator('#scene-number').textContent(), '0' + (i + 1));
+    assert.equal(await scenes.nth(i).getAttribute('aria-pressed'), 'true');
+    await p.waitForFunction(
+      (index) =>
+        Array.from(document.querySelectorAll('.ui-pictures img')).every(
+          (img, n) =>
+            img.getAttribute('aria-hidden') === String(n !== index) &&
+            Number(getComputedStyle(img).opacity) === (n === index ? 1 : 0)
+        ),
+      i
+    );
+    if (i === 2) await shot('dunes');
+  }
+  const speedChoices = p.locator('#ui-speed button');
+  await move(speedChoices.nth(1));
+  await p.mouse.down();
+  await p.waitForFunction(() =>
+    Array.from(document.querySelectorAll('#ui-speed button')).every(
+      (b) => b.style.webkitTextFillColor === 'transparent'
+    )
+  );
+  await p.mouse.up();
+  assert.equal(await speedChoices.nth(1).getAttribute('aria-pressed'), 'true');
+  await speedChoices.first().click();
+  const launchMenus = async () => {
+    const measure = async (id, expected) => {
+      const info = await p.locator(id).evaluate((panel) => {
+        const font = getComputedStyle(panel.closest('.lg-menu-layer')).fontSize;
+        const rows = Array.from(panel.querySelectorAll(':scope > button'), (button) => {
+          const label = [...button.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim());
+          const range = new Range();
+          range.selectNodeContents(label || button);
+          const lines = [...range.getClientRects()].filter((r) => r.width);
+          return [getComputedStyle(button).fontSize, lines.length];
+        });
+        return { font, rows };
+      });
+      assert.equal(info.rows.length, expected, id);
+      assert(
+        info.rows.every(([size, n]) => n === 1 && size === info.font),
+        id + JSON.stringify(info)
+      );
+      return info.font;
+    };
+    await p.click('#menu-source');
+    await open();
+    const font = await measure('#profile-actions', 4);
+    await p.keyboard.press('Escape');
+    await closed();
+    await p.click('#menu-more');
+    await open();
+    assert.equal(await measure('#extra-actions', 3), font);
+    await active.locator('[data-lg-submenu]').click();
+    await p.locator('#choose-album button').last().waitFor();
+    assert.equal(await measure('#choose-album', 5), font);
+    await p.mouse.click(3, 3);
+    await closed();
+  };
+  await launchMenus();
+  const expand = p.locator('.ui-expand button');
+  if (await p.evaluate(() => document.fullscreenEnabled)) {
+    const glyph = () =>
+      expand.locator('svg:not([data-liquid-glass] svg) path').first().getAttribute('d');
+    const path = await glyph();
+    await expand.click();
+    await p.waitForSelector('.ui-landscape:fullscreen .ui-expand [aria-label="退出全屏"]');
+    assert.notEqual(await glyph(), path);
+    await p.click('#menu-source');
+    await open();
+    await p.keyboard.press('Escape');
+    await closed();
+    if (await p.evaluate(() => !!document.fullscreenElement)) await expand.click();
+    await p.waitForSelector('.ui-landscape:not(:fullscreen) .ui-expand [aria-label="全屏查看"]');
+    assert.equal(await glyph(), path);
+  } else assert(await expand.isHidden());
   await p.locator('#catalog-query').fill('Slider');
   assert.equal(await p.locator('.case-card:visible').count(), 1);
   await p.locator('#catalog-query').fill('xyz-missing');
@@ -93,6 +182,7 @@ async function run(browser, key, offline = false) {
   const galleryBar = q('tab-bars', '.lg-tabs');
   for (const w of [1280, 920, 720, 390, 320]) {
     await p.setViewportSize({ width: w, height: 830 });
+    if (w === 320) await launchMenus();
     const sizes = w === 1280 || w === 320 ? [1, 1.25, 1.5, 1.375] : [1.375];
     for (const size of sizes) {
       await galleryBar.evaluate(
@@ -207,15 +297,6 @@ async function run(browser, key, offline = false) {
   await seg.nth(1).focus();
   await p.keyboard.press('ArrowRight');
   assert.equal(await seg.nth(2).getAttribute('aria-pressed'), 'true');
-  const wheel = q('pickers', '.lg-wheel-roll');
-  await wheel.focus();
-  await p.keyboard.press('ArrowDown');
-  await p.waitForTimeout(520);
-  assert.equal(await q('pickers', 'select').inputValue(), '暖调');
-  await wheel.focus();
-  await p.keyboard.press('End');
-  await p.waitForTimeout(480);
-  assert.equal(await q('pickers', 'select').inputValue(), '黑白');
   const watchReveal = () =>
     p.evaluate(() => {
       window.revealFrames = [];
@@ -225,11 +306,11 @@ async function run(browser, key, offline = false) {
         );
         if (!viewport) return;
         const host = viewport.querySelector(':scope > .lg-menu');
-        if (!host?.style.transform) return;
-        revealFrames.push([
-          parseFloat(viewport.parentElement.style.width),
-          new DOMMatrix(host.style.transform).a,
-        ]);
+        const frame = viewport.parentElement;
+        if (!host || !frame.style.transform) return;
+        const parent = new DOMMatrix(frame.style.transform);
+        const child = new DOMMatrix(host.style.transform || undefined);
+        revealFrames.push([parseFloat(frame.style.width) * parent.a, parent.a * child.a]);
       });
       revealObserver.observe(document.body, {
         attributes: true,
@@ -275,6 +356,22 @@ async function run(browser, key, offline = false) {
   await sheet.waitFor({ state: 'visible' });
   await p.waitForTimeout(420);
   assert.equal(await sheet.getAttribute('data-detent'), 'medium');
+  await checkCornerButtons(sheet);
+  await sheet.locator('.lg-sheet-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await checkCornerButtons(sheet);
+  await checkHeaderGradient(sheet);
+  await sheet.locator('.lg-sheet-scroll').evaluate((el) => (el.scrollTop = 0));
+  const ops = sheet.locator('.lg-sheet-header button.lg-button[data-lg-icon]');
+  assert.equal(await ops.locator(':scope > [data-liquid-glass]').count(), 2);
+  const heading = await sheet.locator('h2').boundingBox();
+  for (const b of await ops.all()) {
+    const bounds = await b.boundingBox();
+    assert(Math.abs(bounds.height - 60) < 1 && Math.abs(bounds.width - 60) < 1, JSON.stringify(bounds));
+    assert(
+      Math.abs(heading.y + heading.height / 2 - bounds.y - bounds.height / 2) < 1,
+      JSON.stringify({ heading, bounds })
+    );
+  }
   await sheet.locator('.lg-grip').click();
   assert.equal(await sheet.getAttribute('data-detent'), 'large');
   await shot('sheet');
@@ -287,20 +384,33 @@ async function run(browser, key, offline = false) {
   await p.mouse.up();
   await sheet.waitFor({ state: 'hidden' });
   assert(await q('sheets', '[data-lg-open]').evaluate((b) => b === document.activeElement));
+  for (const [index, result] of [
+    [0, /已取消/],
+    [1, /已保存.*山间小路/],
+  ]) {
+    await q('sheets', '[data-lg-open]').click();
+    await sheet.waitFor({ state: 'visible' });
+    await ops.nth(index).click();
+    await sheet.waitFor({ state: 'hidden' });
+    assert.match(await q('sheets', 'output').innerText(), result);
+  }
   await q('navigation-bar', '[data-lg-push=album]').click();
-  await q('navigation-bar', '[data-lg-push=photo]').click();
-  assert(await q('navigation-bar', '[data-lg-scene=photo]').isVisible());
+  await q('navigation-bar', '[data-lg-push=photo-1]').click();
+  assert(await q('navigation-bar', '[data-lg-scene=photo-1]').isVisible());
+  assert.equal(await q('navigation-bar', '.lg-nav-bar strong').textContent(), '潮汐海岸');
   await p.keyboard.press('Escape');
   assert(await q('navigation-bar', '[data-lg-scene=album]').isVisible());
   await q('navigation-bar', '.lg-back').click();
   assert(await q('navigation-bar', '[data-lg-scene=root]').isVisible());
   assert.equal(await p.locator('[data-example=loupe],[data-lg=lens]').count(), 0);
-  const actions = q('action-sheets', 'dialog');
-  await q('action-sheets', '[data-lg-open]').click();
-  await actions.waitFor({ state: 'visible' });
-  await actions.getByText('设为封面', { exact: true }).click();
-  await actions.waitFor({ state: 'hidden' });
-  assert.match(await q('action-sheets', 'output').innerText(), /封面/);
+  assert.equal(await area('action-sheets').count(), 0);
+  await select('selection');
+  await watchReveal();
+  await q('color-wells', '.lg-color-trigger').click();
+  await open();
+  await checkReveal('color well');
+  await active.locator('.lg-color-done').click();
+  await closed();
   await select('menus');
   const bar = q('toolbars', '[data-lg=toolbar]');
   await bar.locator('[data-lg-tools=album] [data-demo=tools]').click();
@@ -334,78 +444,115 @@ async function run(browser, key, offline = false) {
   await active.getByText('删除').click();
   await closed();
   assert(!(await field.inputValue()).includes('湖面'));
-  await select('selection');
-  const step = q('steppers', 'input');
-  await q('steppers', '.lg-stepper button').last().click();
-  assert.equal(await step.inputValue(), '4');
-  await q('digit-entry-views', 'input').fill('ab12');
-  assert.equal(await q('digit-entry-views', 'input').inputValue(), '12');
-  await q('virtual-keyboards', 'button').filter({ hasText: '7' }).click();
-  assert.equal(await q('virtual-keyboards', 'input').inputValue(), '7');
   await select('navigation');
-  const reveal = q('sidebars', '[data-lg-sidebar-toggle]');
-  assert.equal(await reveal.getAttribute('aria-expanded'), 'true');
-  await q('sidebars', '.lg-rows button').nth(1).click();
-  assert((await q('sidebars', '.case-report').textContent()).includes('收藏'));
-  await p.keyboard.press('Escape');
-  assert.equal(await reveal.getAttribute('aria-expanded'), 'false');
-  await reveal.click();
-  assert.equal(await reveal.getAttribute('aria-expanded'), 'true');
+  const edge = area('scroll-edges');
+  const feed = edge.locator('#edge-feed');
+  const gradient = edge.locator('.lg-scroll-edge');
+  await feed.scrollIntoViewIfNeeded();
+  await gradient.waitFor({ state: 'visible' });
+  const bounds = await feed.boundingBox(),
+    shade = await gradient.boundingBox();
+  assert(Math.abs(bounds.x - shade.x) < 1 && Math.abs(bounds.width - shade.width) < 1);
+  await edge.locator('#edge-blur').press('Home');
+  assert.equal(await gradient.locator('span').count(), 0);
+  await edge.locator('#edge-dim').press('Home');
+  assert.equal(await gradient.isVisible(), false);
+  await edge.locator('#edge-blur').press('End');
+  assert.equal(await gradient.locator('span').count(), 3);
+  assert.equal(await edge.locator('output[for=edge-blur]').textContent(), '24 px');
+  await edge.locator('#edge-dim').press('End');
+  assert.equal(await edge.locator('output[for=edge-dim]').textContent(), '60%');
+  await edge.locator('[data-step="-1"]').click();
+  await p.waitForFunction(() => document.querySelector('#edge-feed').scrollTop === 0);
+  await gradient.waitFor({ state: 'hidden' });
+  await edge.locator('[data-step="1"]').click();
+  await gradient.waitFor({ state: 'visible' });
+  await p.waitForFunction(() => document.querySelector('.case-edge strong').textContent === '潮汐海岸');
   const search = q('search-fields', 'input');
   await search.fill('散步');
   assert.equal(await q('search-fields', 'li:visible').count(), 1);
   await q('search-fields', '.lg-clear').click();
   assert.equal(await search.inputValue(), '');
-  const tokens = q('token-fields', 'input');
-  await tokens.fill('夏天');
-  await tokens.press('Enter');
-  assert.equal(await q('token-fields', '.lg-token').count(), 2);
-  await tokens.press('Backspace');
-  assert.equal(await q('token-fields', '.lg-token').count(), 1);
   await select('presentation');
+  await watchReveal();
   await p.click('#launch-info');
   await open();
+  await checkReveal('callout');
   assert(await active.locator('.lg-callout').isVisible());
   await active.getByText('完成').click();
   await closed();
   await q('alerts', '[data-lg-open]').click();
   await p.keyboard.press('Escape');
   await q('alerts', 'dialog').waitFor({ state: 'hidden' });
-  await q('page-controls', '.lg-page-control button').nth(2).click();
-  await p.waitForTimeout(700);
-  assert.equal(
-    await q('page-controls', '.lg-page-control button').nth(2).getAttribute('aria-pressed'),
-    'true'
+  const gallery = q('image-views', '[data-lg-photo]');
+  assert.equal(await gallery.count(), 3);
+  await gallery.nth(1).click();
+  const photos = p.locator('.lg-photo-view:modal');
+  await photos.waitFor({ state: 'visible' });
+  await p.waitForFunction(
+    () => document.querySelector('.lg-photo-view:modal .lg-photo-current')?.naturalWidth > 1000
   );
-  await select('layout');
-  await q('tab-views', '[aria-controls=pane-b]').click();
-  assert(await p.isVisible('#pane-b'));
-  assert(!(await p.isVisible('#pane-a')));
-  await q('lists-and-tables', '[data-sort]').click();
-  assert.match(await q('lists-and-tables', 'tbody tr').first().innerText(), /速写/);
-  await select('status');
-  const rating = q('rating-indicators', 'input');
-  await rating.focus();
   await p.keyboard.press('ArrowRight');
-  assert.equal(await rating.inputValue(), '4');
-  await select('system');
-  await q('notifications', '[data-lg-open]').click();
-  assert(await p.isVisible('#inline-notice'));
-  await p.click('#inline-notice button');
-  assert(!(await p.isVisible('#inline-notice')));
-  await select('ios');
-  await q('edit-list', '.lg-rows button').nth(0).click();
-  await q('edit-list', '.lg-rows button').nth(2).click();
-  assert.equal(await q('edit-list', '.lg-rows button[aria-pressed=true]').count(), 2);
-  await q('refresh-control', '[data-demo=refresh]').click();
-  await p.waitForTimeout(570);
-  assert.match(await q('refresh-control', 'output').innerText(), /1 次/);
+  await p.waitForFunction(
+    () =>
+      document.querySelector('.lg-photo-view:modal .lg-photo-current')?.src ===
+      document.querySelector('[data-example=image-views] [data-lg-photo]:last-child img').src
+  );
+  await p.keyboard.press('Escape');
+  await photos.waitFor({ state: 'hidden' });
+  await q('image-views', '.case-code').click();
+  const snippet = await p.locator('#sample').textContent();
+  assert(snippet.includes('photo-1.webp') && !snippet.includes('base64'));
+  await p.keyboard.press('Escape');
+  await select('menus');
+  if (!offline) await speedChoices.last().evaluate((b) => b.click());
+  await q('group', '[aria-label="切换融合"]').click();
+  assert.match(await q('group', 'output').innerText(), /分离/);
+  if (!offline) {
+    // A quarter-speed change in column gap lasts longer than the old
+    // refresh timeout. The final map must still sit under both labels.
+    const result = await p.locator('#demo-merge').evaluate(async (group) => {
+      const { controlFor } = await import('/src/liquid-glass.js');
+      const widget = controlFor(group);
+      const next = () => new Promise(requestAnimationFrame);
+      await next();
+      const motion = group.getAnimations().find((a) => a.transitionProperty === 'column-gap');
+      if (!motion) throw Error('missing gap transition');
+      await motion.finished;
+      await next();
+      await next();
+      const bounds = group.getBoundingClientRect();
+      return {
+        rate: motion.playbackRate,
+        error: Math.max(
+          ...widget.shapes.map(([button, shape]) =>
+            Math.abs(
+              button.getBoundingClientRect().left -
+                bounds.left -
+                (shape.x * bounds.width) / widget.root.clientWidth
+            )
+          )
+        ),
+      };
+    });
+    assert.equal(result.rate, 0.25);
+    assert(result.error < 0.05, JSON.stringify(result));
+    await speedChoices.first().evaluate((b) => b.click());
+  }
+  await select('presentation');
+  await q('confirmation', '[data-lg-open]').click();
+  await q('confirmation', '[data-lg-dismiss=confirm]').click();
+  await q('confirmation', 'dialog').waitFor({ state: 'hidden' });
+  assert.match(await q('confirmation', 'output').innerText(), /已确认/);
+  await p.click('header [data-page=lab]');
+  await labGlass.waitFor({ state: 'visible' });
   await p.click('header [data-page=motion]');
   await p.locator('#motion').waitFor({ state: 'visible' });
   assert(!(await p.isVisible('#components')));
   await p.click('header [data-page=components]');
   await p.locator('#components').waitFor({ state: 'visible' });
   await select('featured');
+  assert.equal(await labGlass.count(), 1);
   assert.deepEqual(remote, []);
   assert.deepEqual(errors, []);
   console.log(

@@ -13,6 +13,7 @@ import {
   GlassToolbar,
   GlassSidebar,
   GlassNavigation,
+  GlassScrollEdge,
   GlassTabs,
   GlassSegment,
   LiquidGlass,
@@ -47,6 +48,16 @@ toolbar.show('notes', { immediate: true });
 toolbar.pull('folders', 0.3);
 toolbar.cancelPull();
 new GlassNavigation(view).toolbar?.refresh();
+const gradient = new GlassScrollEdge(view, {
+  style: 'gradient',
+  scrollTarget: view,
+  distance: 36,
+  blur: 12,
+  dim: 0.16,
+});
+gradient.setGradient({ dim: 0 });
+new GlassNavigation(view, { edge: true }).edge?.setGradient({ blur: 0 });
+new GlassDialog(document.createElement('dialog'), { kind: 'sheet', edge: { dim: 0.2 } }).edge?.refresh();
 const viewer = new GlassPhotoViewer(view);
 view.addEventListener('glasspreview', (e) => viewer.open(e.detail.source, e.detail.preview));
 new GlassMenu(view, document.createElement('div'), {
@@ -58,7 +69,11 @@ new GlassMenu(view, document.createElement('div'), {
 const transfer = transitionPhoto(document.createElement('img'), view, { bounds: view, closing: true });
 transfer?.finished.then(Boolean);
 transfer?.cancel();
-new GlassColorWell(input, { opacity: document.createElement('input'), eyedropper: false }).refresh();
+new GlassColorWell(input, {
+  opacity: document.createElement('input'),
+  eyedropper: false,
+  edge: true,
+}).refresh();
 const menu = new GlassMenu(button, panel, {
   tracking: true,
   transition: 'pull-down',
@@ -88,11 +103,6 @@ const ui = enhance(view, {
     launch: { width: 220, side: 'bottom' },
     toggle: { styled: false },
     main: { transition: 'slide' },
-  },
-  refresh: {
-    async load(signal) {
-      signal.throwIfAborted();
-    },
   },
 });
 ui.scan();

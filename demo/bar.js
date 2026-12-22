@@ -31,7 +31,7 @@ export function barMarkup(icon) {
   const covers = albums
     .map(
       (name, i) =>
-        `<button type="button" class="art-${[1, 3, 2, 0, 2, 1, 0, 3, 0, 2, 1, 3][i]}" data-cover="${i}" data-lg-tone="${[1, 2, 5, 8, 9].includes(i) ? 'light' : 'dark'}"><span>${name}</span></button>`
+        `<button type="button" class="art-${[1, 3, 2, 0, 2, 1, 0, 3, 0, 2, 1, 3][i]}" data-cover="${i}"><span>${name}</span></button>`
     )
     .join('');
   return `<div class="picture-stream" data-lg-scroll-root>

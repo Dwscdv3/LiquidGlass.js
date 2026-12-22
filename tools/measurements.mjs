@@ -11,12 +11,14 @@ const report = {
   notes: {
     vector:
       'Cross-axis error in CSS pixels on projected straight lines. Windows uses FP16 window capture. Remaining profiles are forced in Chromium.',
+    cards:
+      'Windows FP16 Y relative to the white marker at 100 on the offline component page. The buttons card uses a shared #525d77 background. The group retains its original artwork. Continuity brackets the last frame of ten interactions in both themes. Material measurements compare the centre of a control on #334eaf with the ink hidden, including a density change while the menu is open and the 352–368 ms return of the date and list pickers.',
     gallery:
       'Offline synthetic 色廊 fixture. Linear Windows FP16 Y normalized to the test window CSS white of 100. The search sample is a small patch on the long upper edge.',
     edges:
       'True device scale factors. Samples run inwards from each edge, starting at the first painted pixel. Channel values here are SDR screenshot codes.',
     ripple:
-      'DOM mask radius in CSS pixels. Held, 80, 208 and 448 ms after release. Inactive masks with alpha zero do not contribute.',
+      'DOM mask radius in CSS pixels while held and at 80, 144 and 320 ms after release. A zero-alpha mask contributes no light. The non-glass segment is checked separately for absence of light.',
     scRGB:
       'Windows Graphics Capture FP16 green channel on the isolated test window. Values describe the compositor output.',
     pressGeometry:
@@ -72,6 +74,9 @@ for (const key of paths) {
   for (const profile of ['srgb', 'display-p3-d65', 'hdr10', 'rec2020', 'windows'])
     data.vector[profile] = await read(key + '-vector-' + profile);
   data.gallery = await read(key + '-gallery-hdr');
+  data.cards = {};
+  for (const kind of ['buttons', 'group', 'continuity'])
+    data.cards[kind] = await read(key + '-' + kind + '-hdr');
   data.edges = await read(key + '-edges');
   data.ripple = await read(key + '-ripple');
   const emission = await read(id + '-ink-live');

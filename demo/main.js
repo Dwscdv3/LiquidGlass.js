@@ -40,9 +40,7 @@ const stage = $('#stage'),
   host = $('#glass');
 const select = $('#route'),
   light = $('#light');
-const glass = new LiquidGlass(host);
-cornerInspector(glass);
-glass.onMotion = () => renderer?.draw();
+let glass;
 const lightNames = { sdr: 'SDR', avif: 'HDR AVIF', gpu: 'WebGPU', css: 'CSS HDR' };
 const lensNames = {
   css: 'CSS 模糊',
@@ -60,8 +58,6 @@ let scene = 0,
   positioning = false,
   resizeFrame;
 let position = { x: 0.5, y: 0.5 };
-setupScenes(surface);
-
 function press(key, value) {
   for (const b of $$('[data-' + key + ']').filter((b) => b.tagName === 'BUTTON'))
     b.setAttribute('aria-pressed', String(b.dataset[key] === String(value)));
@@ -94,7 +90,6 @@ function status() {
   for (const id of ['refraction', 'bezel']) $('#' + id).disabled = mode === 'css';
   $('#peak').disabled = source === 'sdr';
 }
-host.addEventListener('glasschange', status);
 function place(x = position.x, y = position.y) {
   const w = stage.clientWidth,
     h = stage.clientHeight;
@@ -346,14 +341,17 @@ function page(key) {
   } else if (key === 'motion') {
     if (!effects) effects = motionLab();
     else effects.layout();
-  } else layout();
+  } else if (!glass) startLab();
+  else layout();
 }
 function navigate() {
   const key = location.hash.slice(1);
   page(
     ['lab', 'motion', 'hdr', 'components', 'album'].includes(key)
       ? key
-      : document.documentElement.dataset.start || 'lab'
+      : stripeScene
+        ? 'lab'
+        : document.documentElement.dataset.start || 'components'
   );
 }
 group('page', (key) => {
@@ -405,7 +403,7 @@ $('#code').onclick = () => {
     $('#snippet').showModal();
     return;
   }
-  const options = { ...glass.options };
+  const options = { ...(glass?.options ?? defaults) };
   const custom = options.lens === 'external';
   if (custom) options.lens = 'auto';
   const radius = host.dataset.shape === 'box' ? 42 : 999;
@@ -460,13 +458,20 @@ $('#snippet').onclick = (e) => {
 // the same rendering path as the other material backgrounds.
 const probe = new URLSearchParams(location.search).get('probe');
 const stripeScene = probe === 'vertical' ? 5 : probe === 'horizontal' ? 6 : 0;
-shape(stripeScene === 6 ? 'box' : 'pill');
-if (stripeScene) {
-  select.value = 'svg';
-  toggleText(false);
-  glass.set({ blur: 0, bezel: 28, refraction: 50, shine: 1 });
+function startLab() {
+  setupScenes(surface);
+  glass = new LiquidGlass(host);
+  cornerInspector(glass);
+  glass.onMotion = () => renderer?.draw();
+  host.addEventListener('glasschange', status);
+  shape(stripeScene === 6 ? 'box' : 'pill');
+  if (stripeScene) {
+    select.value = 'svg';
+    toggleText(false);
+    glass.set({ blur: 0, bezel: 28, refraction: 50, shine: 1 });
+  }
+  sliders();
+  changeScene(stripeScene);
+  status();
 }
-sliders();
-changeScene(stripeScene);
-status();
 navigate();

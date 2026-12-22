@@ -84,9 +84,7 @@ function textMask(label, box, nested) {
     css.textShadow !== 'none' ||
     css.textDecorationLine !== 'none' ||
     (css.textOverflow === 'ellipsis' && label.scrollWidth > label.clientWidth + 1) ||
-    !css.font ||
-    !document.fonts ||
-    document.fonts.status === 'loading'
+    !document.fonts
   )
     return;
   const nodes = Array.from(label.childNodes).filter(
@@ -103,6 +101,26 @@ function textMask(label, box, nested) {
     /[\p{Extended_Pictographic}\uFE0F]/u.test(text)
   )
     return;
+  // A valid tabular-nums run returns an empty CSS font shorthand on
+  // Chromium. Canvas doesn't expose tabular figures, so place short number
+  // runs in the exact cells laid out by the browser.
+  const tabular = css.fontVariantNumeric === 'tabular-nums';
+  const digits = tabular && raw === text && /^[\d\p{P}\p{Sc}\p{Sm} ]{1,32}$/u.test(text);
+  const font =
+    css.font || (tabular ? [css.fontStyle, css.fontWeight, css.fontSize, css.fontFamily].join(' ') : '');
+  if (!font) return;
+  // FontFaceSet.check also reports unloaded fallback families, even when
+  // the active face is ready. Only defer for a pending face in this stack.
+  if (document.fonts.status === 'loading') {
+    const family = css.fontFamily.toLowerCase();
+    for (const face of document.fonts) {
+      if (
+        face.status === 'loading' &&
+        family.includes(face.family.toLowerCase().replace(/^['"]|['"]$/g, ''))
+      )
+        return;
+    }
+  }
   const range = new Range();
   range.selectNodeContents(node);
   const rect = local(range.getBoundingClientRect());
@@ -118,7 +136,8 @@ function textMask(label, box, nested) {
   const scale = Math.min(4, Math.sqrt(1000000 / (width * height)));
   const key = [
     text,
-    css.font,
+    font,
+    css.fontVariantNumeric,
     css.letterSpacing,
     css.wordSpacing,
     css.direction,
@@ -137,16 +156,26 @@ function textMask(label, box, nested) {
   ctx.scale(c.width / (width + 2 * pad), c.height / (height + 2 * pad));
   ctx.translate(pad, pad);
   ctx.direction = css.direction;
-  ctx.font = css.font;
+  ctx.font = font;
   ctx.fontKerning = css.fontKerning;
   if (css.letterSpacing !== 'normal') ctx.letterSpacing = css.letterSpacing;
   if (css.wordSpacing !== 'normal') ctx.wordSpacing = css.wordSpacing;
   ctx.textAlign = 'center';
   const m = ctx.measureText(text);
-  if (Math.abs(m.width - rect.width) > Math.max(2, rect.width * 0.045)) return;
-  const x = rect.x + rect.width / 2;
   const baseline = rect.y + (rect.height + m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
-  ctx.fillText(text, x, baseline);
+  if (digits) {
+    let start = 0;
+    for (const glyph of text) {
+      range.setStart(node, start);
+      start += glyph.length;
+      range.setEnd(node, start);
+      const cell = local(range.getBoundingClientRect());
+      ctx.fillText(glyph, cell.x + cell.width / 2, baseline);
+    }
+  } else {
+    if (Math.abs(m.width - rect.width) > Math.max(2, rect.width * 0.045)) return;
+    ctx.fillText(text, rect.x + rect.width / 2, baseline);
+  }
   const image = url(c.toDataURL());
   recent.set(label, { key, image });
   return image;

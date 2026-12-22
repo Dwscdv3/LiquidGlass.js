@@ -41,7 +41,7 @@ async function demo(browser, key, source, scale, report) {
   page.on('request', (req) => {
     if (!req.url().startsWith(url) && /^(https?|wss?):/.test(req.url())) external.push(req.url());
   });
-  await page.goto(source);
+  await page.goto(source + '#lab');
   const click = async (sel) => page.locator(sel).click();
   const route = async (kind) => page.selectOption('#route', kind);
   const scene = async (index) => click('button[data-scene="' + index + '"]');

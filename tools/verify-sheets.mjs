@@ -245,6 +245,19 @@ try {
         events,
       }));
       assert(tree.ok, JSON.stringify(tree).slice(0, 2100));
+      // Action sheets remain available to authors but are hidden in the gallery.
+      await p.evaluate(async () => {
+        const { enhance } = await import('/src/liquid-glass.js');
+        document.body.innerHTML =
+          '<button data-lg-open="actions">Options</button><dialog id="actions" data-lg="actions"><h2>Photos</h2><div class="lg-actions"><button type="button" data-lg-dismiss="cover">Cover</button></div></dialog>';
+        window.actionUI = enhance();
+      });
+      await p.click('[data-lg-open=actions]');
+      await d.waitFor({ state: 'visible' });
+      await d.locator('[data-lg-dismiss=cover]').click();
+      await d.waitFor({ state: 'hidden' });
+      assert.equal(await d.evaluate((el) => el.returnValue), 'cover');
+      await p.evaluate(() => actionUI.destroy());
       assert.deepEqual(errors, []);
       console.log(
         key,

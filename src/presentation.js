@@ -1,7 +1,6 @@
 import { overlayScrollbar } from './scrollbar.js';
-import { bindControlLight } from './control-light.js';
-import { Enhancement, action, element, emit, reduceMotion, restoreAttr, activeIn } from './dom.js';
-import { clamp } from './optics.js';
+import { headerEdge } from './edge.js';
+import { Enhancement, emit, reduceMotion, activeIn } from './dom.js';
 import { watchTheme } from './theme.js';
 import { PanelOptics, SheetGesture } from './panel.js';
 import { animateAlert, interruptDialog } from './dialog-motion.js';
@@ -21,6 +20,7 @@ export class GlassDialog extends Enhancement {
       transition = 'slide',
       highlightRadius,
       dragHighlightRadius,
+      edge,
     } = {}
   ) {
     super(dialog);
@@ -104,11 +104,13 @@ export class GlassDialog extends Enhancement {
     }
     this.optics = new PanelOptics(this, { highlightRadius, dragHighlightRadius });
     const port = this.sheet?.content ?? dialog;
+    const heading = this.sheet && port.querySelector('.lg-sheet-header');
+    this.edge = headerEdge(this, heading, port, edge);
     overlayScrollbar(this, port, dialog, () => {
       const radius = parseFloat(getComputedStyle(dialog).borderTopRightRadius) || 0;
       if (port === dialog) return [radius, radius];
       return [
-        Math.max(radius, port.offsetTop),
+        Math.max(radius, port.offsetTop, this.edge ? heading.offsetTop + heading.offsetHeight : 0),
         Math.max(radius, dialog.clientHeight - port.offsetTop - port.offsetHeight),
       ];
     });
@@ -152,7 +154,8 @@ export class GlassDialog extends Enhancement {
       }
       if (this.alert) animateAlert(this, true, pose);
       else
-        this.animation = d.animate(
+        this.animation = this.clock.animate(
+          d,
           sheet
             ? [
                 { translate: belowScreen(d) },
@@ -199,7 +202,7 @@ export class GlassDialog extends Enhancement {
       opacity: 0.48,
     };
     const end = { translate: '0 0', clipPath: 'inset(0px 0px round 34px)', opacity: 1 };
-    this.animation = host.animate(opening ? [start, end] : [end, start], {
+    this.animation = this.clock.animate(host, opening ? [start, end] : [end, start], {
       duration: opening ? 375 : 285,
       fill: opening ? 'none' : 'forwards',
       easing: opening ? 'cubic-bezier(.16,.83,.24,1)' : 'cubic-bezier(.42,.04,.23,1)',
@@ -229,7 +232,8 @@ export class GlassDialog extends Enhancement {
     }
     if (this.alert) animateAlert(this, false, pose);
     else
-      this.animation = d.animate(
+      this.animation = this.clock.animate(
+        d,
         this.grip
           ? [{ translate: from }, { translate: belowScreen(d) }]
           : [
@@ -254,190 +258,6 @@ export class GlassDialog extends Enhancement {
     if (this.dead) return;
     if (this.host.open) this.close('cancel', true);
     interruptDialog(this);
-    super.destroy();
-  }
-}
-
-// Keyboard and touch paging for a group of real, scroll-snap pages.
-export class GlassPages extends Enhancement {
-  constructor(host, { selected = 0 } = {}) {
-    super(host);
-    this.pages = Array.from(host.children);
-    if (!this.pages.length) throw TypeError('Pages require at least one child');
-    this.initialInert = this.pages.map((p) => p.inert);
-    this.cls(host, 'lg-scroll-pages');
-    this.ctrl = element('div', 'lg-page-control');
-    this.ctrl.setAttribute('role', 'group');
-    this.ctrl.setAttribute('aria-label', '页码');
-    host.after(this.ctrl);
-    bindControlLight(this.ctrl, this.events.signal);
-    this.undo.push(() => this.ctrl.remove());
-    this.pages.forEach((page, i) => {
-      this.undo.push(restoreAttr(page, 'inert'));
-      const b = action('');
-      b.setAttribute('aria-label', '第 ' + (i + 1) + ' 页');
-      this.on(b, 'click', () => this.select(i));
-      this.ctrl.append(b);
-    });
-    this.on(this.ctrl, 'keydown', (e) => {
-      const dx = getComputedStyle(host).direction === 'rtl' ? -1 : 1;
-      const index = {
-        ArrowLeft: this.selected - dx,
-        ArrowRight: this.selected + dx,
-        Home: 0,
-        End: this.pages.length - 1,
-      }[e.key];
-      if (index === undefined) return;
-      e.preventDefault();
-      this.select(index);
-      this.ctrl.children[this.selected]?.focus();
-    });
-    this.on(host, 'scrollend', () => {
-      if (host.clientWidth) this.mark(Math.round(Math.abs(host.scrollLeft) / host.clientWidth));
-    });
-    this.select(selected, true);
-    this.observer = new ResizeObserver(() => this.select(this.selected, true));
-    this.observer.observe(host);
-  }
-  mark(n) {
-    const index = clamp(n, 0, this.pages.length - 1);
-    const changed = this.selected !== index;
-    this.selected = index;
-    Array.from(this.ctrl.children).forEach((b, i) => {
-      b.setAttribute('aria-pressed', String(i === index));
-      b.tabIndex = i === index ? 0 : -1;
-    });
-    this.pages.forEach((p, i) => {
-      p.inert = i !== index || this.initialInert[i];
-    });
-    if (changed) emit(this.host, 'glasspage', { index });
-  }
-  select(n, immediate = false) {
-    this.mark(n);
-    const direction = getComputedStyle(this.host).direction === 'rtl' ? -1 : 1;
-    this.host.scrollTo({
-      left: this.selected * this.host.clientWidth * direction,
-      behavior: immediate || reduceMotion().matches ? 'instant' : 'smooth',
-    });
-  }
-  destroy() {
-    this.observer.disconnect();
-    super.destroy();
-  }
-}
-
-export class GlassRefresh extends Enhancement {
-  constructor(host, load) {
-    super(host);
-    this.load = load;
-    const label = (this.indicator = element('div', 'lg-refresh'));
-    label.setAttribute('role', 'status');
-    host.prepend(label);
-    this.undo.push(() => label.remove());
-    const start = (y) => {
-      if (!this.busy && host.scrollTop <= 0) this.y = y;
-    };
-    const move = (y, event) => {
-      if (this.y === undefined) return;
-      const delta = y - this.y;
-      if (delta < 0) {
-        this.y = undefined;
-        this.reset();
-        return;
-      }
-      if (event.cancelable) event.preventDefault();
-      this.distance = 80 * Math.tanh(delta / 120);
-      label.style.height = this.distance + 'px';
-      label.textContent = this.distance > 48 ? '松开刷新' : '下拉刷新';
-    };
-    const end = () => {
-      if (this.y === undefined) return;
-      this.y = undefined;
-      if (this.distance > 48) this.run();
-      else this.reset();
-    };
-    const cancel = () => {
-      this.y = undefined;
-      if (!this.busy) this.reset();
-    };
-    this.on(
-      host,
-      'touchstart',
-      (e) => {
-        if (e.touches.length === 1) start(e.touches[0].clientY);
-        else cancel();
-      },
-      { passive: true }
-    );
-    this.on(
-      host,
-      'touchmove',
-      (e) => {
-        if (e.touches.length === 1) move(e.touches[0].clientY, e);
-      },
-      { passive: false }
-    );
-    this.on(host, 'touchend', end);
-    this.on(host, 'touchcancel', cancel);
-    this.on(host, 'pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && e.button === 0 && !e.target.closest('button,input,a'))
-        start(e.clientY);
-    });
-    this.on(window, 'pointermove', (e) => {
-      if (e.pointerType === 'mouse' && this.y !== undefined) move(e.clientY, e);
-    });
-    this.on(window, 'pointerup', (e) => {
-      if (e.pointerType === 'mouse') end();
-    });
-    this.on(window, 'blur', cancel);
-  }
-  reset() {
-    this.distance = 0;
-    this.indicator.style.height = '0px';
-    this.indicator.textContent = '';
-  }
-  async run() {
-    if (this.dead || this.busy) return;
-    this.busy = true;
-    this.indicator.textContent = '正在刷新…';
-    this.indicator.style.height = '42px';
-    try {
-      await this.load(this.events.signal);
-      if (!this.dead) emit(this.host, 'glassrefresh', {});
-    } catch (error) {
-      if (!this.dead) emit(this.host, 'glasserror', { error });
-    } finally {
-      this.busy = false;
-      this.reset();
-    }
-  }
-}
-
-export class GlassNotice extends Enhancement {
-  constructor(host) {
-    super(host);
-    this.attr(host, 'role', 'status');
-    this.cls(host, 'lg-banner');
-    bindControlLight(host, this.events.signal);
-    this.attr(host, 'hidden', '');
-    this.on(host, 'click', (e) => {
-      if (e.target.closest('[data-lg-dismiss]')) this.hide();
-    });
-  }
-  show(message, delay = 3500) {
-    if (this.dead) return;
-    const text = this.host.querySelector('[data-lg-message]') || this.host;
-    if (message !== undefined) text.textContent = message;
-    this.host.hidden = false;
-    clearTimeout(this.timer);
-    if (delay > 0) this.timer = setTimeout(() => this.hide(), delay);
-  }
-  hide() {
-    clearTimeout(this.timer);
-    this.host.hidden = true;
-  }
-  destroy() {
-    clearTimeout(this.timer);
     super.destroy();
   }
 }

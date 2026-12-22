@@ -1,8 +1,9 @@
 import { buttonField } from './contact-field.js';
 import { pressLamp } from './contact-light.js';
-import { scaleOf, pressLength } from './metrics.js';
+import { scaleOf, pressLength, rimMetrics } from './metrics.js';
+import { contactRim } from './contact-rim.js';
 import { illumination, bindPress, symbolLight, contentBox } from './motion.js';
-import { radiusOf } from './contour.js';
+import { cornerGeometry, radiusOf } from './contour.js';
 import { FusionSurface, GroupBase, hitLobe } from './fusion-surface.js';
 import { GlassConnections } from './connections.js';
 export { join } from './fusion.js';
@@ -32,6 +33,24 @@ export class GlassGroup extends GroupBase {
       this.refresh();
     });
     this.children.observe(host, { childList: true });
+    // A gap changes the lobes' positions without resizing the row or its
+    // members. Follow the CSS transition itself, including speed changes
+    // and reversals, instead of guessing its duration from the demo.
+    const gap = (name) => name === 'column-gap' || name === 'row-gap';
+    const follow = () => {
+      this.gapFrame = 0;
+      this.refresh();
+      if (host.getAnimations().some((a) => gap(a.transitionProperty) && a.playState === 'running'))
+        this.gapFrame = requestAnimationFrame(follow);
+    };
+    host.addEventListener(
+      'transitionrun',
+      (e) => {
+        if (e.target === host && gap(e.propertyName) && !this.gapFrame)
+          this.gapFrame = requestAnimationFrame(follow);
+      },
+      { signal }
+    );
     host.addEventListener(
       'pointerdown',
       (e) => {
@@ -69,6 +88,8 @@ export class GlassGroup extends GroupBase {
     const label = item.querySelector(':scope > [data-glass-content]');
     const flash = symbolLight(label, controller.signal);
     const lamp = pressLamp(light.el, label);
+    const member = { root: item };
+    const crest = contactRim(member);
     const hadStyle = label?.hasAttribute('style');
     const transform = label?.style.transform;
     const project = contentBox(label, controller.signal);
@@ -106,18 +127,40 @@ export class GlassGroup extends GroupBase {
         const symbol = beam?.symbol ?? state.symbol.x;
         flash(this.motion.matches || field ? 0 : state.symbol.x);
         const preserve = this.motion.matches || this.contrast.matches;
+        const hdr = this.media.matches && this.peak > 1;
         if (field && symbol * gain > 0 && !preserve)
-          lamp.paint('standard', symbol * gain, amount, false, field);
+          lamp.paint('standard', symbol * gain, amount, hdr, field);
         else lamp.disable();
-        light.paint(amount * gain, this.media.matches, this.peak, fx, fy, field, preserve);
+        light.paint(amount * gain, hdr, this.peak, fx, fy, field, preserve);
+        member.level = field && !preserve ? amount * gain * 0.32 : 0;
+        member.mask = field?.mask;
+        member.transform = face;
         this.refresh();
       },
     });
     this.contrast.addEventListener('change', press.paint, { signal: controller.signal });
+    this.media.addEventListener('change', press.paint, { signal: controller.signal });
+    const reflect = (shape, unit) => {
+      if (member.level) {
+        const { w, h, r } = shape;
+        const key = [w, h, r, unit, devicePixelRatio].join('/');
+        if (member.mapKey !== key) {
+          member.mapKey = key;
+          member.contour = cornerGeometry(w, h, r, this.smoothing);
+          member.size = [w, h, member.contour.span];
+          member.rimStyle = rimMetrics(unit);
+        }
+      }
+      crest(false, member.level, this.media.matches && this.peak > 1, 0.5, 0.5, member.mask, 0);
+      if (!member.level) return;
+      member.crest.style.transform = member.transform;
+      this.material.clipCrest(member.crest, shape);
+    };
     const dispose = () => {
       controller.abort();
       this.observer.unobserve(item);
       this.faces.delete(item);
+      member.crest?.remove();
       lamp.remove();
       light.el.remove();
       if (label) {
@@ -129,7 +172,7 @@ export class GlassGroup extends GroupBase {
       if (!authoredStyle && !item.style.length && item.hasAttribute('style'))
         item.removeAttribute('style');
     };
-    return { dispose, present: press.present, down: press.down };
+    return { dispose, reflect, present: press.present, down: press.down };
   }
   refresh() {
     if (this.dead) return;
@@ -155,10 +198,13 @@ export class GlassGroup extends GroupBase {
       .filter((s) => s.w && s.h);
     this.root.style.visibility = shapes.length ? 'visible' : 'hidden';
     if (!shapes.length) return;
-    this.material.render(w, h, shapes, scaleOf(this.host), this);
+    const unit = scaleOf(this.host);
+    this.material.render(w, h, shapes, unit, this);
+    for (const [el, shape] of this.shapes) this.members.get(el)?.reflect(shape, unit);
   }
   destroy() {
     if (this.dead) return;
+    cancelAnimationFrame(this.gapFrame);
     this.teardown();
     for (const member of this.members.values()) member.dispose();
     this.members.clear();

@@ -1,4 +1,5 @@
 import { PullDownMotion } from '../src/pull-down.js';
+import { retractField } from '../src/retract-field.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { menuTiming, MenuMotion, menuBounds, morphFrame } from '../src/morph.js';
@@ -126,7 +127,7 @@ test('bounds follow the visual viewport on each edge', () => {
     }
   }
 });
-test('calendar and context reveal follow the menu shell without scaling the live contents', () => {
+test('floating context and attached form reveals share geometry and retain live type at 1:1', () => {
   const motion = new PullDownMotion();
   const from = { x: 15, y: 400, width: 44, height: 44, radius: 22 };
   const menu = { x: 22, y: 90, width: 360, height: 301, radius: 33, up: true };
@@ -138,6 +139,45 @@ test('calendar and context reveal follow the menu shell without scaling the live
       for (const k of ['x', 'y', 'w', 'h', 'r', 'content', 'blur', 'warp']) assert.equal(b[k], a[k]);
       assert.deepEqual([b.zoom, b.dots, b.drop, b.linger], [1, 0, 0, 0]);
       assert(Math.abs(b.surface + b.source - 1) < 1e-6);
+      const c = motion.frame(from, { ...menu, reveal: true, attached: true });
+      assert.equal(c.zoom, 1);
+      for (const k of ['x', 'y', 'w', 'h', 'r', 'surface', 'source', 'linger', 'drop', 'iconLight'])
+        assert.equal(c[k], a[k]);
+      if (!opening && ms >= 160 && ms <= 250) {
+        assert.equal(c.surface, 1);
+        assert(c.iconLight > 0 && c.drop > 0);
+      }
     }
   }
+});
+
+test('the return lobe follows the opening direction on both axes', () => {
+  const motion = new PullDownMotion();
+  motion.seek(false, 0.18);
+  const from = { x: 200, y: 400, width: 60, height: 60, radius: 30 };
+  const to = { x: 180, y: 398, width: 260, height: 210, radius: 38, attached: true };
+  const start = motion.frame(from, to);
+  const above = motion.frame(from, { ...to, y: 252, up: true });
+  assert.equal(above.iconY, -start.iconY);
+  assert(Math.abs(above.y + above.h - (from.y + from.height) - (from.y - start.y)) < 1e-8);
+  const w = 78,
+    h = 106;
+  const field = (pose) => retractField(w, h, 39, 2, pose);
+  const a = field(start);
+  const b = field(above);
+  const c = field({ ...above, flip: !above.flip });
+  for (let y = 0.5; y < h; y += 7)
+    for (let x = 0.5; x < w; x += 6) {
+      const expected = a(x, y);
+      const vertical = b(x, h - y);
+      const reverse = c(w - x, h - y);
+      for (const [sample, sign] of [
+        [vertical, 1],
+        [reverse, -1],
+      ]) {
+        assert(Math.abs(expected.d - sample.d) < 1e-6);
+        assert(Math.abs(expected.nx - sign * sample.nx) < 1e-6);
+        assert(Math.abs(expected.ny + sample.ny) < 1e-6);
+      }
+    }
 });

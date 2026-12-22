@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { browsers } from './browsers.mjs';
+import { serve } from './serve.mjs';
+import { topics } from '../demo/inventory.js';
+
+// Use the actual project prefix. A root-relative URL would work on localhost
+// but fetch the account owner's homepage assets on a project site.
+const published = process.env.GLASS_PAGES_URL;
+const local = published ? null : await serve(0, { pages: true });
+const base = published || local.url + '/';
+const out = '.test-output/pages';
+await mkdir(out, { recursive: true });
+try {
+  await browsers(async (browser, key) => {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 940 }, locale: 'zh-CN' });
+    page.setDefaultTimeout(published ? 35000 : 10000);
+    const errors = [];
+    const assets = new Set();
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('response', (r) => {
+      if (!r.url().startsWith('http')) return;
+      if (r.status() >= 400 || !r.url().startsWith(base)) errors.push(r.status() + ' ' + r.url());
+      assets.add(new URL(r.url()).pathname.split('/').pop());
+    });
+    const open = async (path = '') => {
+      const result = await page.goto(base + path);
+      assert.equal(result.status(), 200, result.url());
+      await page.evaluate(() => document.fonts.ready);
+    };
+    const shot = (suffix) =>
+      page.screenshot({ path: out + '/' + key + (published ? '-live-' : '-') + suffix + '.png' });
+    await open();
+    await page.waitForSelector('#catalog-query');
+    await page
+      .locator('.ui-pictures img')
+      .evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
+    assert.equal(await page.locator('.ui-pictures img').count(), 3);
+    assert.equal(await page.evaluate(() => typeof window.html2canvas), 'function');
+    assert.equal(
+      await page.evaluate(async () => typeof (await import('./liquid-glass.js')).enhance),
+      'function'
+    );
+    for (const id of ['#menu-source', '#menu-more']) {
+      assert.equal(
+        await page.locator(id).evaluate((el) => getComputedStyle(el).color),
+        'rgb(255, 255, 255)'
+      );
+    }
+    await shot('home');
+    await page.locator('.ui-scenes button').nth(1).click();
+    assert.equal(await page.textContent('#scene-number'), '02');
+    await page.click('#menu-source');
+    await page.waitForSelector('.lg-menu-layer:popover-open[data-state=open]');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.lg-menu-layer:popover-open', { state: 'hidden' });
+    await page.click('#code');
+    assert.match(await page.textContent('#sample'), /enhance/);
+    await page.click('#close');
+    await page.click('[data-category="all"]');
+    assert.equal(await page.locator('.case-card:visible').count(), topics.length);
+    await page.click('.album-launch');
+    await page.click('#album-back');
+    await page.click('[data-page="lab"]');
+    await page.waitForSelector('#glass [data-liquid-glass]', { state: 'attached' });
+    await page.click('[data-page="motion"]');
+    await page.click('#motion-grid');
+    await page.click('[data-page="hdr"]');
+    await page.waitForSelector('#strips > *');
+    const phone = await page.getAttribute('#hdr a', 'href');
+    assert.equal(phone, await page.getAttribute('.motion-links a', 'href'));
+    await open(phone);
+    await page.waitForSelector('body[data-ready]');
+    await page.click('[data-key=tabbar]');
+    assert.equal(await page.getAttribute('[data-key=tabbar]', 'aria-pressed'), 'true');
+    await page.click('footer a');
+    await page.waitForSelector('#catalog-query');
+    assert.equal(page.url(), base);
+    await open('quickstart.html');
+    await page.click('#like');
+    assert.equal(await page.getAttribute('#like', 'aria-pressed'), 'true');
+    await open('?component=toggles#components');
+    const input = page.locator('[data-example=toggles] .lg-switch input').last();
+    const before = await input.isChecked();
+    await input.click();
+    assert.equal(await input.isChecked(), !before);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await open();
+    await page.waitForSelector('html[data-appearance=dark] .ui-scenes');
+    await shot('compact');
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    for (const name of [
+      'main.js',
+      'liquid-glass.css',
+      'liquid-glass.global.js',
+      'NotoSansSC-UI.woff2',
+    ]) {
+      assert(assets.has(name), 'Missing request for ' + name);
+    }
+    assert(!assets.has('NotoSansSC.woff2'), 'Static demo text should fit the UI font subset');
+    assert.deepEqual(errors, []);
+    console.log(
+      key,
+      base,
+      topics.length,
+      'examples, menus, tabs, album, labs, phone, switch, starter OK',
+      [...assets]
+    );
+  });
+} finally {
+  local?.server.close();
+}

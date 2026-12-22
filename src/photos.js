@@ -1,4 +1,5 @@
 import { Enhancement, element, action, emit, reduceMotion } from './dom.js';
+import { glyph, symbols } from './symbols.js';
 import { GlassButton } from './button.js';
 import { clamp } from './optics.js';
 import { Spring } from './motion.js';
@@ -36,22 +37,15 @@ const average = (a, b) => ({
 const lerp = (a, b, t) => a + (b - a) * t;
 const reset = () => ({ x: 0, y: 0, zoom: 1 });
 const paths = {
-  close: 'M5 5l14 14M5 19 19 5',
-  previous: 'M15.5 4 7.5 12l8 8',
-  next: 'M8.5 4l8 8-8 8',
+  close: symbols.close,
+  previous: symbols.back,
+  next: symbols.forward,
   zoom: 'M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0 M7.5 10.5h6M10.5 7.5v6',
 };
 function command(kind, label) {
   const node = action('', 'lg-photo-' + kind);
   node.setAttribute('aria-label', label);
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg'),
-    path = document.createElementNS(ns, 'path');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  path.setAttribute('d', paths[kind]);
-  svg.append(path);
-  node.append(svg);
+  node.append(glyph(paths[kind]));
   return node;
 }
 
@@ -89,7 +83,7 @@ export class GlassPhotoViewer extends Enhancement {
     // Keep dialogs out of grids, native buttons, and links.
     const root = host.getRootNode();
     (root instanceof ShadowRoot ? root : document.body).append(dialog);
-    this.undo.push(() => dialog.remove());
+    this.undo.push(() => dialog.remove(), this.clock.attach(dialog));
     this.on(host, 'click', (e) => {
       const trigger = e.target.closest('[data-lg-photo]');
       if (
@@ -254,7 +248,7 @@ export class GlassPhotoViewer extends Enhancement {
       return;
     }
     const spring = new Spring();
-    let last = performance.now();
+    let last = this.clock.now();
     this.transition = spring;
     draw(0);
     const tick = (t) => {
@@ -264,9 +258,9 @@ export class GlassPhotoViewer extends Enhancement {
       if (p === 1 && !spring.v) {
         this.stop();
         end();
-      } else this.frameId = requestAnimationFrame(tick);
+      } else this.frameId = this.clock.frame(tick);
     };
-    this.frameId = requestAnimationFrame(tick);
+    this.frameId = this.clock.frame(tick);
   }
   travel(opening, launch = null) {
     const { source, dialog } = this;

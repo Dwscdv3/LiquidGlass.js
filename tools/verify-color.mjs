@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkCornerButtons, checkHeaderGradient } from './corner-checks.mjs';
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
 import { mkdir } from 'node:fs/promises';
@@ -21,7 +22,7 @@ try {
       await p.evaluate(async (mode) => {
         const { enhance } = await import('/src/liquid-glass.js');
         document.body.innerHTML =
-          '<form class="lg-ui" style="padding:38px;background:linear-gradient(25deg,#cd98b9,#9bd5e9);height:76vh"><label for="c">颜色</label><input type="color" data-lg="color" name="ink" id="c" value="#007aff" data-lg-opacity="a"><input id="a" type="range" min="0" max="100" value="65" name="strength"><button type="reset">重置</button></form>';
+          '<form class="lg-ui" style="padding:38px;background:linear-gradient(25deg,#cd98b9,#9bd5e9);height:76vh"><label for="c">颜色</label><input type="color" data-lg="color" data-lg-edge="gradient" name="ink" id="c" value="#007aff" data-lg-opacity="a"><input id="a" type="range" min="0" max="100" value="65" name="strength"><button type="reset">重置</button></form>';
         const form = document.querySelector('form');
         form.dataset.lgTheme = mode;
         window.before = form.innerHTML;
@@ -52,6 +53,44 @@ try {
       await open();
       assert.equal(await menu.locator('.lg-color-tile').count(), 120);
       await shot('grid');
+      const outline = layer.locator('.lg-morph-viewport');
+      await checkCornerButtons(outline);
+      const chrome = await menu.evaluate((panel) => {
+        const rect = (el) => el.getBoundingClientRect();
+        const center = (el, inner) => {
+          const a = rect(el),
+            b = rect(el.querySelector(inner));
+          return Math.max(
+            Math.abs(a.x + a.width / 2 - b.x - b.width / 2),
+            Math.abs(a.y + a.height / 2 - b.y - b.height / 2)
+          );
+        };
+        const disc = document.querySelector('.lg-color-disc');
+        const icon = panel.querySelector('.lg-color-add');
+        const buttons = [...panel.querySelectorAll('.lg-color-heading button.lg-button[data-lg-icon]')];
+        const groups = [
+          panel.querySelector('.lg-color-heading'),
+          ...panel.querySelector('.lg-color-body').children,
+        ]
+          .filter((n) => n.offsetHeight)
+          .map(rect);
+        return {
+          disc: Math.abs(rect(disc).width - rect(disc).height),
+          chip: center(disc, '.lg-color-chip'),
+          plus: center(icon, 'svg path'),
+          fit: buttons.map((b) => {
+            const glass = rect(b.querySelector(':scope > [data-liquid-glass]'));
+            return Math.max(Math.abs(glass.width - 60), Math.abs(glass.height - 60));
+          }),
+          gaps: groups.slice(1).map((r, i) => r.top - groups[i].bottom),
+        };
+      });
+      assert(Math.max(chrome.disc, chrome.chip, chrome.plus) < 0.6, JSON.stringify(chrome));
+      assert(chrome.fit.length === 2 && Math.max(...chrome.fit) < 1, JSON.stringify(chrome));
+      assert(
+        chrome.gaps.every((n) => n >= 12 && n <= 24),
+        JSON.stringify(chrome)
+      );
       const tile = menu.locator('.lg-color-grid button').nth(42);
       await tile.tap();
       assert.equal(await p.inputValue('#c'), await tile.getAttribute('value'));
@@ -85,6 +124,35 @@ try {
         track.width > 180 && Math.abs(track.y + track.height / 2 - num.y - num.height / 2) < 1,
         JSON.stringify({ track, num })
       );
+      const checkThumb = async (raised, right) => {
+        await p.waitForFunction(() => !ui.get(document.querySelector('#c')).sliders[0].raf);
+        const dims = await menu
+          .locator('.lg-color-row')
+          .first()
+          .evaluate((row) => {
+            const rect = (q) => row.querySelector(q).getBoundingClientRect();
+            const knob = rect('.lg-knob'),
+              rail = rect('.lg-track');
+            return {
+              x: [knob.left - rail.left, rail.right - knob.right],
+              y: [knob.top - rail.top, rail.bottom - knob.bottom],
+              gap: rect('input:not([type=range])').left - knob.right,
+              width: knob.width,
+            };
+          });
+        const end = dims.x[Number(right)];
+        assert(Math.abs(end - 4.125) < 0.3 && dims.gap >= 20, JSON.stringify(dims));
+        assert(Math.min(...dims.y) >= 2, JSON.stringify(dims));
+        assert(raised ? dims.width > 60 : dims.width < 50, JSON.stringify(dims));
+      };
+      for (const right of [true, false]) {
+        await p.mouse.move(track.x + (right ? track.width - 2 : 2), track.y + track.height / 2);
+        await p.mouse.down();
+        await checkThumb(true, right);
+        await p.mouse.up();
+        await checkThumb(false, right);
+        assert.equal(await slider.first().inputValue(), right ? '255' : '0');
+      }
       const hex = menu.locator('.lg-color-hex input');
       await hex.fill('FEA');
       await hex.press('Enter');
@@ -124,6 +192,17 @@ try {
       await p.locator('label[for=c]').click();
       await open();
       await shot('small');
+      await checkCornerButtons(outline);
+      const body = menu.locator('.lg-color-body');
+      assert(
+        await body.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+          return el.scrollTop > 0 && el.scrollWidth <= el.clientWidth + 1;
+        })
+      );
+      await checkCornerButtons(outline);
+      await shot('small-end');
+      await checkHeaderGradient(outline);
       assert.equal(await menu.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
       await p.keyboard.press('Escape');
       await settle();

@@ -1,3 +1,4 @@
+import { clockFor } from './timeline.js';
 import { scaleOf, rimMetrics } from './metrics.js';
 import { element, reduceMotion } from './dom.js';
 import { cssContour, applyContour } from './contour.js';
@@ -135,9 +136,9 @@ export class CalloutSurface {
   constructor(layer, panel, { speed = 1, onRest }) {
     this.panel = panel;
     this.container = layer;
+    this.clock = clockFor(layer);
     this.onRest = onRest;
     this.reduced = reduceMotion();
-    this.media = matchMedia('(dynamic-range: high)');
     this.speed = clamp(speed, 0.1, 3);
     this.progress = { x: 0 };
     this.goal = 0;
@@ -147,6 +148,9 @@ export class CalloutSurface {
     this.shine.setAttribute('aria-hidden', 'true');
     layer.append(this.frame);
     this.back = makeBackdrop(this.frame);
+    // An anchored popover has a second lens for ink. Tint only the
+    // standalone callout's backdrop, never that temporary lens.
+    this.back.pane.classList.add('lg-callout-backdrop');
     this.back.pane.setAttribute('aria-hidden', 'true');
     this.viewport.append(panel);
     this.frame.append(this.shine, this.viewport);
@@ -184,7 +188,7 @@ export class CalloutSurface {
           depth: 19.47 * this.unit,
           offset: dark ? calloutOffset : undefined,
           rimShift: dark ? 0.125 * this.unit : 0,
-          dark,
+          neutralRim: true,
         }
       );
       const lens = autoLens(),
@@ -217,6 +221,7 @@ export class CalloutSurface {
     const { opacity, scale, dx, dy } = this.pose || calloutPose(true, 0, this.to, this.rtl);
     this.progress.x = opacity;
     this.frame.style.visibility = opacity > 0 ? 'visible' : 'hidden';
+    // A free-standing callout enters from the recorded leading edge.
     this.frame.style.transform = 'translate(' + (x + dx) + 'px,' + (y + dy) + 'px) scale(' + scale + ')';
     this.shine.style.opacity =
       this.back.pane.style.opacity =
@@ -233,7 +238,7 @@ export class CalloutSurface {
     const fresh = !origin || (open ? origin.opacity === 0 : origin.opacity === 1 && origin.scale === 1);
     this.goal = +open;
     cancelAnimationFrame(this.raf);
-    const start = performance.now();
+    const start = this.clock.now();
     const tick = (now) => {
       const t =
         immediate || this.reduced.matches ? curve.duration : Math.max(0, (now - start) * this.speed);
@@ -247,7 +252,7 @@ export class CalloutSurface {
           this.pose[key] = mix(origin[key], end[key], key === 'opacity' ? clamp(p, 0, 1) : p);
       }
       this.draw();
-      if (t < curve.duration) this.raf = requestAnimationFrame(tick);
+      if (t < curve.duration) this.raf = this.clock.frame(tick);
       else {
         this.raf = 0;
         this.onRest(open);

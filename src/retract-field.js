@@ -13,7 +13,7 @@ const tail = [
   1000, 937, 861, 878, 911, 937, 955, 976, 1000, 1029, 1062, 1089, 1104, 1104, 1088, 1055, 1000, 944,
   869, 800, 841, 881, 923, 961, 1000, 1034, 1067, 1095, 1111, 1111, 1092, 1057,
 ];
-export function retractField(w, h, r, power, { drop, tail: phase, flip }) {
+export function retractField(w, h, r, power, { drop, tail: phase, flip, up }) {
   const n = bulb.length;
   const nx = new Float64Array(n),
     ny = new Float64Array(n),
@@ -21,7 +21,7 @@ export function retractField(w, h, r, power, { drop, tail: phase, flip }) {
   for (let i = 0; i < n; i++) {
     const a = (i * 2 * Math.PI) / n;
     const x = ((flip ? -1 : 1) * Math.cos(a) * 2) / w,
-      y = (Math.sin(a) * 2) / h;
+      y = ((up ? -1 : 1) * Math.sin(a) * 2) / h;
     const length = Math.hypot(x, y);
     nx[i] = x / length;
     ny[i] = y / length;

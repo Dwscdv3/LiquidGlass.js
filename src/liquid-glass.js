@@ -17,12 +17,12 @@ export {
   GlassPicker,
   GlassSearch,
 } from './controls.js';
-export { GlassDialog, GlassPages, GlassRefresh, GlassNotice } from './presentation.js';
+export { GlassDialog } from './presentation.js';
 export { setTheme, resolveTheme } from './theme.js';
 export { GlassButton } from './button.js';
 export { cornerGeometry } from './contour.js';
 export { GlassCalendar } from './calendar.js';
 export { GlassColorWell } from './color-well.js';
 export { GlassNavigation, GlassEditMenu, GlassCollapse } from './navigation.js';
-export { GlassWheel, GlassList, GlassRating } from './selection.js';
+export { GlassWheel, GlassList } from './selection.js';
 export { enhance, controlFor } from './kit.js';

@@ -51,9 +51,11 @@ export function rim(d, nx, ny, dark = false, panel = false, crest = 1) {
     // A resting button peaks ~1 source pixel inside at 3×. Its shoulder
     // falls off more slowly toward the centre. Panel edges were fitted
     // separately against the menu and popover, including their blur.
-    if (panel) return crest * (0.007 + 0.182 * facing) * Math.exp(-(((d - 0.48) / 0.44) ** 2));
+    const shoulder = panel && crest * (0.007 + 0.182 * facing) * Math.exp(-(((d - 0.48) / 0.44) ** 2));
+    if (+panel === 1) return shoulder;
     const t = (d - 0.31) / (d < 0.31 ? 0.39 : 0.625);
-    return crest * (0.007 + 0.185 * facing) * Math.exp(-t * t);
+    const button = crest * (0.007 + 0.185 * facing) * Math.exp(-t * t);
+    return panel ? button + (shoulder - button) * panel : button;
   }
   const dot = -0.54 * nx - 0.842 * ny;
   const light = Math.pow(Math.abs(dot), 2.6) * (dot > 0 ? 1 : 0.82);
@@ -125,7 +127,7 @@ export function paintMaps(
   frost,
   style = {}
 ) {
-  const { dark, field, coverage, pull, rimScale = 1, rimAA = 0 } = style;
+  const { neutralRim = style.dark, field, coverage, pull, rimScale = 1, rimAA = 0 } = style;
   // A symmetric outline needs only one quadrant of the expensive normal
   // field. The normals change sign across axes, so the light is still
   // directional. Freeform (arrow, retracting drop) fields are never mirrored.
@@ -133,18 +135,21 @@ export function paintMaps(
   const cols = field ? width : Math.min(Math.ceil(width / 2), Math.ceil((span * width) / w) + 1);
   const rows = field ? height : Math.min(Math.ceil(height / 2), Math.ceil((span * height) / h) + 1);
   const vector32 = new Uint32Array(map.buffer, map.byteOffset, width * height);
-  const mask32 = new Uint32Array(mask.buffer, mask.byteOffset, width * height);
+  const mask32 = mask && new Uint32Array(mask.buffer, mask.byteOffset, width * height);
   const frost32 = frost && new Uint32Array(frost.buffer, frost.byteOffset, width * height);
   const out = { d: 0, nx: 0, ny: 0 };
-  const ramp = Math.max(7, bezel * 0.46);
+  // A selector hands off to the underlying DOM just beyond the bend.
+  // Otherwise retain the broad frosted interior of ordinary glass.
+  const core = style.coreStart == null ? 0.5 : style.coreStart * bezel;
+  const ramp = style.coreStart == null ? Math.max(7, bezel * 0.46) : 0.18 * bezel;
   function put(index, dx, dy, gloss, blur) {
     const i = index * 4;
     writeVector(map, i, dx, dy);
-    mask[i + 3] = gloss;
+    if (mask) mask[i + 3] = gloss;
     if (frost) frost[i + 3] = blur;
   }
   function light(d, nx, ny, alpha) {
-    if (d >= 14 * rimScale) return 0;
+    if (!mask || d >= 14 * rimScale) return 0;
     if (style.droplet) {
       // A continuous crest around the ends, with less light at the
       // shoulders. The original top/bottom-only mask lost the end caps.
@@ -156,14 +161,14 @@ export function paintMaps(
       255 *
         (held
           ? Math.abs(ny) ** 4 * (ny < 0 ? 1 : 0.8) * Math.exp(-Math.max(0, d / rimScale - 0.5) * 1.25)
-          : alpha * rimSample(d, nx, ny, dark, pull, 1, rimScale, rimAA))
+          : alpha * rimSample(d, nx, ny, neutralRim, pull, 1, rimScale, rimAA))
     );
   }
   function fillRow(row) {
     const start = row + cols,
       end = row + width - cols;
     vector32.fill(vector32[start - 1], start, end);
-    mask32.fill(mask32[start - 1], start, end);
+    mask32?.fill(mask32[start - 1], start, end);
     if (frost32) frost32.fill(frost32[start - 1], start, end);
   }
   for (let y = 0; y < rows; y++) {
@@ -175,17 +180,25 @@ export function paintMaps(
       const { d, nx, ny } = field ? field(px, py) : sampleField(out, px, py, w, h, r, power);
       const alpha = coverage ? clamp(0.5 + (d * width) / w, 0, 1) : 1;
       if (coverage) coverage[(row + x) * 4 + 3] = Math.round(255 * alpha);
-      const t = clamp(d / bezel, 0, 1);
-      const offset =
-        (held
-          ? -selectorOffset(t)
-          : pull
-            ? (style.offset ?? menuOffset)(d, Math.min(w, h), style.depth, ny)
-            : lut[Math.round(t * 1024)]) * 127.5;
-      if (style.ray) style.ray(out, px, py, d, nx, ny);
-      const dx = style.ray ? out.dx : nx * offset,
-        dy = style.ray ? out.dy : ny * offset;
-      const q = frost ? clamp((d - 0.5) / ramp, 0, 1) : 0;
+      let dx, dy;
+      if (style.ray) {
+        style.ray(out, px, py, d, nx, ny);
+        dx = out.dx;
+        dy = out.dy;
+      } else {
+        const t = clamp(d / bezel, 0, 1);
+        let ray;
+        if (held) ray = -selectorOffset(t);
+        else if (pull) {
+          ray = (style.offset ?? menuOffset)(d, Math.min(w, h), style.depth, ny);
+          // The attached control gradually changes the shape of its edge lens.
+          if (pull < 1) ray += (lut[Math.round(t * 1024)] - ray) * (1 - pull);
+        } else ray = lut[Math.round(t * 1024)];
+        const offset = ray * 127.5;
+        dx = nx * offset;
+        dy = ny * offset;
+      }
+      const q = frost ? clamp((d - core) / ramp, 0, 1) : 0;
       const blur = Math.round(255 * q * q * (3 - 2 * q));
       const shift = style.rimShift && ny > 0 ? style.rimShift * ny * ny : 0;
       const top = light(d + shift, nx, ny, alpha);
@@ -193,8 +206,8 @@ export function paintMaps(
       if (field) continue;
       const right = width - 1 - x;
       const across = held ? top : light(d, -nx, ny, alpha);
-      const below = dark && !held ? across : light(d, nx, -ny, alpha);
-      const opposite = held ? below : dark ? top : light(d, -nx, -ny, alpha);
+      const below = neutralRim && !held ? across : light(d, nx, -ny, alpha);
+      const opposite = held ? below : neutralRim ? top : light(d, -nx, -ny, alpha);
       if (x !== right) put(row + right, -dx, dy, across, blur);
       if (row !== other) {
         put(other + x, dx, -dy, below, blur);
@@ -209,17 +222,26 @@ export function paintMaps(
   for (let y = rows; y < height - rows; y++) {
     const row = y * width;
     vector32.copyWithin(row, row - width, row);
-    mask32.copyWithin(row, row - width, row);
+    mask32?.copyWithin(row, row - width, row);
     frost32?.copyWithin(row, row - width, row);
   }
 }
 
+// CSS pixels. A transparent texel decodes to a full diagonal offset.
+// Keep the ray field neutral beyond the glass for both fractional
+// transforms and the short blur following dispersion. Four also maps
+// exactly to whole texels at quarter-step display scales.
+export const dropletGuard = 4;
+
 export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted = false, style = {}) {
   // Keep the allocation bounded even for large panels and high DPR screens.
-  const scale = Math.min(ratio, style.dark ? 3 : 2, Math.sqrt(600000 / (w * h)), 4096 / w, 4096 / h);
+  const neutral = style.neutralRim ?? style.dark;
+  const scale = Math.min(ratio, neutral ? 3 : 2, Math.sqrt(600000 / (w * h)), 4096 / w, 4096 / h);
   const width = Math.max(1, Math.round(w * scale)),
     height = Math.max(1, Math.round(h * scale));
+  const pad = style.ray ? Math.round(scale * dropletGuard) : 0;
   const key = [
+    pad,
     w,
     h,
     r,
@@ -229,13 +251,15 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
     held,
     power,
     frosted,
-    !!style.dark,
-    !!style.pull,
+    !!neutral,
+    +(style.pull || 0),
     style.depth,
     style.rimScale,
     style.rimAA,
     style.rimShift,
     !!style.droplet,
+    !!style.vectorOnly,
+    style.coreStart,
     style.key,
   ].join('/');
   const cached = cache.get(key);
@@ -245,23 +269,46 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
     return cached;
   }
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas.width = width + 2 * pad;
+  canvas.height = height + 2 * pad;
   // The canvas is never presented. Keep these writes and PNG reads on the
   // CPU to avoid a synchronous GPU readback during the first animation.
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const displacement = ctx.createImageData(width, height);
-  const highlight = ctx.createImageData(width, height);
+  // The lens uses a single rim for all three colour channels and all
+  // poses. Only encode a mask for the pose that actually displays it.
+  const highlight = style.vectorOnly ? null : ctx.createImageData(width, height);
   const frost = frosted ? ctx.createImageData(width, height) : null;
   const coverage = style.field ? ctx.createImageData(width, height) : null;
-  paintMaps(displacement.data, highlight.data, width, height, w, h, r, bezel, held, power, frost?.data, {
-    ...style,
-    coverage: coverage?.data,
-  });
-  ctx.putImageData(displacement, 0, 0);
+  paintMaps(
+    displacement.data,
+    highlight?.data,
+    width,
+    height,
+    w,
+    h,
+    r,
+    bezel,
+    held,
+    power,
+    frost?.data,
+    {
+      ...style,
+      coverage: coverage?.data,
+    }
+  );
+  if (pad) {
+    ctx.fillStyle = '#80808080';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.putImageData(displacement, pad, pad);
   const vector = canvas.toDataURL();
-  ctx.putImageData(highlight, 0, 0);
-  const maps = { vector, mask: canvas.toDataURL() };
+  if (pad && (highlight || frost || coverage)) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  if (highlight) ctx.putImageData(highlight, 0, 0);
+  const maps = { vector, mask: highlight ? canvas.toDataURL() : '' };
   if (frost) {
     ctx.putImageData(frost, 0, 0);
     maps.frost = canvas.toDataURL();

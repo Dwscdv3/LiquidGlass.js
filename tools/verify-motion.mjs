@@ -266,11 +266,11 @@ async function demo(browser, key, scale) {
   await page.mouse.down();
   await page.waitForFunction(() => {
     const s = document.querySelector('#tabs [data-glass-selector]');
-    return +s.style.opacity === 1 && Math.abs(s.getBoundingClientRect().width - 125) < 0.15;
+    return +s.style.opacity === 1 && Math.abs(s.getBoundingClientRect().height - 78) < 0.05;
   });
   const bounds = await selector.boundingBox();
-  close(bounds.width, 125);
-  close(bounds.height, 73);
+  close(bounds.width, 78 + (109 - 64) * 1.054, 0.1);
+  close(bounds.height, 78, 0.1);
   await page.mouse.move(tx + 106, ty, { steps: 7 });
   await wait(page, 400);
   assert.equal(await buttons.nth(2).getAttribute('aria-pressed'), 'true');

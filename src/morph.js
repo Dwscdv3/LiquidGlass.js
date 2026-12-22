@@ -1,13 +1,14 @@
+import { clockFor } from './timeline.js';
 import { scaleOf, rimMetrics } from './metrics.js';
 import { clamp, makeMaps } from './optics.js';
 import { makeBackdrop, autoLens, backdropBlur } from './backdrop.js';
 import { Spring, anchoredAxis } from './motion.js';
-import { fadingSymbol } from './contact-light.js';
+import { fadingSymbol, projectContact } from './contact-light.js';
 import { PullDownMotion, verticalGrowth, verticalRoom } from './pull-down.js';
 import { retractField } from './retract-field.js';
+import { calloutField } from './callout.js';
 import { drawSymbol, projectSymbol } from './menu-symbol.js';
 import { element, reduceMotion } from './dom.js';
-import { white4x } from './white.js';
 import { cssContour, applyContour } from './contour.js';
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -151,6 +152,7 @@ export function morphFrame(from, to, amount, ink = amount, axes = {}) {
 export class MorphSurface {
   constructor(container, content, { speed = 1, onRest, cornerSmoothing = 0.55 } = {}) {
     this.smoothing = cornerSmoothing;
+    this.clock = clockFor(container);
     this.frame = element('div', 'lg-morph-frame');
     this.base = element('div', 'lg-morph-base');
     this.shine = element('div', 'lg-morph-shine');
@@ -178,9 +180,11 @@ export class MorphSurface {
     this.symbol.setAttribute('aria-hidden', 'true');
     this.symbol.style.cssText =
       'position:absolute;display:none;place-items:center;pointer-events:none;white-space:nowrap;line-height:1';
-    this.frame.append(this.shine, this.symbol);
+    this.frame.append(this.shine);
+    // Keep the returning caption in the same viewport space as its target.
+    // The shrinking lens has its own subpixel transform and raster origin.
+    container.append(this.symbol);
     this.container = container;
-    this.media = matchMedia('(dynamic-range: high)');
     this.reduced = reduceMotion();
     this.motion = new MenuMotion();
     this.progress = this.motion.progress;
@@ -198,7 +202,8 @@ export class MorphSurface {
         this.progress = this.motion.progress;
       }
       this.pull = pull;
-      this.hasSymbol = pull && !to.reveal && projectSymbol(trigger, this.symbol);
+      this.returnInk = pull && (!to.reveal || to.attached);
+      this.hasSymbol = this.returnInk && projectSymbol(trigger, this.symbol);
       this.symbol.style.display = 'none';
     }
     this.from = from;
@@ -223,6 +228,10 @@ export class MorphSurface {
   // in-place halfway through a morph jumps both near edges on that frame.
   // Retarget the source separately, retaining velocity on repeated reversals.
   landAt(rect) {
+    // A form may change both the text and the size of its trigger while
+    // the menu owns the glass. Project its current value on the way back.
+    if (this.returnInk) this.hasSymbol = projectSymbol(this.trigger, this.symbol);
+    this.handoff?.clearCoat();
     if (this.progress.x === 1 || this.reduced.matches) {
       this.landing = null;
       this.from = rect;
@@ -234,13 +243,14 @@ export class MorphSurface {
   }
   // Interpolate the boundary every frame. A small intermediate vector field
   // follows the changing aspect ratio instead of stretching the final map.
-  updateMaps(p, actual, dark) {
+  updateMaps(p, actual, dark, source, blend) {
     const index = Math.round(clamp(p, 0, 1) * 24);
     const vertical = this.pull ? index : Math.round(clamp(this.motion.height.x, 0, 1) * 24);
     const f = this.pull
       ? actual
       : morphFrame(this.from, this.to, index / 24, undefined, { height: vertical / 24 });
     const drop = f.drop > 0.012;
+    const tip = f.tip || 0;
     const w = Math.max(1, Math.round(f.w)),
       h = Math.max(1, Math.round(f.h));
     const settled = p === 1 && !this.progress.v && !this.edges;
@@ -248,46 +258,64 @@ export class MorphSurface {
     const measured = this.pull && !this.to.reveal && dark;
     const key = [
       dark,
+      blend,
       this.unit,
       devicePixelRatio,
       settled,
       warp,
+      tip,
+      tip && this.to.arrow,
       ...(this.pull
-        ? [w, h, Math.round(f.r * 2), drop, Math.round(f.drop * 32), Math.round(f.tail * 32), f.flip]
+        ? [
+            w,
+            h,
+            Math.round(f.r * 2),
+            drop,
+            Math.round(f.drop * 32),
+            Math.round(f.tail * 32),
+            f.flip,
+            f.up,
+          ]
         : [index, vertical, Math.round(w / 6), Math.round(h / 6)]),
     ].join('/');
     if (this.mapIndex === key) return;
     this.mapIndex = key;
-    const { span, power } = cssContour(w, h, f.r, this.smoothing);
+    const { span, power } = cssContour(w, h - tip, f.r, this.smoothing);
     const ratio = settled
       ? Math.min(dark ? 3 : 1.5, devicePixelRatio)
       : Math.min(drop ? 1.6 : 1, Math.sqrt(32000 / w / h));
-    const style = { dark, pull: measured, ...rimMetrics(this.unit) };
+    const style = { neutralRim: true, pull: measured && blend, ...rimMetrics(this.unit) };
     if (drop) {
       style.field = retractField(w, h, span, power, f);
-      style.key = 'drop';
+      style.key = 'drop/' + key;
+    } else if (tip) {
+      const arrow = (this.to.arrow * w) / this.to.width;
+      style.field = calloutField({ width: w, height: h - tip, tip, arrow, up: f.up }, { span, power });
+      style.key = 'tip/' + key;
     }
     // The measured dark surface blurs its input before refraction. Its
     // interior mask is only needed while the text lens is actually in use.
+    const bezel = Math.min(32, w / 3, h / 3);
     const maps = makeMaps(
       w,
       h,
       span,
-      Math.min(32, w / 3, h / 3),
+      source ? mix(Math.min(source.bezel, w / 2, h / 2), bezel, blend) : bezel,
       ratio,
       false,
       power,
       !measured || warp,
       style
     );
-    this.shine.style.background =
-      this.media.matches && !dark ? 'url("' + white4x + '") center/cover' : 'white';
+    this.shine.style.background = 'white';
     this.back.pane.style.maskSize = '100% 100%';
     this.back.pane.style.maskImage = maps.coverage ? 'url("' + maps.coverage + '")' : 'none';
     this.frost.style.display = measured ? 'none' : '';
     this.frost.style.maskImage = maps.frost ? 'url("' + maps.frost + '")' : 'none';
-    const reach = style.pull ? Math.min(43.65, 0.42 * Math.min(w, h)) : 22;
-    this.back(autoLens(), maps.vector, reach, 0, 1, w, h, dark && !style.pull, maps.coverage);
+    const reach = measured ? Math.min(43.65, 0.42 * Math.min(w, h)) : 22;
+    const floor = dark && (measured ? 1 - blend : 1);
+    this.back(autoLens(), maps.vector, reach, 0, 1, w, h, floor, maps.coverage);
+    this.reach = reach;
     this.filter = this.back.pane.style.backdropFilter.replace(/^none$/, '');
     // The rows already carry an animated focus filter. A second tiny blur
     // on the displacement lens stalls the first render on cold Chromium.
@@ -299,6 +327,15 @@ export class MorphSurface {
     const p = this.progress.x,
       f = this.motion.frame(this.from, this.to);
     const { frame, base, panel, front, back, shine } = this;
+    if (this.to.tip !== undefined) {
+      // Grow the arrow out of the same refracting contour. The contents
+      // occupy only the body and keep their normal layout through the lift.
+      f.tip = this.to.tip * smooth(0.44, 1, f.depth);
+      f.inkY += (this.destination.tip - f.tip) / 2;
+      this.viewport.style.top = (f.up ? 0 : f.tip) + 'px';
+      this.viewport.style.bottom = (f.up ? f.tip : 0) + 'px';
+      applyContour(this.viewport, cssContour(f.w, f.h - f.tip, f.r, this.smoothing));
+    }
     let scaleX = 1,
       scaleY = 1;
     if (this.drag) {
@@ -346,13 +383,43 @@ export class MorphSurface {
       (scaleX === 1 && scaleY === 1 ? '' : ' scale(' + scaleX + ',' + scaleY + ')');
     applyContour(frame, cssContour(w, h, f.r, this.smoothing));
     const dark = this.container.dataset.theme === 'dark';
-    const drop = f.drop > 0.012;
-    this.updateMaps(p, f, dark);
+    const custom = f.drop > 0.012 || !!f.tip;
+    // The closing shape reaches button size well before the DOM handoff.
+    // Change substrate with the glass depth, independently of ownership.
+    const source = this.to.attached && this.handoff?.glass?.options;
+    const blend = source ? smooth(0, 0.56, f.depth) : 1;
+    this.updateMaps(p, f, dark, source, blend);
+    base.style.setProperty('--lg-menu-mix', blend);
+    if (source) this.handoff.coat(back.pane, f.surface * (1 - blend));
     // The collapsing lobe has its own coverage, normal and reflection.
     // Never clip the ancestor of a sampled backdrop.
-    if (drop) frame.style.borderRadius = '0';
-    base.style.boxShadow = drop || dark ? 'none' : '';
-    if (this.pull && f.linger > 0.003 && dark) {
+    if (custom) frame.style.borderRadius = '0';
+    base.style.boxShadow = custom || dark ? 'none' : '';
+    base.style.setProperty('--lg-surface', f.surface);
+    if (source && f.linger > 0.003 && this.handoff.glass.size && this.handoff.glass.focus[2]) {
+      const { x, y, width, height } = this.from;
+      const contact = (this.contact ??= projectContact(this.viewport, true));
+      // Correct the overlap of the two light planes just like their
+      // undercoats. The calibrated symbol pulse can reach 84% opacity.
+      const exposure = +this.handoff.glass.glow.style.opacity;
+      const light = f.linger / Math.max(1e-5, 1 - exposure * f.source);
+      const w = width * 1.18,
+        h = height * 1.18;
+      contact.draw(
+        this.handoff.glass,
+        {
+          x: (x - f.x) * 0.65 + (width - w) / 2,
+          y: (y - f.y) * 0.65 + (height - h) / 2,
+          w,
+          h,
+        },
+        light
+      );
+    } else if (this.contact) {
+      this.contact.layer.remove();
+      this.contact = null;
+    }
+    if (this.pull && f.linger > 0.003 && dark && !source) {
       const { x, y, width, height } = this.from;
       const wash = (this.afterLight ??= fadingSymbol(this.viewport));
       wash.opacity = (0.365 * f.linger).toFixed(3);
@@ -363,47 +430,57 @@ export class MorphSurface {
     } else if (this.afterLight) this.afterLight.opacity = 0;
     const projected = this.hasSymbol && this.handoff?.ink && f.iconLight > 0;
     if (this.hasSymbol) drawSymbol(this.symbol, f, this.from, projected);
-    if (this.pull && !this.hasSymbol && f.dots) {
+    if (this.pull && !this.to.attached && !this.hasSymbol && f.dots) {
       const fallback = Math.max(0, (f.dots - 0.58) / 0.42);
       f.source = Math.max(f.source, fallback);
       f.surface = 1 - f.source;
     }
     this.onFrame?.(p);
-    frame.style.boxShadow = drop
+    frame.style.boxShadow = custom
       ? 'none'
       : '0 ' +
         (2 + 8 * f.depth) +
         'px ' +
         (14 + 26 * f.depth) +
         'px rgba(6,10,29,' +
-        (0.08 + 0.075 * f.depth) +
+        (0.08 + 0.075 * f.depth) * f.surface +
         ')';
     frame.style.visibility = p > 0 ? 'visible' : 'hidden';
-    if (this.handoff) this.handoff.fade(f.source, projected);
+    if (this.handoff) this.handoff.fade(f.source, projected, source ? f : null, this.from);
     else if (this.trigger) this.trigger.style.opacity = String(f.source);
-    back.pane.style.opacity = f.surface;
+    // Two half-opaque backdrops let a quarter of the unfiltered image
+    // through, briefly undoing the shadow lift. Once the lens reaches
+    // the dark button, keep coverage at 1 - s³ while its share s returns.
+    const s = dark && source && !f.depth && !f.linger && f.surface ? f.source : 0;
+    const coverage = 1 + s + s * s;
+    back.pane.style.opacity = f.surface * coverage;
     const measured = this.pull && !this.to.reveal && dark;
-    this.frost.style.opacity = measured ? 0 : f.surface * (0.06 + 0.94 * f.depth ** 2);
+    this.frost.style.opacity = measured ? 0 : f.surface * (0.06 * blend + 0.94 * f.depth ** 2);
     base.style.setProperty('--lg-depth', f.depth);
     back.resize(w, h);
-    back.gain(0.7 + 0.3 * f.depth);
+    const gain = 0.7 + 0.3 * f.depth;
+    // Exchange the extra coverage for less displacement, blur variance
+    // and saturation. The returning button has already applied saturation
+    // once to its share of the background.
+    back.gain(source ? mix(source.refraction / this.reach / coverage, gain, blend) : gain);
     // Leave a sharp refracted shoulder. The independently masked frost
     // smooths only the interior without wiping out the edge displacement.
     // Measured on four static open frames. Blur the *source* before
     // bending it, otherwise the narrow image at the rim disappears.
-    // As the diffuse menu wash clears, the compact control still has a
-    // neutral black floor (~25/255). Bring it back through the same lens
-    // and coverage mask, including the small lobe behind the returning icon.
-    const compact = measured ? 1 - smooth(0.34, 0.88, f.depth) : 0;
+    const compact = measured && !source ? 1 - smooth(0.34, 0.88, f.depth) : 0;
+    const blur = measured ? 2.25 + 2.7 * f.depth : 2.25;
+    const saturation = 1.18 + f.depth * 0.48;
+    const chroma = source ? source.saturation - 1 : 0;
+    const remaining = Math.max(0, 1 + chroma / (coverage * (1 + s * chroma)));
     const filter =
-      backdropBlur(measured ? 2.25 + 2.7 * f.depth : 2.25) +
+      backdropBlur(source ? mix(source.blur / Math.sqrt(coverage), blur, blend) : blur) +
       ' saturate(' +
-      (1.18 + f.depth * 0.48) +
+      (source ? mix(remaining, saturation, blend) : saturation) +
       ') ' +
       this.filter +
       (compact ? ' contrast(' + (1 - 0.204 * compact).toFixed(4) + ')' : '');
     back.pane.style.backdropFilter = filter;
-    shine.style.opacity = f.surface * (dark ? 0.97 : this.media.matches ? 0.48 : 0.9);
+    shine.style.opacity = f.surface * 0.97;
     panel.style.opacity = f.content;
     // Keep focus blur constant in screen space while the type magnifies.
     // Optical softness belongs to the scaled glyphs. Applying the inverse
@@ -448,19 +525,29 @@ export class MorphSurface {
   }
   wake() {
     if (this.raf) return;
-    this.time = performance.now();
-    this.raf = requestAnimationFrame((t) => this.tick(t));
+    this.time = this.clock.now();
+    this.raf = this.clock.frame((t) => this.tick(t));
   }
   tick(now) {
     this.raf = 0;
     if (this.lift) {
       const { until, face } = this.lift;
       if (now < until) {
-        this.raf = requestAnimationFrame((t) => this.tick(t));
+        this.raf = this.clock.frame((t) => this.tick(t));
         return;
       }
       const { x, y, width, height } = face.getBoundingClientRect();
-      if (width && height) this.from = { x, y, width, height, radius: Math.min(width, height) / 2 };
+      if (width && height) {
+        const source = this.from;
+        const scale = Math.min(width / source.width, height / source.height);
+        this.from = {
+          x,
+          y,
+          width,
+          height,
+          radius: Math.min(width / 2, height / 2, source.radius * scale),
+        };
+      }
       this.time = until;
       this.lift = null;
     }
@@ -495,10 +582,11 @@ export class MorphSurface {
     this.draw();
     if (!this.edges && this.progress.x === this.goal && !this.progress.v) {
       this.onRest?.(!!this.goal);
-    } else this.raf = requestAnimationFrame((t) => this.tick(t));
+    } else this.raf = this.clock.frame((t) => this.tick(t));
   }
   destroy() {
     cancelAnimationFrame(this.raf);
     this.frame.remove();
+    this.symbol.remove();
   }
 }

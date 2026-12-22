@@ -14,6 +14,8 @@
   "scripts": {
     "start": "node tools/serve.mjs",
     "build": "node tools/build.mjs",
+    "build:pages": "node tools/build.mjs --pages",
+    "verify:pages": "npm run build:pages && node tools/verify-pages.mjs",
     "test": "node --test test/*.test.mjs && npm run typecheck",
     "typecheck": "tsc --noEmit --strict --target ES2022 --module nodenext --lib ES2022,DOM,DOM.Iterable test/usage.ts",
     "format": "prettier --write \"src/*.{js,css,ts}\" \"demo/*.{js,css}\" \"tools/*.mjs\" \"test/*.{mjs,ts}\"",
@@ -28,7 +30,8 @@
     "verify:ui": "node tools/verify-components.mjs",
     "verify:menu": "node tools/verify-menu.mjs",
     "verify:album": "node tools/verify-album.mjs",
-    "verify:all": "npm run build && npm test && node tools/verify-all.mjs",
+    "verify:reports": "node tools/check-report.mjs && node tools/check-phone.mjs",
+    "verify:all": "npm run build && npm test && npm run verify:reports && node tools/verify-all.mjs",
     "benchmark:motion": "node tools/benchmark-motion.mjs",
     "benchmark:first": "node tools/benchmark-first-menu.mjs",
     "package:local": "npm run build && node tools/catalog.mjs && python tools/package.py"

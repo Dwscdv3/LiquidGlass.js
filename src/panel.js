@@ -36,6 +36,7 @@ export class PanelOptics {
       '--lg-panel-field',
       '--lg-panel-shape',
       '--lg-panel-span',
+      '--lg-panel-radius',
       '--lg-panel-mask',
       '--lg-panel-light',
       '--lg-panel-scroll',
@@ -81,7 +82,9 @@ export class PanelOptics {
     this.field.resize(w, h);
     if (this.key === key) return;
     this.key = key;
-    const { span, power } = cssContour(w, h, Math.min(36 * scale, w / 7, h / 3));
+    const radius = Math.min(36 * scale, w / 7, h / 3);
+    const { span, power } = cssContour(w, h, radius);
+    this.set('--lg-panel-radius', radius + 'px');
     this.set('--lg-panel-span', span + 'px');
     this.set('--lg-panel-shape', power === 2 ? 'round' : 'superellipse(' + Math.log2(power) + ')');
     const ratio = Math.min(
@@ -93,7 +96,7 @@ export class PanelOptics {
     // displacement almost disappears under the blurred translucent fill.
     const unit = this.sheet ? scale : 1;
     const maps = makeMaps(w, h, span, Math.min(24 * unit, h / 4), ratio, false, power, false, {
-      dark,
+      neutralRim: true,
       pull: dark && this.sheet,
       depth: 16.25 * unit,
       ...rimMetrics(scale),
@@ -296,7 +299,7 @@ export class SheetGesture {
     }
     if (this.raf) return;
     this.owner.optics.moving = true;
-    let last = performance.now();
+    let last = this.owner.clock.now();
     const tick = (now) => {
       const dt = clamp((now - last) / 1000, 0, 0.065);
       last = now;
@@ -313,10 +316,10 @@ export class SheetGesture {
         this.down.reset();
         this.raf = 0;
         this.owner.optics.moving = false;
-      } else this.raf = requestAnimationFrame(tick);
+      } else this.raf = this.owner.clock.frame(tick);
       this.paint();
       if (rest) this.owner.optics.refresh();
     };
-    this.raf = requestAnimationFrame(tick);
+    this.raf = this.owner.clock.frame(tick);
   }
 }

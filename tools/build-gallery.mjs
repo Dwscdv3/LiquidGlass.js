@@ -9,8 +9,10 @@ const app = '.worktrees/PERView',
 const read = (name) => readFile(join(src, name), 'utf8');
 const script = (text) => '<script>' + text.replace(/<\/script/gi, '<\\/script') + '</script>';
 function preview(fixture, illustrate) {
-  const off = new URLSearchParams(location.search).get('glass') === 'off';
+  const params = new URLSearchParams(location.search);
+  const off = params.get('glass') === 'off';
   const { art, data } = fixture(innerWidth < 600, illustrate);
+  if (params.get('overlay') === '1') data('/api/settings').settings.overlayInfo = true;
   const cache = new Map();
   window.galleryPhoto = (path) => {
     if (!cache.has(path))
@@ -48,7 +50,9 @@ function preview(fixture, illustrate) {
   };
   swap.textContent = off ? '体验玻璃' : '对比原版';
   swap.onclick = () => {
-    location.search = off ? '?glass=on' : '?glass=off';
+    params.set('glass', off ? 'on' : 'off');
+    params.set('overlay', document.body.classList.contains('overlay-info') ? '1' : '0');
+    location.search = params.toString();
   };
   document.addEventListener(
     'click',
@@ -94,7 +98,7 @@ html = html
     () =>
       `<body>
   <style>
-  #previewBar {user-select:none;font:12px/1.3 var(--ui-font);display:flex;align-items:center;gap:10px;padding:5px 14px;color:var(--muted);background:var(--panel);border-bottom:1px solid var(--line);flex:none}
+  #previewBar {user-select:none;font:12px/16px var(--ui-font);display:flex;align-items:center;gap:10px;padding:5px 14px;color:var(--muted);background:var(--panel);border-bottom:1px solid var(--line);flex:none}
   #previewSwap{margin-left:auto;flex:none;color:var(--accent);background:transparent;cursor:pointer;font:inherit;font-weight:550;border:0;border-radius:16px;padding:5px 9px}
   #previewSwap:hover{background:var(--panel-2)}
   </style>

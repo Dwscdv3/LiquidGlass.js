@@ -4,19 +4,18 @@ import {
   checkToolbar,
   checkScope,
   checkBlur,
+  checkGalleryEdge,
+  checkScale,
   checkGridTrack,
   checkSelection,
 } from './gallery-checks.mjs';
 import { chromium } from 'playwright';
-import { galleryFixture } from './gallery-fixture.mjs';
-import { readFile, mkdir } from 'node:fs/promises';
+import { galleryFixture, galleryOrigin as origin, routeGallery } from './gallery-fixture.mjs';
+import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-const dir = '.worktrees/PERView/web',
-  out = '.test-output';
+const out = '.test-output';
 await mkdir(out, { recursive: true });
-const types = { html: 'text/html', css: 'text/css', js: 'application/javascript', svg: 'image/svg+xml' };
-const origin = 'http://gallery.test';
 const channels = process.argv.slice(2);
 if (!channels.length) channels.push('chrome', 'msedge');
 const debug = channels.includes('inspect');
@@ -36,9 +35,7 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         serviceWorkers: 'block',
       });
       const fixture = galleryFixture(width < 550);
-      const media = [];
-      const errors = [],
-        paths = new Map();
+      const errors = [];
       const prefix = join(out, channel + '-gallery-' + width + '-');
       const shot = async (name) => {
         await page.waitForTimeout(500);
@@ -49,30 +46,7 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
       page.on('console', (msg) => {
         if (msg.type() === 'error') errors.push(msg.text().slice(0, 180));
       });
-      await page.route('**/*', async (route) => {
-        const req = route.request(),
-          url = new URL(req.url()),
-          path = url.pathname;
-        // Sidebar avatar HEAD/GET jobs continue independently after the grid renders.
-        if (!['GET', 'HEAD'].includes(req.method()) || /^\/api\/(thumb|full|media)\/\d+/.test(path))
-          media.push([req.method(), path]);
-        if (url.origin !== origin) {
-          errors.push('external ' + url.origin);
-          return route.abort();
-        }
-        if (/^\/api\/(avatar|thumb|full)\/\d+/.test(path))
-          return route.fulfill({ contentType: types.svg, body: fixture.art(path) });
-        if (path.startsWith('/api/')) {
-          paths.set(path, (paths.get(path) || 0) + 1);
-          return route.fulfill({ json: fixture.data(url.href, req.method(), req.postData()) });
-        }
-        const name = path === '/' ? 'index.html' : path.slice(1);
-        if (!/^[\w.-]+\.(js|html|css|svg)$/.test(name)) return route.abort();
-        return route.fulfill({
-          contentType: types[name.split('.').at(-1)] + ';charset=utf-8',
-          body: await readFile(join(dir, name)),
-        });
-      });
+      const { media, paths } = await routeGallery(page, fixture, errors);
       const at = (selector) => page.locator(selector).first(),
         click = (selector) => at(selector).click();
       try {
@@ -144,8 +118,10 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
           assert.equal(await page.locator('[data-liquid-glass]').count(), 0);
           await click('#btnView');
           assert.ok(await at('#viewPopover').isVisible());
+          assert.equal(await at('#glassScaleField').isVisible(), false);
           assert.equal(await at('#glassTintField').isVisible(), false);
           assert.equal(await at('#glassBlurField').isVisible(), false);
+          assert.equal(await at('#glassEdgeField').isVisible(), false);
           await click('#btnView');
           assert.equal(await at('#viewPopover').isVisible(), false);
           continue;
@@ -329,10 +305,17 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
             };
             const menu = '.lg-menu-layer:popover-open';
             const pop = el('#viewPopover');
+            const open = !!pop.closest(menu);
+            if (!open)
+              return {
+                open,
+                opacity: +getComputedStyle(el('#btnView')).opacity,
+                viewAlpha: alpha('#btnView > [data-liquid-glass]'),
+              };
             return {
               value: +el('#glassTint').value,
               stored: localStorage.getItem(key),
-              open: pop.closest(menu) !== null,
+              open,
               label: el('#glassTint').getAttribute('aria-valuetext'),
               disabled: el('#glassTint').disabled,
               fillAlpha: [
@@ -340,7 +323,6 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
                 '.glass-tint-sample > [data-liquid-glass]',
                 menu + ' .lg-morph-base > span',
                 '.side',
-                '#btnView > [data-liquid-glass]',
                 '.toolbar .lg-search > [data-liquid-glass]',
                 '.toolbar .lg-picker-button > [data-liquid-glass]',
               ].map(alpha),
@@ -352,10 +334,22 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
               ),
             };
           }, storageKey);
+        // While the menu owns the glass the hidden button's coating has
+        // zero coverage. Measure the actual button after each return.
+        const returnedView = async () => {
+          await esc();
+          const closed = await state();
+          assert(!closed.open && closed.opacity === 1);
+          await click('#btnView');
+          await waitOpen('#viewPopover');
+          await tint.scrollIntoViewIfNeeded();
+          return closed.viewAlpha;
+        };
         await tint.scrollIntoViewIfNeeded();
         const initial = await state();
         assert.equal(initial.value, 50);
         assert.deepEqual(initial.optics, [40, 40]);
+        const initialView = await returnedView();
         const box = await tint.boundingBox();
         // The water lens follows the finger. The storage write is deferred.
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -368,13 +362,18 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         await tint.press('Home');
         const clear = await state();
         if (width === 1536) await shot('tint-clear');
+        const clearView = await returnedView();
         await tint.press('End');
         const heavy = await state();
         if (width === 1536) await shot('tint-full');
+        const heavyView = await returnedView();
         assert(clear.open && heavy.open && clear.value === 0 && heavy.value === 100);
         assert(clear.label.includes('通透') && heavy.label.includes('浓郁'));
-        for (let i = 0; i < initial.fillAlpha.length; i++) {
-          const samples = [clear, initial, heavy].map((s) => s.fillAlpha[i]);
+        const coatings = initial.fillAlpha.map((_, i) =>
+          [clear, initial, heavy].map((s) => s.fillAlpha[i])
+        );
+        coatings.push([clearView, initialView, heavyView]);
+        for (const [i, samples] of coatings.entries()) {
           assert(
             samples[0] + 18 < samples[1] && samples[1] + 18 < samples[2],
             `${width} tint ${i}: ${samples}`
@@ -401,12 +400,12 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
           await page.waitForFunction(() => !document.querySelector('#glassTint').disabled);
           assert.equal((await state()).value, 51);
         }
-        if (width >= 1200) await checkBlur(page);
-        console.log(
-          'gallery tint',
-          width,
-          [clear, initial, heavy].map((s) => s.fillAlpha)
-        );
+        if (width >= 1200) {
+          await checkBlur(page);
+          await checkGalleryEdge(page);
+          await checkScale(page);
+        }
+        console.log('gallery tint', width, coatings);
         await click('#optRatio [data-v="1:1"]');
         assert.equal(await at('#optRatio [data-v="1:1"]').getAttribute('aria-pressed'), 'true');
         assert.equal(await at('#optRatio .on').getAttribute('data-v'), '1:1');
@@ -521,7 +520,12 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         assert.ok(await at('.grid-wrap').evaluate((e) => e.scrollTop > 500));
         await shot('scroll');
         assert.ok(await at('.toolbar').evaluate((e) => e.hasAttribute('data-over-art')));
-        assert.equal(await at('.toolbar > .lg-scroll-edge').evaluate((el) => el.style.opacity), '1');
+        assert.equal(
+          await at('.toolbar > .lg-scroll-edge').evaluate((el) =>
+            el.style.getPropertyValue('--lg-edge-progress')
+          ),
+          '1'
+        );
         assert.equal(
           await at('.toolbar > .lg-scroll-edge').evaluate((el) => getComputedStyle(el).backdropFilter),
           'none'

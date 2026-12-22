@@ -8,6 +8,17 @@ import { PNG } from 'pngjs';
 
 const clips = JSON.parse(await readFile('demo/phone-data.json', 'utf8'));
 clips.tabs = JSON.parse(await readFile('demo/phone-tab.json', 'utf8'));
+const swatches = JSON.parse(await readFile('demo/phone-crest.json', 'utf8'));
+const recorded = JSON.parse(await readFile('demo/phone-color.json', 'utf8')).crests[1];
+// The table displays rounded RGB but compares the unrounded channels.
+// Compare every row to the saved survey, including background and crest.
+function expectedDeltas(edge) {
+  const { background, crest } = recorded[edge];
+  const { off, base, neutral, on } = swatches[edge];
+  return [background, off, base, neutral, on, crest].map(([r, g, b]) =>
+    (edge === 'left' ? b - r : g - (r + b) / 2).toFixed(1)
+  );
+}
 const { server, url } = await serve();
 const local = pathToFileURL(resolve('dist/LiquidGlass-phone.html')).href;
 await mkdir('.test-output', { recursive: true });
@@ -404,15 +415,14 @@ async function verify(browser, key, offline) {
   assert.equal(await p.locator('#crestTable tbody tr').count(), 6);
   const diffs = () => p.locator('#crestTable tbody td:last-child').allTextContents();
   const leftDiff = await diffs();
-  assert.equal(leftDiff[1], '2.5');
-  assert.equal(leftDiff[3], '58.9');
-  assert.equal(leftDiff[4], '72.2');
-  assert.equal(leftDiff[5], '72.7');
+  assert.deepEqual(leftDiff, expectedDeltas('left'));
+  assert(+leftDiff[1] < 3 && +leftDiff[3] > 55 && Math.abs(+leftDiff[4] - +leftDiff[5]) < 1.5);
   const crestBlock = p.locator('#crestExperiment');
   await crestBlock.screenshot({ path: tag + '-crest.png' });
   await p.click('#edgePick [data-edge="1"]');
   assert.equal(await crestBlock.locator('[data-edge="1"]').getAttribute('aria-pressed'), 'true');
   const bottomDiff = await diffs();
+  assert.deepEqual(bottomDiff, expectedDeltas('bottom'));
   assert(+bottomDiff[1] > 65 && +bottomDiff[4] < 1 && +bottomDiff[5] < 0);
   await crestBlock.locator('[data-edge="0"]').click();
   assert.deepEqual(await diffs(), leftDiff);

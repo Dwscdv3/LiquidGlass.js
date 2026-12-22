@@ -1,3 +1,4 @@
+import { clockFor } from './timeline.js';
 import { glassFor, LiquidGlass } from './glass.js';
 
 let id = 0;
@@ -52,6 +53,7 @@ export class Enhancement {
   constructor(host) {
     if (!(host instanceof HTMLElement)) throw TypeError('An HTMLElement is required');
     this.host = host;
+    this.clock = clockFor(host);
     this.events = new AbortController();
     this.undo = [];
     this.dead = false;

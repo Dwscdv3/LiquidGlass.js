@@ -93,7 +93,7 @@ test('a quick press eases in, rebounds once visibly, then settles exactly', () =
   const lens = new Spring();
   assert.ok(lens.step(1, 0.066, 102, 1) > 0.99);
   assert.ok(lens.step(0, 0.4, 18, 1) < 0.01);
-  assert.deepEqual(selectorGeometry, { bar: 64, rest: 56, held: 73, extra: 16 });
+  assert.deepEqual(selectorGeometry, { bar: 64, rest: 56, held: 78 });
 });
 
 test('a live drag grows along one axis and brings the trailing edge back to rest', () => {

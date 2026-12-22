@@ -1,5 +1,7 @@
 // A self-contained, synthetic data set for local tests. No application server,
 // real accounts, production images or third-party network calls are involved.
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { landscape } from '../demo/landscape.js';
 export function galleryFixture(narrow = false, art = landscape) {
   const labels = [
@@ -178,4 +180,45 @@ export function galleryFixture(narrow = false, art = landscape) {
   }
 
   return { data, art };
+}
+
+export const galleryOrigin = 'http://gallery.test';
+export const galleryWeb = '.worktrees/PERView/web';
+const types = { html: 'text/html', css: 'text/css', js: 'application/javascript', svg: 'image/svg+xml' };
+
+// Intercept the entire page, including the UI and media requests. There is
+// no fallback to a running application or to external network resources.
+export async function routeGallery(
+  page,
+  fixture,
+  errors,
+  readAsset = (name) => readFile(join(galleryWeb, name))
+) {
+  const media = [];
+  const paths = new Map();
+  await page.route('**/*', async (route) => {
+    const req = route.request(),
+      url = new URL(req.url()),
+      path = url.pathname;
+    // Sidebar avatar HEAD/GET jobs continue independently after the grid renders.
+    if (!['GET', 'HEAD'].includes(req.method()) || /^\/api\/(thumb|full|media)\/\d+/.test(path))
+      media.push([req.method(), path]);
+    if (url.origin !== galleryOrigin) {
+      errors.push('external ' + url.origin);
+      return route.abort();
+    }
+    if (/^\/api\/(avatar|thumb|full)\/\d+/.test(path))
+      return route.fulfill({ contentType: types.svg, body: fixture.art(path) });
+    if (path.startsWith('/api/')) {
+      paths.set(path, (paths.get(path) || 0) + 1);
+      return route.fulfill({ json: fixture.data(url.href, req.method(), req.postData()) });
+    }
+    const name = path === '/' ? 'index.html' : path.slice(1);
+    if (!/^[\w.-]+\.(js|html|css|svg)$/.test(name)) return route.abort();
+    return route.fulfill({
+      contentType: types[name.split('.').at(-1)] + ';charset=utf-8',
+      body: await readAsset(name),
+    });
+  });
+  return { media, paths };
 }

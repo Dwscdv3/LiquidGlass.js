@@ -9,7 +9,7 @@ try {
   await browsers(async (browser, key) => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
     page.setDefaultTimeout(8000);
-    await page.goto(url);
+    await page.goto(url + '/#lab');
     await page.click('button[data-scene="2"]');
     const result = await page.evaluate(async () => {
       const surface = document.querySelector('#surface');

@@ -6,6 +6,7 @@ import { projectedErrors, dotErrors } from '../test/press-metrics.mjs';
 // reference values are manual annotations, not pixels copied from the videos.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { materialShifts } from './continuity-scenes.mjs';
 import { menuErrors, previousFrames, referenceFrames } from '../test/menu-reference.mjs';
 import { measureContact } from '../test/measure-contact.mjs';
 import { compareToolbar, followError, pushError } from '../test/toolbar-metrics.mjs';
@@ -63,18 +64,97 @@ function axisRow(label, probe) {
   row(label, ...coords.map((v) => fixed(v, 3)), fixed(vectorPeak(probe), 3));
 }
 axisRow('旧版 Chrome 合成', data.previousVectorChrome);
+const lights = {
+  '#wide': '长条按钮',
+  '#dot': '独立圆钮',
+  '.lg-search': '宽搜索框',
+  '#group': '融球分组',
+  '#plain': '玻璃容器',
+  '.lg-switch': '开关轨道',
+  '.lg-range': '连续滑块',
+  '.lg-tabs': '标签栏',
+  '.lg-stepper': '步进器',
+  '.lg-action': '表单按钮',
+  '.lg-text': '普通文本框',
+};
 for (const [id, label] of [
   ['chrome', 'Chrome'],
   ['edge', 'Edge'],
   ['chrome-experimental', 'Chrome 实验'],
 ]) {
-  const { vector, gallery, edges, ripple } = data.browsers[id];
+  const { vector, gallery, edges, ripple, cards } = data.browsers[id];
   for (const probe of Object.values(vector)) assert(vectorPeak(probe) < 0.75);
   axisRow(label + ' 实际合成', vector.windows);
   row(
     label + ' 强制色域',
     ...['srgb', 'display-p3-d65', 'hdr10', 'rec2020'].map((k) => fixed(vectorPeak(vector[k]), 3))
   );
+  // The flash is confined to the pressed face. The resting neutral
+  // reflection must not emit permanent extended-range white in light mode.
+  for (const capture of Object.values(cards)) {
+    assert(capture.hdr && capture.dpr === 1 && capture.version === gallery.version);
+    assert.equal(capture.experimental, id === 'chrome-experimental');
+  }
+  for (const [kind, names] of [
+    ['buttons', ['primary', 'favorite']],
+    ['group', ['label', 'plus']],
+  ]) {
+    const points = cards[kind].samples;
+    for (const name of names) {
+      const level = (theme, stage) => points[[theme, name, stage].join('-')];
+      for (const stage of ['idle', 'press', 'hold', 'end']) {
+        const a = level('dark', stage),
+          b = level('light', stage);
+        assert(Math.abs(a.rim - b.rim) < (kind === 'group' ? 15 : 6));
+        assert(Math.abs(a.interior - b.interior) < 12);
+      }
+      for (const theme of ['light', 'dark']) {
+        const idle = level(theme, 'idle');
+        assert(idle.peak <= 102);
+        assert(Math.abs(idle.mean - level(theme, 'end').mean) < 1);
+        for (const stage of ['press', 'hold']) {
+          const held = level(theme, stage);
+          assert(held.interior > 110 && held.interior > idle.interior + 10 && held.rim > idle.rim + 10);
+        }
+      }
+    }
+    const control = kind === 'buttons' ? 'favorite' : 'label';
+    const sample = (theme, stage) => points[[theme, control, stage].join('-')];
+    row(
+      label + (kind === 'buttons' ? ' 普通按钮' : ' 融合按钮'),
+      ...['light', 'dark'].flatMap((theme) =>
+        [
+          sample(theme, 'idle').rim,
+          sample(theme, 'press').rim,
+          sample(theme, 'press').interior,
+          sample(theme, 'hold').interior,
+        ].map((v) => fixed(v))
+      )
+    );
+  }
+  const continuity = cards.continuity.samples;
+  const pairs = Object.keys(continuity).filter((key) => key.endsWith('-before'));
+  assert.equal(pairs.length, 20);
+  const jump = (key, prop) =>
+    Math.abs(continuity[key][prop] - continuity[key.replace(/before$/, 'after')][prop]);
+  for (const key of pairs) {
+    assert(jump(key, 'mean') < 1 && jump(key, 'interior') < 8 && jump(key, 'rim') < 5);
+  }
+  const worst = (name, prop = 'mean') =>
+    fixed(
+      Math.max(
+        ...pairs.filter((k) => !name || k.endsWith('-' + name + '-before')).map((k) => jump(k, prop))
+      ),
+      3
+    );
+  row(
+    label + ' 收尾亮度',
+    ...['actions', 'merge', 'split', 'cancel', ''].map((k) => worst(k)),
+    worst('', 'rim')
+  );
+  const patches = materialShifts(continuity);
+  assert(patches.every((d) => d < 3));
+  row(label + ' 底色变化', ...patches.map((d) => fixed(d, 3)));
   const g = gallery.samples;
   assert(gallery.hdr && gallery.lightLinked && gallery.darkLinked);
   assert.equal(gallery.experimental, id === 'chrome-experimental');
@@ -88,7 +168,10 @@ for (const [id, label] of [
     assert(v('outer-release').mean > v('outer-pressed').mean);
     assert(Math.abs(v('outer-settled').mean - v('outer').mean) < 1);
   }
-  assert(g['light-rim-50'].rim > 102 && g['dark-pressed'].interior > 102);
+  const idleLevel = [0, 50, 100].map((n) => g['light-rim-' + n]);
+  assert(idleLevel.every((v) => v.rim > 0 && v.rim <= 101 && v.extended === 0));
+  assert(idleLevel[0].rim < idleLevel[1].rim && idleLevel[1].rim < idleLevel[2].rim);
+  assert(g['light-pressed'].rim > 102 && g['dark-pressed'].interior > 102);
   assert(g['dark-label-lit'].peak > 102 && g['dark-label-lit'].peak > g['dark-label'].peak);
   assert(Math.abs(g['dark-label-settled'].peak - g['dark-label'].peak) < 1);
   assert(g['dark-spot'].mean > g['dark-menu'].mean * 1.3);
@@ -134,30 +217,34 @@ for (const [id, label] of [
     assert.equal(e.layout[1].phys[1], 60 * e.dpr);
     assert(e.changed.every((c) => c.err <= 1));
   }
-  assert(Object.keys(ripple).length >= 13);
+  assert.deepEqual(Object.keys(ripple).sort(), Object.keys(lights).sort());
   for (const { held, early, mid, end } of Object.values(ripple)) {
     assert(
       held.visible &&
+        early.visible &&
+        mid.visible &&
+        !end.visible &&
         early.r > held.r &&
         mid.r > early.r &&
         mid.alpha > 0 &&
         mid.alpha < early.alpha &&
+        early.alpha < held.alpha &&
         end.alpha === 0
     );
   }
 }
-for (const [name, sel] of [
-  ['长条按钮', '#wide'],
-  ['独立圆钮', '#dot'],
-  ['宽搜索框', '.lg-search'],
-  ['融球分组', '#group'],
-  ['开关轨道', '.lg-switch'],
-  ['连续滑块', '.lg-range'],
-  ['分段选择', '.lg-segment'],
-  ['标签栏', '.lg-tabs'],
-]) {
+// The optical measurements and the light measurements both have a tab bar row.
+const start = table.findIndex((r) => r[1] === '按住半径');
+assert.deepEqual(table[start], ['控件', '按住半径', '80 ms 半径', '144 ms 半径', '320 ms 光照强度']);
+let next = start + 2;
+for (const [sel, name] of Object.entries(lights)) {
   const { held, early, mid, end } = chrome.ripple[sel];
-  row(name + ' 光场', ...[held.r, early.r, mid.r].map((r) => fixed(r, 1)), fixed(end.alpha, 2));
+  assert.deepEqual(table[next++], [
+    name,
+    ...[held.r, early.r, mid.r].map((r) => fixed(r, 1)),
+    fixed(end.alpha, 2),
+  ]);
+  checked++;
 }
 const current = chrome.menu[1].trajectory;
 for (const [key, label] of Object.entries({

@@ -1,7 +1,7 @@
+import { clearWash } from './settings.js';
 import { rimMetrics } from './metrics.js';
 import { autoLens, makeBackdrop } from './backdrop.js';
 import { clamp } from './optics.js';
-import { white4x } from './white.js';
 import { watchTheme } from './theme.js';
 import { paintFusion, fusionField, fusionContour, join } from './fusion.js';
 
@@ -46,7 +46,7 @@ export function fusionImages(
     spacing,
     bezel,
     smoothing,
-    dark,
+    true, // use the measured neutral crest in both themes
     moving,
     rimMetrics(unit)
   );
@@ -58,10 +58,11 @@ export function fusionImages(
 }
 
 // Keep the crest inside the backdrop filter for both fused controls and
-// toolbars. CSS remains the fallback and carries the light-theme HDR rim.
+// toolbars. Light glass and non-SVG fallbacks use the same mask on white.
 export function fusionRim(back, foreground, lens, dark, mask) {
   const shared = dark && lens === 'svg';
   back.rim(shared ? mask : null, 1);
+  foreground.style.background = 'white';
   foreground.style.display = shared ? 'none' : 'block';
   if (!shared) foreground.style.maskImage = 'url("' + mask + '")';
 }
@@ -166,30 +167,24 @@ export class FusionSurface {
     this.rim = layer(root);
     this.linked = linked;
   }
-  render(w, h, shapes, unit, group) {
-    const { dark, media, peak, spacing, refraction, blur, smoothing, bezelWidth } = group;
-    const hdr = media.matches && !dark;
-    if (this.hdr !== hdr || this.dark !== dark) {
-      this.hdr = hdr;
+  render(w, h, shapes, unit, group, moving = false) {
+    this.width = w;
+    this.height = h;
+    const { dark, spacing, refraction, blur, smoothing, bezelWidth } = group;
+    if (this.dark !== dark) {
       this.dark = dark;
       this.shadow.style.background = dark ? 'rgba(0,0,0,.34)' : 'rgba(16,19,33,.12)';
-      const fill = dark
-        ? autoLens() === 'svg'
-          ? 'transparent'
-          : '#36363675'
-        : 'linear-gradient(120deg,#fff3,#ffffff0f,#ffffff28)';
+      const fill = dark ? (autoLens() === 'svg' ? 'transparent' : '#36363675') : clearWash;
       if (this.fill) this.fill.style.background = 'var(--lg-fusion-fill,' + fill + ')';
       else this.backdrop.pane.style.background = fill;
-      this.rim.style.background = hdr ? 'url("' + white4x + '") center/cover' : 'white';
-      this.rim.style.opacity = hdr ? peak / 4 : 1;
     }
-    const key = JSON.stringify([w, h, unit, devicePixelRatio, this.dark, spacing, shapes]);
+    const key = JSON.stringify([w, h, unit, devicePixelRatio, this.dark, spacing, moving, shapes]);
     if (this.key === key) return;
     this.key = key;
     let maps = this.maps.get(key);
     if (maps) this.maps.delete(key);
     else {
-      maps = fusionImages(w, h, shapes, spacing, bezelWidth, smoothing, this.dark, false, unit);
+      maps = fusionImages(w, h, shapes, spacing, bezelWidth, smoothing, this.dark, moving, unit);
       maps.cost = maps.coverage.length + maps.mask.length + maps.vector.length;
       this.cachedSize += maps.cost;
     }
@@ -206,6 +201,25 @@ export class FusionSurface {
     if (this.fill) this.fill.style.maskImage = this.shadow.style.maskImage;
     this.outside.style.maskImage = 'linear-gradient(#000 0 0),url("' + coverage + '")';
     fusionRim(this.backdrop, this.rim, lens, this.dark, mask);
+  }
+  fade(level) {
+    const alpha = level === 1 ? '' : String(level);
+    this.backdrop.pane.style.opacity = this.rim.style.opacity = this.outside.style.opacity = alpha;
+    if (this.fill) this.fill.style.opacity = alpha;
+  }
+  // Match the shared coverage in a member's own (pre-transform) space.
+  // The luminance channel gates just the specular line at the neck.
+  clipCrest(crest, { x, y, w, h, matrix }) {
+    if (!crest || crest.style.display === 'none') return;
+    const [sx, , , sy, tx, ty] = matrix ?? [1, 0, 0, 1, 0, 0];
+    const left = x + ((1 - sx) * w) / 2 + tx;
+    const top = y + ((1 - sy) * h) / 2 + ty;
+    const style = crest.style;
+    style.maskImage = 'var(--lg-crest),' + this.shadow.style.maskImage;
+    style.maskSize = '100% 100%, ' + this.width / sx + 'px ' + this.height / sy + 'px';
+    style.maskPosition = '0 0, ' + -left / sx + 'px ' + -top / sy + 'px';
+    style.maskMode = 'alpha, luminance';
+    style.maskComposite = 'intersect';
   }
   destroy() {
     this.maps.clear();

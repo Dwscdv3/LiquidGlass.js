@@ -6,7 +6,7 @@ import { accentPose } from './phone-button.js';
 import { clamp } from '../src/optics.js';
 import { smooth } from '../src/trajectory.js';
 import { appExample } from './phone-tabs.js';
-import { dropletCurve } from './phone-droplet.js';
+import { dropletCurve, selectorCurve } from './phone-droplet.js';
 import { barReplay, menuSpot, sample } from './phone-toolbar.js';
 
 const $ = (id) => document.getElementById(id);
@@ -378,7 +378,9 @@ function seekControls(name, t, cues) {
         clamp(0.5 + sample(cues.contactLight, t * 600, col) / (3 * size), 0, 1);
       accent.feedback.present(state, focus(3, w * m[0]), focus(4, h * m[3]));
     } else accent.feedback.present(state, 0.5, 0.5);
-    ui.get($('hosts')).contact();
+    // Seeking presents the measured pose without a pointer event.
+    // Recompute the same live connections used for a real press.
+    ui.get($('hosts')).refresh();
     return;
   }
   const segment = name === 'segment';
@@ -390,14 +392,17 @@ function seekControls(name, t, cues) {
   const fraction = (time) =>
     (1 - smooth(start, data[0][0] / 600, time)) * initial +
     smooth(start, data[0][0] / 600, time) *
-      ((sample(data, time * 600) - (segment ? 418 : 166)) / (segment ? 503 : 1006));
+      // The captured track includes both 11 pt caps beyond centre travel.
+      ((sample(data, time * 600) - (segment ? 418 : 199)) / (segment ? 503 : 940));
   const at = fraction(t);
-  const strain = sample(dropletCurve(data, segment), t * 600);
+  const curve = segment ? selectorCurve(data) : dropletCurve(data, false);
+  const strain = sample(curve, t * 600);
+  const speed = sample(curve, t * 600, 2);
   if (segment) {
     halt(seg, 'frame');
     seg.pressure.reset(down);
     seg.position.reset(clamp(at, -0.18, 1.18) * down + Math.round(limit(at)) * (1 - down));
-    seg.droplet.reset(strain);
+    seg.droplet.reset(strain, speed);
     seg.mark((seg.selected = Math.round(limit(at))));
     seg.paint();
   } else {
@@ -405,7 +410,7 @@ function seekControls(name, t, cues) {
     $('rate').value = String(Math.round(limit(at) * 100));
     slider.lift.reset(down);
     slider.position.reset((slider.target = limit(at)));
-    slider.droplet.reset(strain);
+    slider.droplet.reset(strain, speed);
     slider.paint();
     bitrate();
   }

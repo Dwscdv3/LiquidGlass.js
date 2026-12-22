@@ -223,8 +223,7 @@ async function verifySearch(browser, key) {
     await p.goto(url + '/test/blank.html');
     await p.addStyleTag({ url: url + '/src/liquid-glass.css' });
     await p.addStyleTag({
-      content:
-        'body{padding:48px;background:#171820;color:white;font-size:16px} form{width:calc(320px * var(--lg-scale));}',
+      content: 'body{padding:48px;background:#171820;color:white;font-size:16px}',
     });
     await p.evaluate(async () => {
       const { GlassSearch } = await import('/src/liquid-glass.js');
@@ -232,8 +231,11 @@ async function verifySearch(browser, key) {
         '<form><input type="search" value="abcdefghijklmnopqrstuv" name="term" aria-label="Search"></form>';
       const form = document.forms[0];
       window.initial = form.cloneNode(true);
-      window.mount = (unit) => {
-        form.style.setProperty('--lg-scale', unit);
+      window.mount = (unit, length = 320) => {
+        // Serialize fixture sizing as one attribute. Removing unflushed
+        // CSSOM edits in Chromium can otherwise leave style="" even on
+        // a plain form, breaking the strict DOM comparison after teardown.
+        form.setAttribute('style', '--lg-scale:' + unit + ';width:' + length * unit + 'px');
         const input = form.querySelector('input');
         const s = (window.search = new GlassSearch(input, { tokens: true, theme: 'dark' }));
         window.boxes = () =>
@@ -258,8 +260,7 @@ async function verifySearch(browser, key) {
     ]) {
       await p.evaluate(
         ([u, length, height]) => {
-          mount(u);
-          document.forms[0].style.width = length * u + 'px';
+          mount(u, length);
           Object.assign(search.shell.style, { height: height * u + 'px', minHeight: '0' });
         },
         [u, length, height]

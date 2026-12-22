@@ -98,9 +98,6 @@ button svg:not(.dots) {
   line-height: 16px;
   font-weight: 400;
 }
-#notes .lg-nav-bar .lg-back svg {
-  stroke-width: 2.7;
-}
 #edit,
 #usb {
   width: 66px;
@@ -666,9 +663,9 @@ body[data-crop='accent'] #result {
 #preferences .lg-control.lg-range {
   height: 38px;
   vertical-align: top;
-  width: calc(100% + 36px);
+  width: calc(100% + 14px);
   max-width: none;
-  margin: 0 -18px;
+  margin: 0 -7px;
 }
 #preferences .lg-segment button {
   font-size: 13px;
@@ -877,9 +874,10 @@ html[data-paper='light'] #hosts #addHost {
 }
 #appBar [data-lg-rail] button {
   font-size: 10px;
-  gap: 3px;
 }
 #appBar [data-lg-rail] button svg {
+  width: 26px;
+  height: 26px;
   fill: currentColor;
 }
 #appBar [data-lg-rail] button[aria-pressed='true'] {

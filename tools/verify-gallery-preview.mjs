@@ -1,14 +1,84 @@
 import { chromium } from 'playwright';
+import { PNG } from 'pngjs';
+import {
+  checkGridOffsets,
+  checkOverlayScroll,
+  checkScale,
+  checkGalleryEdge,
+} from './gallery-checks.mjs';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 const url = pathToFileURL('dist/ColorGallery-preview.html').href;
+// A valid computed clip is insufficient. At fractional scale Chromium
+// can composite the *whole* strip, including the gaps between cards.
+async function checkTagMask(browser, channel, dpr) {
+  const page = await browser.newPage({
+    viewport: { width: 1678, height: 907 },
+    deviceScaleFactor: dpr,
+    colorScheme: 'light',
+    offline: true,
+  });
+  try {
+    await page.goto(url + '?overlay=1');
+    const row = page.locator('.grid[data-tag-blur] .grid-row:has(.card-tag)').first();
+    await row.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await page.addStyleTag({
+      content: `
+    .grid .card .card-bm, .grid .frame img {visibility:hidden!important}
+    .grid .frame {background:repeating-linear-gradient(90deg,#fff 0 3px,#000 3px 6px)!important}
+    .grid .card {transition:none!important}
+  `,
+    });
+    await page.waitForFunction(() => {
+      const first = document.querySelector('.grid[data-tag-blur] .grid-row:has(.card-tag)');
+      return first && parseFloat(getComputedStyle(first, '::before').height) > 0;
+    });
+    const tags = await row
+      .locator('.card-tag')
+      .evaluateAll((elements) => elements.map((tag) => tag.getBoundingClientRect().toJSON()));
+    assert(tags.length > 1);
+    // At fractional DPR, a cropped browser capture can shift the strip by a
+    // physical pixel. Take the viewport and sample the tag rows in device space.
+    const top = Math.floor((Math.min(...tags.map((tag) => tag.top)) - 4) * dpr);
+    const bottom = Math.ceil((Math.max(...tags.map((tag) => tag.bottom)) + 4) * dpr);
+    const take = async (name) => {
+      await page.waitForTimeout(180);
+      return PNG.sync.read(
+        await page.screenshot({
+          path: '.test-output/' + channel + '-gallery-tags-' + dpr + '-' + name + '.png',
+        })
+      );
+    };
+    const glass = await take('glass');
+    await page.addStyleTag({ content: '.grid .grid-row::before{backdrop-filter:none!important}' });
+    const plain = await take('plain');
+    let inside = 0,
+      outside = 0;
+    assert(top >= 0 && bottom <= glass.height);
+    for (let i = top * glass.width * 4; i < bottom * glass.width * 4; i += 4) {
+      if (Math.abs(glass.data[i + 1] - plain.data[i + 1]) < 8) continue;
+      const x = (((i / 4) % glass.width) + 0.5) / dpr;
+      const y = (Math.floor(i / 4 / glass.width) + 0.5) / dpr;
+      if (tags.some((t) => x >= t.left - 1 && x <= t.right + 1 && y >= t.top - 1 && y <= t.bottom + 1))
+        inside++;
+      else outside++;
+    }
+    console.log(channel, dpr, 'blur pixels', { inside, outside });
+    assert(inside > 300, 'Tag blur is missing');
+    assert.equal(outside, 0, 'Blur spilled into the cover or the next card');
+  } finally {
+    await page.close();
+  }
+}
 const channels = process.argv.slice(2);
 if (!channels.length) channels.push('chrome', 'msedge');
 await mkdir('.test-output', { recursive: true });
 for (const channel of channels) {
   const browser = await chromium.launch({ channel, ignoreDefaultArgs: ['--hide-scrollbars'] });
   try {
+    for (const dpr of [1.25, 1.5]) await checkTagMask(browser, channel, dpr);
     const page = await browser.newPage({
       viewport: { width: 1512, height: 912 },
       colorScheme: 'light',
@@ -69,6 +139,8 @@ for (const channel of channels) {
           el.scrollTop = 0;
         });
       }
+      await checkScale(page);
+      await checkGalleryEdge(page);
       const tint = page.locator('#glassTint');
       await tint.press('Home');
       await image('clear');
@@ -95,14 +167,23 @@ for (const channel of channels) {
       await page.locator('.card .frame').first().click();
       await page.waitForFunction(() => document.querySelector('#lbImage').naturalWidth === 720);
       await page.locator('#lbClose').click();
+      await page.goto(url + '?overlay=1');
+      await ready();
+      await page.evaluate(() => document.fonts.ready);
+      await checkGridOffsets(page);
+      await checkOverlayScroll(page);
+      await image('overlay');
       await page.locator('#previewSwap').click();
       await page.waitForURL(/glass=off/);
       await ready();
       assert.equal(await page.locator('[data-liquid-glass]').count(), 0);
+      assert.ok(await page.locator('body.overlay-info').count());
+      assert.equal(await page.locator('.grid[data-tag-blur]').count(), 0);
       await page.locator('#previewSwap').click();
       await page.waitForURL(/glass=on/);
       await ready();
       assert.ok((await page.locator('[data-liquid-glass]').count()) > 5);
+      assert.ok(await page.locator('body.overlay-info .grid[data-tag-blur]').count());
       await page.setViewportSize({ width: 390, height: 844 });
       await page.reload();
       await ready();

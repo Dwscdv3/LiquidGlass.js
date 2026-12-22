@@ -1,6 +1,6 @@
 import { clamp } from './optics.js';
 import { Spring, pullVector } from './motion.js';
-import { element } from './dom.js';
+import { disabled, element } from './dom.js';
 import { PanelLight } from './panel-light.js';
 
 // Move between row centres. A separator may retain the last selection
@@ -15,14 +15,11 @@ export function menuContact(menu) {
   );
   const x = new Spring(),
     y = new Spring(),
-    intensity = new Spring(),
-    flash = new Spring(),
     slide = new Spring();
 
   let active = false,
     tx = 0,
     ty = 0,
-    start = 0,
     frame = 0,
     last = 0;
   let previous,
@@ -33,9 +30,6 @@ export function menuContact(menu) {
     if (showing) pill.style.transform = 'translateY(' + (slide.x + top) + 'px)';
   }
   function render() {
-    const p = clamp(intensity.x, 0, 1);
-    const power = clamp(flash.x, 0, 1);
-    pill.style.setProperty('--lg-pill-fill', (p * (0.211 - 0.146 * power)).toFixed(4));
     paintSelection();
     if (x.x || y.x || s.drag) {
       s.drag = x.x || y.x ? { x: x.x, y: y.x, recorded: scrubbing } : null;
@@ -48,39 +42,27 @@ export function menuContact(menu) {
     last = t;
     x.step(tx, dt, active ? 39 : 17, active ? 0.92 : 0.68);
     y.step(ty, dt, active ? 39 : 17, active ? 0.92 : 0.68);
-    const burst = active && t - start < 263;
     slide.step(0, dt, 48, 0.92);
-    intensity.step(+active, dt, 43, 0.93);
-    flash.step(+burst, dt, burst ? 40 : 22, 0.92);
     render();
     // A newly queued rAF can have an earlier timestamp than the event.
     // Keep the next tick even when this first integration step had dt=0.
-    if (
-      burst ||
-      x.x !== tx ||
-      y.x !== ty ||
-      slide.x ||
-      intensity.x !== +active ||
-      flash.x !== +burst ||
-      [x, y, intensity, flash, slide].some((q) => q.v)
-    )
-      frame = requestAnimationFrame(tick);
+    if (!x.settled(tx) || !y.settled(ty) || !slide.settled(0)) frame = menu.clock.frame(tick);
   }
   function wake() {
     if (s.reduced.matches) {
       x.reset(0);
       y.reset(0);
       slide.reset();
-      intensity.reset(+active);
-      flash.reset(0);
       render();
     } else if (!frame) {
-      last = performance.now();
-      frame = requestAnimationFrame(tick);
+      last = menu.clock.now();
+      frame = menu.clock.frame(tick);
     }
   }
   function clear(immediate = false) {
     active = false;
+    if (scrubbing) pill.style.removeProperty('--lg-pill-fill');
+    scrubbing = false;
     light.release(immediate);
     previous = null;
     showing = false;
@@ -92,11 +74,13 @@ export function menuContact(menu) {
     if (immediate) {
       cancelAnimationFrame(frame);
       frame = 0;
-      for (const a of [x, y, intensity, flash]) a.reset(0);
+      x.reset();
+      y.reset();
       render();
     } else wake();
   }
   function update(row, px, py, recorded = false, origin) {
+    if (scrubbing && !recorded) pill.style.removeProperty('--lg-pill-fill');
     scrubbing = recorded;
     if (!recorded) {
       if (!active) light.press(px, py, origin);
@@ -104,7 +88,6 @@ export function menuContact(menu) {
     }
     if (!active) {
       active = true;
-      start = performance.now();
       layer.dataset.lgPressing = '';
     }
     const rect = panel.getBoundingClientRect();
@@ -128,14 +111,24 @@ export function menuContact(menu) {
     const item = row || previous;
     const within = px >= rect.left && px <= rect.right && py >= rect.top && py <= rect.bottom;
     const hit = panel.getRootNode().elementFromPoint?.(px, py);
+    // The separator's touch tolerance extends into the adjacent rows.
+    // Never keep a previous selection over a disabled command.
+    const blocked = !row && hit?.closest(':disabled,[aria-disabled=true],[inert]');
     const divider =
-      hit?.closest('hr,[role="separator"]') ||
-      (!row &&
-        Array.from(panel.querySelectorAll('hr,[role="separator"]')).find((el) => {
-          const b = el.getBoundingClientRect();
-          return b.width && Math.abs(py - b.y) < 12 * (s.unit || 1);
-        }));
-    if (!within || !item || !panel.contains(item) || (!row && !(divider && panel.contains(divider)))) {
+      !blocked &&
+      (hit?.closest('hr,[role="separator"]') ||
+        (!row &&
+          Array.from(panel.querySelectorAll('hr,[role="separator"]')).find((el) => {
+            const b = el.getBoundingClientRect();
+            return b.width && Math.abs(py - b.y) < 12 * (s.unit || 1);
+          })));
+    if (
+      !within ||
+      !item ||
+      !panel.contains(item) ||
+      disabled(item) ||
+      (!row && !(divider && panel.contains(divider)))
+    ) {
       showing = false;
       slide.reset();
       pill.style.opacity = '0';
@@ -182,8 +175,10 @@ export function menuContact(menu) {
     frame = 0;
     x.reset(tx);
     y.reset(ty);
-    intensity.reset(level);
-    flash.reset(burst);
+    // Only the recording contains a measured dimming curve. Live input
+    // gets the pressed fill immediately, independently of the spotlight.
+    const fill = clamp(level, 0, 1) * (0.211 - 0.146 * clamp(burst, 0, 1));
+    pill.style.setProperty('--lg-pill-fill', fill.toFixed(4));
     render();
     light.pose(
       spot?.x ?? px,

@@ -70,7 +70,8 @@ async function test(browser, key, scale) {
   await p.keyboard.press('Enter');
   await closed();
   assert(await trigger.evaluate((b) => document.activeElement === b));
-  assert.equal(await p.locator('#menu-choice').textContent(), '我的相册');
+  assert.equal(await p.locator('#menu-report').textContent(), '已选择「我的相册」');
+  assert.equal(await p.locator('#scene-title').textContent(), '山湖晨光');
   assert.deepEqual(await trigger.boundingBox(), pos);
   await p.click('#menu-more');
   await settled();
@@ -222,8 +223,104 @@ async function test(browser, key, scale) {
   console.log(key, scale, data);
   return data;
 }
+// Real pointer events with a paused clock distinguish the down frame from
+// the first compositor update and the later spread of the contact light.
+async function checkSelection(browser) {
+  for (const theme of ['dark', 'light']) {
+    const p = await browser.newPage({ viewport: { width: 900, height: 740 }, colorScheme: theme });
+    await p.goto(url + '/test/blank.html');
+    await p.addStyleTag({ url: url + '/src/liquid-glass.css' });
+    await p.clock.install();
+    await p.clock.pauseAt(new Date(await p.evaluate(() => Date.now() + 1500)));
+    await p.evaluate(async (theme) => {
+      const { GlassMenu } = await import('/src/liquid-glass.js');
+      document.body.className = 'lg-ui';
+      document.body.dataset.lgTheme = theme;
+      document.body.innerHTML = `
+        <style>.accent {color:rgb(28,155,223)}</style>
+        <button id="trigger">Actions</button>
+        <div id="commands" hidden>
+          <button class="accent"><svg fill="currentColor" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9"/></svg>Save</button>
+          <button data-destructive>Delete</button><hr>
+          <button disabled>Synced</button>
+          <a aria-disabled="true" href="#noop">Locked</a>
+        </div>`;
+      window.commandsMenu = new GlassMenu(trigger, commands);
+      commandsMenu.open();
+      await document.fonts.ready;
+    }, theme);
+    const step = (ms) => p.clock.runFor(ms);
+    await step(960);
+    const hover = async (selector, edge = false) => {
+      const b = await p.locator(selector).boundingBox();
+      await p.mouse.move(b.x + b.width / 2, b.y + (edge ? 1 : b.height / 2), { steps: 3 });
+    };
+    const state = (selector) =>
+      p.locator(selector).evaluate((el) => {
+        const pill = document.querySelector('.lg-menu-capsule');
+        const c = getComputedStyle(el);
+        return {
+          color: c.color,
+          background: c.backgroundColor,
+          fill: getComputedStyle(pill).backgroundColor,
+          shown: getComputedStyle(pill).opacity === '1',
+          marked: el.hasAttribute('data-lg-tracked'),
+        };
+      });
+    const clear = 'rgba(0, 0, 0, 0)';
+    const warn = '[data-destructive]';
+    const idle = (await state(warn)).color;
+    assert.notEqual(idle, await p.locator('#commands').evaluate((el) => getComputedStyle(el).color));
+    for (const selector of ['#commands :disabled', '#commands [aria-disabled]']) {
+      await hover(selector);
+      await p.waitForTimeout(130);
+      const row = await state(selector);
+      assert.equal(row.background, clear);
+      assert(!row.shown && !row.marked);
+    }
+    await hover(warn);
+    await p.waitForTimeout(140);
+    const hot = await state(warn);
+    assert.equal(hot.color, idle);
+    assert.notEqual(hot.background, clear);
+    for (const selector of [warn, '.accent']) {
+      await hover(selector);
+      const ink = selector === warn ? idle : 'rgb(28, 155, 223)';
+      assert.equal((await state(selector)).color, ink);
+      await p.mouse.down();
+      const down = await state(selector);
+      assert(down.shown && down.marked && down.fill !== clear, JSON.stringify(down));
+      assert.equal(down.color, ink);
+      for (const dt of [16, 64, 160, 280]) {
+        await step(dt);
+        const next = await state(selector);
+        assert.equal(next.fill, down.fill);
+        assert.equal(next.color, ink);
+      }
+      // At the very top of a disabled row, the separator's tolerance
+      // used to let the last valid selection linger.
+      await hover('#commands :disabled', true);
+      assert(!(await state(selector)).shown);
+      await hover('#commands [aria-disabled]');
+      assert(!(await state(selector)).shown);
+      await p.mouse.up();
+      await step(600);
+      assert(await p.evaluate(() => commandsMenu.opened && !location.hash));
+    }
+    assert.equal(
+      await p.locator('.accent svg').evaluate((el) => getComputedStyle(el).fill),
+      'rgb(28, 155, 223)'
+    );
+    await p.keyboard.press('End');
+    await step(180);
+    assert(await p.locator(warn).evaluate((el) => el === document.activeElement));
+    assert.equal((await state(warn)).color, idle);
+    await p.close();
+  }
+}
 try {
   await browsers(async (browser, key) => {
+    await checkSelection(browser);
     const result = {};
     for (const scale of [1, 2]) result[scale] = await test(browser, key, scale);
     await writeFile(dir + key + '-menu.json', JSON.stringify(result, null, 2));

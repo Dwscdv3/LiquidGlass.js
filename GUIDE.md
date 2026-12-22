@@ -2,13 +2,15 @@
 
 面向 Chromium 的原生 DOM 组件库。用 CSS `backdrop-filter` 和 SVG 位移图折射正在滚动的网页，保留页面上的按钮、链接、文字和表单。按下时在触点附近提亮玻璃、单色图标和简单文字，拖动时轮廓、图标和文字一起拉伸，松开后回到原位，原始点击区域不动。支持玻璃融合、菜单双向形变、连续曲率近似、局部主题、HDR 和减少动态效果。
 
-运行 `npm ci` 和 `npm run build` 生成下列本地演示。仓库保留源码，演示文件在构建后写入 `dist/`。
+直接打开[在线演示](https://www2.dwscdv3.com/LiquidGlass.js/)即可体验。要在本地使用，运行 `npm ci` 和 `npm run build`，演示文件会写入 `dist/`。
 
-[实机对照](dist/LiquidGlass-phone.html) · [尺寸与按压](DENSITY.md) · [亮度与颜色实测](HDR-PHONE.md) · [打开相册](dist/LiquidGlass-album.html) · [组件页](dist/LiquidGlass-components.html) · [动效与录屏](dist/LiquidGlass-motion.html) · [材质与 HDR](dist/LiquidGlass.html) · [最小接入页](dist/quickstart.html)
+[实机对照](dist/LiquidGlass-phone.html) · [尺寸与按压](DENSITY.md) · [亮度与颜色实测](HDR-PHONE.md) · [打开相册](dist/LiquidGlass-album.html) · [组件页](dist/LiquidGlass-components.html) · [动效与录屏](dist/LiquidGlass-motion.html) · [材质](dist/LiquidGlass.html#lab) · [HDR](dist/LiquidGlass.html#hdr) · [最小接入页](dist/quickstart.html)
 
 ## 先试这几个动作
 
-先打开[实机对照页](dist/LiquidGlass-phone.html)。十个片段可以按原始帧时间前后步进，点「直接操作」就能亲手试。在「工具栏分合」里比较「短滑松手」与「左侧探出」，可查看[两次返回的参数和误差](MOTION.md#工具栏怎样合并和分开)。选择「收藏气泡」，拖动页底色带上的游标，可以看到蓝色和绿色从什么位置进入边缘。下方的高光对照表将折射底色、中性光和带色光分开比较。在「按下时，哪里变亮了？」中拖动时间滑块，可比较省略号两次点按的光斑位置。点「定位最亮处」可查[按压边缘的峰值和相邻底面](phone-active.csv)。切到蓝色按钮可查看光斑怎样移动和变宽。展开「沿边框查看 9 个控件的实测亮度」，拖动轮廓上的光点可查[每一段静止高光](phone-rim.csv)的亮度和原片坐标。切到「导航栏」观察玻璃水珠越过图标时的散色。可选载入四段原始 MP4，本地叠加原画面。亮度曲线始终来自录屏，与屏幕当前输出分开显示。
+默认打开[组件页](dist/LiquidGlass-components.html)。拖动标签栏切换山湖、海岸和沙丘。按住左右两侧的圆钮，等菜单展开，移到菜单项上再松手。「动效速度」同时控制首屏和目录里的示例，提供 1×、0.5× 和 0.25× 三档。可以先选速度再切换分类，或在动画中途变速。长按判定、输入值和表单事件仍按实际操作响应。在目录里搜索组件，点标题右侧的代码按钮查看对应的接入示例。
+
+打开[实机对照页](dist/LiquidGlass-phone.html)。十个片段可以按原始帧时间前后步进，点「直接操作」就能亲手试。在「工具栏分合」里比较「短滑松手」与「左侧探出」，可查看[两次返回的参数和误差](MOTION.md#工具栏怎样合并和分开)。选择「收藏气泡」，拖动页底色带上的游标，可以看到蓝色和绿色从什么位置进入边缘。下方的高光对照表将折射底色、中性光和带色光分开比较。在「按下时，哪里变亮了？」中拖动时间滑块，可比较省略号两次点按的光斑位置。点「定位最亮处」可查[按压边缘的峰值和相邻底面](phone-active.csv)。切到蓝色按钮可查看光斑怎样移动和变宽。展开「沿边框查看 9 个控件的实测亮度」，拖动轮廓上的光点可查[每一段静止高光](phone-rim.csv)的亮度和原片坐标。切到「导航栏」观察玻璃水珠越过图标时的散色。可选载入四段原始 MP4，本地叠加原画面。亮度曲线始终来自录屏，与屏幕当前输出分开显示。
 
 在[尺寸实验](dist/LiquidGlass-phone.html#pressScale)里按住圆钮、胶囊或搜索栏，改变长边与短边，观察当前尺寸和三种放大规则的预测。[测量方法](DENSITY.md)说明为什么默认采用长边增加 16 个设计单位，以及哪些高度还只是推算。
 
@@ -17,7 +19,7 @@
 3. 在液态动效页打开折射网格，按住分享按钮向四周拉。停住后观察背景弯曲，松手观察位置和网格恢复。加号可以分开或融合。只有显式的分合把手和实验室的“调整位置”模式允许移动。
 4. 在材质实验室选择方形的连续曲线，打开边角对照。再用网格、滚动列表比较各种背景路径。进入 HDR 对照，把浏览器窗口放在已启用 HDR 的屏幕上。静态截图无法展示超白亮度。
 
-五个 `LiquidGlass*.html` 是独立离线文件，双击即可用。演示包含程序绘制的图像与界面字体子集。动效页中的 Apple 和 MacStories 原片对照需要主动点击联网。实机页可离线读取所选文件。离线文件不含任何原始视频。由本地服务器提供时可用 `/#album`、`/#motion`、`/#components`、`/#lab`、`/#hdr` 直达页面，`/?component=auto-toolbar#components` 定位到指定示例。
+五个 `LiquidGlass*.html` 是独立离线文件，双击即可用。演示包含三幅生成的风景图、程序绘制的图像与界面字体子集。风景图只用于演示，组件运行时无需加载。动效页中的 Apple 和 MacStories 原片对照需要主动点击联网。实机页可离线读取所选文件。离线文件不含任何原始视频。由本地服务器提供时可用 `/#album`、`/#motion`、`/#components`、`/#lab`、`/#hdr` 直达页面，`/?component=auto-toolbar#components` 定位到指定示例。
 
 ## 普通 HTML 接入
 
@@ -94,8 +96,46 @@ const ui = enhance(document.querySelector('.lg-ui'))
 调用 `enhance(document)` 后，同排按钮、搜索和菜单触发器共用标准材质。默认控件高 60 CSS px，文字按钮两侧各留 22 px，控件间隔 14 px。纯图标按钮可加 `data-lg-icon` 和可访问名称。已有的复合控件可用 `new LiquidGlass(host, buttonMaterial)` 复用按钮材质。
 
 - `data-lg="group"` 遇到里面已有增强标记的控件时，自动在相邻镜片靠近时融合。手动挂载可用 `GlassGroup.connect(row, { contactOnly: true })`，销毁时调用返回对象的 `destroy()`。按压和回位期间，组件用 `data-lg-lifted` 提高叠放顺序。如果页面为祖先设置了独立的层叠上下文，也需要让该祖先跟随提升。
+- 同组小按钮用一个 `GlassGroup` 绘制时，组件会跟随 CSS 的 `gap` 过渡更新玻璃轮廓。对于只改位置、没有改变尺寸的自定义布局，可以在位置更新后调用 `group.refresh()`。
 - 在共同祖先加 `data-lg-tint`，可用 `--lg-tint` 在 0 到 1 间调整色调，默认 0.5。用 `--lg-blur-scale` 单独调节背景模糊倍率，1 为默认，0 关闭模糊。自定义融合区填色可用 `--lg-fusion-fill`。
 - 拖动控件、菜单命令与工具栏时不选择文字。文章、表单输入和可编辑内容保留原生选区。在控件内确实需要复制的值上标记 `data-lg-selectable`。对同时绑定点击操作的标题，松手时检查文字选区，避免误开链接。
+
+### 圆形图标按钮
+
+给空按钮指定 `data-lg-icon="back"`、`"forward"`、`"close"` 或 `"done"`，`GlassButton` 会生成随直径缩放的单色矢量图标。按钮中的文字或自定义 SVG 优先。图标不参与无障碍命名，按钮本身要有可访问名称。
+
+```html
+<button type="button" data-lg="button" data-lg-icon="back" aria-label="返回"></button>
+<button type="button" data-lg="button" data-lg-icon="close" aria-label="取消" data-lg-dismiss="cancel"></button>
+<button type="submit" data-lg="button" data-lg-icon="done" aria-label="完成" data-primary></button>
+```
+
+### 滚动到顶栏下方的内容
+
+[顶栏渐变示例](dist/LiquidGlass-components.html?component=scroll-edges#components)可以分别调节模糊和变暗。保持标题与滚动区重叠，在标题上挂载 `edge`。滚动区仍可使用原生滚动或虚拟列表。
+
+```html
+<div style="position:relative;isolation:isolate">
+  <div id="feed" style="height:320px;overflow:auto">
+    <!-- 这里放可滚动内容 -->
+  </div>
+  <header id="bar" style="position:absolute;inset:0 0 auto;padding:18px"
+          data-lg="edge" data-lg-edge="gradient" data-lg-scroll="feed">
+    相册
+  </header>
+</div>
+```
+
+```js
+const ui = enhance(document);
+const edge = ui.get(document.querySelector('#bar'));
+edge.setGradient({ blur: 12, dim: 0.15 });
+```
+
+- `blur` 是顶端的近似模糊半径，默认 12 CSS px。`dim` 是顶端黑色遮罩的不透明度，范围 0 到 1，默认 0.15。省略的参数保留原值。把 `blur` 设为 0 会移除模糊层，两项都设为 0 则隐藏整个效果。标题文字、按钮和命中区保持独立。
+- 距离列表起点越远，渐变越明显，默认滚过 42 CSS px 时达到最大强度。页尾用 `side: 'bottom'`。也可以直接调用 `new GlassScrollEdge(bar, { scrollTarget: feed, style: 'gradient', distance: 64, blur: 18, dim: 0.2 })`，卸载时调用 `destroy()`。旧的 `soft` 和 `hard` 模式继续可用。
+- 在 `data-lg="navigation"` 的容器、带 `.lg-sheet-header` 的底部面板或 `data-lg="color"` 的输入框上添加 `data-lg-edge="gradient"` 即可启用，默认关闭。导航容器要有可滚动的内容和受限高度。切换页面时，每页保留独立的滚动位置，取消返回手势后也能回到原处。构造器也接受 `edge: true` 或 `edge: { blur: 16, dim: 0.12, distance: 36 }`。挂载后通过实例的 `edge?.setGradient(...)` 实时调节。浮动滚动条会避开标题。
+- `--lg-edge-extra` 控制效果越过标题下缘后继续淡出的距离，普通顶栏默认 24 px。模糊层需要能采样到下方内容，避免给标题单独设置 `opacity`、`filter` 或 `mask`。遇到有连续曲率裁切的外框，在裁切层内用一个共同容器包住标题和内容，再对共同容器设置 `will-change: opacity`。内置面板已做此处理。
 
 ## 既有 DOM、动态内容和主题
 
@@ -103,19 +143,36 @@ const ui = enhance(document.querySelector('.lg-ui'))
 - `ui.get(element)` 和 `controlFor(element)` 返回通过声明式 API 挂载的实例。`glassFor(element)` 返回挂在该宿主上的底层玻璃。应用代码直接改动输入框的 `value`、`checked` 或选项后，调用对应实例的 `refresh()`。原生表单仍用 `input`、`change`、`reset` 和 `FormData`。
 - `GlassButton` 自动建立前景层。使用 `LiquidGlass` 时可把需要跟随的前景放进直接子节点 `<span data-glass-content>`。按钮、链接和 `role="button"` 自动采用按钮的放大规则，普通容器可显式标注 `data-glass-control`。单行文字和 `currentColor` 矢量图标可按触点局部提亮，多色矢量图、原生输入框及复杂排版保留浏览器绘制。
 - 菜单的触发器和目标面板放在同一文档或 Shadow Root。`aria-controls` 与 `data-lg-target` 都可以指定目标。子菜单是触发项的同级隐藏容器。带表单内容时选择 `data-lg="popover"`。`data-lg="context"` 支持右键、长按和 Shift + F10。选择动作发送可取消的 `glassaction`，可用 `event.preventDefault()` 或 `data-lg-keep-open` 保持菜单展开。
-- `data-lg-open="id"` 打开对应的 `<dialog id="id" data-lg="sheet">` 或通知。底部面板和操作表默认从屏幕下沿升起。设 `detent: 'medium'` 可先展开至半高。拖到更高的位置进入 `large`。`data-lg-dismiss` 或原生 `method="dialog"` 可关闭面板。
+- `data-lg-open="id"` 打开对应的 `<dialog id="id" data-lg="sheet">`。底部面板默认从屏幕下沿升起。设 `detent: 'medium'` 可先展开至半高。拖到更高的位置进入 `large`。`data-lg-dismiss` 或原生 `method="dialog"` 可关闭面板。
+- 要使用[编辑相册示例](demo/examples.js)的固定标题栏，在底部面板或其表单内放置 `.lg-sheet-header`，从左到右依次放一个 `data-lg="button" data-lg-icon` 按钮、`h2` 和另一枚图标按钮。标题栏相对于面板定位。正文独立滚动，按钮和面板的上部圆角同心。
 - 在 Shadow Root 中也要加载组件 CSS，并对该根单独调用 `enhance(shadowRoot)`。直接调用构造器时自行保留实例并调用 `destroy()`。`ui.unmount(subtree)` 只解绑对应子树，`ui.destroy()` 断开整个控制器的观察与事件。
 - `setTheme(element, 'light' | 'dark' | 'auto')` 设置所属子树。独立镜片默认 `theme: 'inherit'`，按最近的 `data-lg-theme` 及系统偏好解析。弹层延续触发器的主题。库不持久化设置。示例站会保存用户选择的主题。
-- 常规材质可以根据背景明暗调整对比度，`data-lg-contrast` 是当前输出。可在背景标注 `data-lg-tone="light"`、`data-lg-tone="dark"` 或 `data-lg-busy`。只有作者标记 `data-lg-sample` 的同源图片或画布才会参与 16 × 16 亮度估算。改变该属性值后调用 `refresh()` 更新同一画布的采样。图片估算与实时折射互相独立。`adaptive: false` 可关闭估算。
+- 玻璃与滚动边缘默认沿用功能区的主题。滚动时，同一栏内的按钮保持统一的深浅配色。局部背景采样只保留给显式开启 `adaptive: true` 的实验。
 - 默认按钮保留单指四向拉伸和浏览器双指缩放。需要从按钮开始滚动列表时，在列表上设 `--lg-touch-action: pan-y pinch-zoom`。页面接管竖向手势会取消这次按压。原生滚动、键盘焦点、RTL 与减少动态效果均有对应示例和测试。
-- 菜单和对话框使用局部柔光。`highlightRadius` 和 `dragHighlightRadius` 分别控制按下与移动后的核心半径，默认 80 和 128 CSS px。可在 `GlassMenu` 的 `highlightLabels` 传入选择器，为指定的简单标签启用局部提亮。按钮、搜索框、分段控件、开关和滑块等也使用松手扩散，约 420 ms 内消退。
+- 菜单和对话框使用局部柔光。`highlightRadius` 和 `dragHighlightRadius` 分别控制按下与移动后的核心半径，默认 80 和 128 CSS px。可在 `GlassMenu` 的 `highlightLabels` 传入选择器，为指定的简单标签启用局部提亮。松手时光斑向整片玻璃扩散并同时淡出，约 300 ms 结束。
 - 超出可见区的菜单、对话框、底部面板和折叠导航保留 DOM 原生滚动。浮动滚动条避开圆角与标题，出现或消失时不会挤窄内容。系统开启强制颜色时改用原生滚动条。
 
-[组件目录](COMPONENTS.md)按能力标注了 75 个示例。28 个公共构造器的参数、返回值与事件以 [类型声明](src/liquid-glass.d.ts)为准。可参考[示例标记](demo/examples.js)、[相册](demo/album.js)、[TypeScript 接入](test/usage.ts)。网页可以实现主要的交互和形态。涉及系统状态栏、小组件、实时活动等平台服务时只提供页内模拟。浏览器输入法、系统分享等仍由宿主决定。
+[组件目录](COMPONENTS.md)展示 23 个可交互的玻璃示例。24 个公共构造器的参数、返回值与事件以 [类型声明](src/liquid-glass.d.ts)为准。可参考[示例标记](demo/examples.js)、[相册](demo/album.js)和 [TypeScript 接入](test/usage.ts)。输入法由浏览器和操作系统提供。
+
+## 滑块、开关和滑动选择
+
+`input[type=range]` 可单独使用。要让滑到尽头后的拉伸带动两侧图标，用 `.lg-slider-row` 把图标和一个范围输入放在同一排。图标可换成 SVG。保持输入的原生名称和数值，监听 `input` 即时预览，监听 `change` 保存设置。
+
+```html
+<div class="lg-slider-row">
+  <span aria-hidden="true">A</span>
+  <input type="range" data-lg="slider" aria-label="控件缩放" min="100" max="150" step="2.5" value="137.5">
+  <strong aria-hidden="true">A</strong>
+</div>
+```
+
+轻点开关松手时，水滴立即向另一端滑动，途中继续展开。到达后短暂停留，再缩回。拖动开关时，底色可以提前切换，松手才提交选择。点按标签栏或分段选择器的另一项，水滴从当前选中项滑到目标项中心。按住滑动即可连续预览，松手时提交选择。快速松开时，水滴缩回后的选中背景沿用水滴的拉伸和速度，逐渐回到胶囊形。分段选择器的普通底板没有按压高光或松手涟漪，标签栏的玻璃底板保留这两种反馈。
+
+水滴内的文字和图标跟随选中项的颜色。可以直接为 `button[aria-pressed="true"]` 设置 `color`。缩放、收回和拖出边界的细节见[动效说明](MOTION.md#水滴与滑轨)。
 
 ## 实机菜单、工具栏与带尖角的气泡
 
-普通的 `data-lg="menu"` 默认使用 `transition: 'auto'`。靠近顶部的小按钮在下方有足够空间时，会先亮起和放大，再变成菜单。把手指从按钮滑到某一行即可松手选择。选中胶囊吸附到菜单项。按住后拖出菜单再松开，或点到留白、分隔线与禁用项时，菜单保持展开。重新在外部按下可以收起菜单。收回时图标先出现，玻璃残留的凸起随后收进按钮。向上展开、上下文菜单和大面积触发器保留通用轨迹。可指定 `transition: 'standard'`，或以 `'pull-down'` 允许较宽按钮下拉。方向与可用空间仍由视口决定。
+普通的 `data-lg="menu"` 默认使用 `transition: 'auto'`。玻璃按钮亮起并放大后，原来的玻璃向上或向下展开为菜单。长文字按钮沿用同一过渡，菜单保留常规行距。把手指从按钮滑到某一行即可松手选择。选中胶囊吸附到菜单项。按下即可看到选中底色，光照单独过渡。使用 `disabled` 或 `aria-disabled="true"` 可跳过一项。设为 `data-destructive` 的操作使用警示色，也可以通过普通 CSS 设置文字和图标颜色。按住后拖出菜单再松开，或点到留白、分隔线与禁用项时，菜单保持展开。重新在外部按下可以收起菜单。收回时图标先出现，玻璃残留的凸起随后收进按钮。选择器与日历使用相同的交接时序，返回时显示最新的值。上下文菜单保留触点或预览图作为起点。高度超过 82 个设计单位的普通菜单触发器保留通用轨迹。可指定 `transition: 'standard'` 使用通用轨迹，或用 `'pull-down'` 让大尺寸按钮也使用下拉轨迹。方向与可用空间仍由视口决定。
 
 下面是可独立使用的导航示例。`data-lg-tools` 和 `data-lg-scene` 按同名匹配。将 `data-lg-toolbar` 交给导航组件创建，不要在同一元素上再挂一个 `data-lg="toolbar"`。
 
@@ -156,7 +213,7 @@ const ui = enhance(document.querySelector('.lg-ui'))
 
 - 独立的工具栏用 `data-lg="toolbar"`。调用 `show(name)` 切换实际按钮组。`pull(name, fraction)` 预览从一个按钮到多个按钮的返回手势，`cancelPull()` 取消。按住、分合和菜单交接均保留各按钮的原有事件。按钮直接放在相应的 `data-lg-tools` 内。
 - 侧栏用 `data-lg="sidebar"`，需要 `data-lg-side` 和 `data-lg-main` 两个直接子元素。在内部按钮上标记 `data-lg-sidebar-toggle`。`mode: 'split'` 会调整可用宽度，`'push'` 让主画面整体让开。可设 CSS 变量 `--lg-sidebar-width`。
-- `data-lg="popover"` 搭配 `transition: 'callout'` 启用带尖角的气泡。在 JS 中直接构造时同时设置 `mode: 'popover'`。箭头方向与位置随可用空间调整。选用 `glass: false` 可保留普通文字触发器的样式。
+- `data-lg="popover"` 和颜色面板默认从触发器展开，内容保持原字号。搭配 `transition: 'callout'` 时，玻璃按钮先展开成面板，再长出指向来源的尖角。收回时尖角融入面板，整片玻璃缩回按钮。在 JS 中直接构造时同时设置 `mode: 'popover'`。箭头方向与位置随可用空间调整。选用 `glass: false` 可保留普通文字触发器的样式，独立气泡沿用相册收藏菜单的侧向入场。
 - `pressStyle: 'auto'` 会在适合的深色小图标上应用实机亮度曲线。`'standard'` 保留通用按压，`'symbol'` 用于单色符号，`'accent'` 用于蓝色文字或图标的强光反馈，例如 `new GlassButton(addButton, { pressStyle: 'accent' })`。菜单的触发按钮通过 `glass: { pressStyle: 'symbol' }` 传入。效果会检查尺寸、文字颜色和图像内容。小图标和蓝字曲线限于 200 × 80 个设计单位以内的按钮，同一个控件改变 `--lg-scale` 后仍沿用原来的判断。摄影图片不应套用蓝色字形的增益。
 - 更多组合见[示例结构](demo/phone-stage.html)、[初始化代码](demo/phone-stage.js)和[实机测量说明](HDR-PHONE.md)。本次网页验证以深色界面为主。浅色界面保留其材质处理，几何与手势可以共用。
 
@@ -213,7 +270,7 @@ const transition = transitionPhoto(thumbnailImage, fullImage, {
 <input id="opacity" name="strength" type="range" min="0" max="100" value="100" aria-label="不透明度">
 ```
 
-用 `enhance(form)` 挂载，或调用 `new GlassColorWell(input, { opacity: range })`。透明度可省略，提供时范围应为 0–100，和颜色输入框属于同一表单。颜色值使用六位 sRGB，HDR 高光仅用于显示材质。不要给透明度控件重复挂载 `data-lg="slider"`。输入时收到原控件的 `input`，结束手势或编辑时收到 `change`。常用色和透明度最多保留五组，留在当前实例内。`eyedropper: false` 可以禁用取色入口。支持的安全上下文中，只有显式点击取色按钮才会调用 [EyeDropper](https://developer.chrome.com/docs/capabilities/web-apis/eyedropper)。
+用 `enhance(form)` 挂载，或调用 `new GlassColorWell(input, { opacity: range })`。透明度可省略，提供时范围应为 0–100，和颜色输入框属于同一表单。颜色值使用六位 sRGB，HDR 高光仅用于显示材质。不要给透明度控件重复挂载 `data-lg="slider"`。输入时收到原控件的 `input`，结束手势或编辑时收到 `change`。吸管和完成按钮复用玻璃图标按钮，三个选色页面共享同一高度。滑块在渐变色条内向两端移动，抬起时向内扩张。加号可在当前实例里保留最多五组颜色和透明度。`eyedropper: false` 可以禁用取色入口。支持的安全上下文中，只有显式点击取色按钮才会调用 [EyeDropper](https://developer.chrome.com/docs/capabilities/web-apis/eyedropper)。
 
 ## 只给现有容器增加材质
 
@@ -247,7 +304,7 @@ lens.set({ cornerSmoothing: 0.55 })
 | `pressStyle` | `auto` | `standard` 通用、`symbol` 单色符号、`accent` 蓝色字形。强度和持续时间参考[实测](HDR-PHONE.md) |
 | `interactive`、`motionStrength` | `true`、1 | 是否响应按压，形变系数 0–1.5 |
 | `cornerSmoothing` | 0.55 | 取值 0–1，0 为圆弧，胶囊和正圆保持圆端 |
-| `theme`、`adaptive` | `inherit`、`true` | 主题来源和常规材质的局部对比度 |
+| `theme`、`adaptive` | `inherit`、`false` | 主题来源和实验性背景采样 |
 
 这些是底层 `LiquidGlass` 的参数。专用组件会根据尺寸覆盖部分值。`lens.state` 含当前 `lens`、`light`、`hdr`、`theme` 和降级原因 `reason`。`hdr` 来自浏览器能力信号，不能当成亮度测量。
 
@@ -277,11 +334,18 @@ node tools/benchmark-motion.mjs chrome
 node tools/benchmark-first-menu.mjs chrome
 node tools/benchmark-phone.mjs chrome edge
 node tools/catalog.mjs
-node tools/check-report.mjs
-node tools/check-phone.mjs
+npm run verify:reports
 npm run package:local
 ```
 
+## 发布静态站点
+
+运行 `npm run build:pages`，将 `dist/pages/` 的内容连同 `.nojekyll` 一起发布到 `gh-pages` 分支根目录。GitHub Pages 的发布源为该分支的 `/(root)`。只需这个目录里的文件，站点可部署在任意子路径下。更新 `main` 后需要重新构建和推送静态站点。
+
+`npm run verify:pages` 会重新构建站点并在本机的 `/LiquidGlass.js/` 子路径下检查各个入口、资源和交互。静态站点只包含演示、组件库、字体及其许可和实机测量数据，不含原始录屏和本地打包文件。
+
+## 本地打包与测试
+
 `npm run package:local` 使用 Python 3 标准库，将独立网页、运行库 ZIP、本地 npm 包和源码 ZIP 写入 `dist`，不发布到注册表。打包使用现有字体，更新字形前请看[字体说明](FONTS.md)。
 
-`npm test` 包括纯函数、渲染场与严格 TypeScript 编译。`npm run verify:all` 先构建，再测试模块和离线入口。单项命令如 `node tools/verify-menu.mjs chrome`。`npm run verify:clips` 需要互联网访问。浮点窗口合成测量和本机显示环境见[复测方法](RESULTS.md#复测方法)。演示的可选快照渲染器内含 html2canvas 和它的许可证。
+`npm test` 包括纯函数、渲染场与严格 TypeScript 编译。`npm run verify:reports` 使用仓库中的数据核对实测表格，无需联网或提供原始录屏。`npm run verify:all` 会构建项目，运行单元测试和报告校验，再用浏览器测试模块和离线入口。单项命令如 `node tools/verify-menu.mjs chrome`。`npm run verify:clips` 需要互联网访问。浮点窗口合成测量和本机显示环境见[复测方法](RESULTS.md#复测方法)。演示的可选快照渲染器内含 html2canvas 和它的许可证。

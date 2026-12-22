@@ -1,5 +1,6 @@
 import { buttonMaterial } from './settings.js';
 import { Enhancement, element } from './dom.js';
+import { glyph, symbols } from './symbols.js';
 import { glassFor } from './glass.js';
 
 // Keep the author's actual button or link (including event listeners and forms).
@@ -12,6 +13,13 @@ export class GlassButton extends Enhancement {
     if (old) {
       this.glass = old;
       return;
+    }
+    // An author-supplied icon or caption always wins.
+    const icon = host.dataset.lgIcon;
+    if (Object.hasOwn(symbols, icon) && !host.firstElementChild && !host.textContent.trim()) {
+      const mark = glyph(symbols[icon]);
+      host.append(mark);
+      this.undo.push(() => mark.remove());
     }
     this.label = host.querySelector(':scope > [data-glass-content]');
     if (!this.label) {

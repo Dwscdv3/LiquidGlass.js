@@ -1,5 +1,6 @@
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
+import { demoHandoff } from './demo-handoff.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 
@@ -100,6 +101,7 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
     console.log(key, 'press, transfer, immediate reversal, reopen and restore OK');
+    await demoHandoff(browser, url, key);
   });
 } finally {
   server.close();

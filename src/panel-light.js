@@ -1,3 +1,4 @@
+import { clockFor } from './timeline.js';
 import { ContactField, lightReach, releaseField, releaseTime } from './contact-field.js';
 import { radiusOf } from './contour.js';
 import { scaleOf } from './metrics.js';
@@ -49,14 +50,15 @@ function radial(x, y, r, stops) {
     ')'
   );
 }
-function ramp(profile, ink = false, gain = 1) {
+function ramp(profile, ink = false, gain = 1, shade = false) {
+  const rgb = shade ? '0 0 0' : '255 255 255';
   return stops
     .map((d) => {
       const a = ink ? profile.inkGain(d * profile.width) : profile.at(d * profile.width);
       // The opaque white floor attenuates the 8x PQ plate only inside
       // the glyphs. Match white-relative brightness on the material.
       const alpha = ink ? 1 - ((1 + a) ** (1 / 2.4) - 1) / (8 ** (1 / 2.4) - 1) : a * gain;
-      return 'rgb(255 255 255 / ' + alpha.toFixed(4) + ') ' + Math.round(d * 100) + '%';
+      return 'rgb(' + rgb + ' / ' + alpha.toFixed(4) + ') ' + Math.round(d * 100) + '%';
     })
     .join(',');
 }
@@ -64,6 +66,7 @@ function ramp(profile, ink = false, gain = 1) {
 export class PanelLight {
   constructor(node, signal, reduced, options = {}, rows) {
     this.node = node;
+    this.clock = clockFor(node);
     this.reduced = reduced;
     this.radius = valid(options.highlightRadius, 80);
     this.spreadRadius = valid(options.dragHighlightRadius, 128);
@@ -86,7 +89,7 @@ export class PanelLight {
     signal.addEventListener('abort', () => this.clear(), { once: true });
   }
   press(x, y, origin) {
-    const now = performance.now();
+    const now = this.clock.now();
     this.x = x;
     this.y = y;
     this.field = new ContactField(origin?.x ?? x, origin?.y ?? y, scaleOf(this.node));
@@ -100,18 +103,18 @@ export class PanelLight {
     if (!this.held) return;
     this.x = x;
     this.y = y;
-    this.field.move(x, y, performance.now(), samples);
+    this.field.move(x, y, this.clock.now(), samples);
     this.wake();
   }
   release(immediate = false) {
     if (immediate || this.reduced.matches) return this.clear();
     if (!this.held) return;
     this.held = false;
-    this.up = performance.now();
+    this.up = this.clock.now();
     this.wake();
   }
   wake() {
-    if (!this.frame) this.frame = requestAnimationFrame((t) => this.tick(t));
+    if (!this.frame) this.frame = this.clock.frame((t) => this.tick(t));
   }
   tick(t) {
     this.frame = 0;
@@ -187,9 +190,7 @@ export class PanelLight {
     if (this.control && !this.painted) {
       // Rails can place a masked light above the fill and under the
       // moving thumb. Native fields keep all their text and box metrics.
-      node.dataset.lgPulse = node.matches('.lg-track,.lg-tabs,.lg-segment,.lg-control')
-        ? 'rail'
-        : 'fill';
+      node.dataset.lgPulse = node.matches('.lg-track,.lg-tabs,.lg-control') ? 'rail' : 'fill';
     }
     if (node.dataset.lgSpot !== mode) {
       node.dataset.lgSpot = mode;
@@ -198,7 +199,12 @@ export class PanelLight {
     }
     this.painted = true;
     const gain = this.control && node.dataset.lgPulse === 'fill' ? (dark ? 0.15 : 0.32) : 1;
-    node.style.setProperty('--lg-spot-mask', radial(px, py, profile.width, ramp(profile, false, gain)));
+    // Ordinary buttons darken on contact. Keep the release wave subtractive as well.
+    const shade = this.control && node.dataset.lgPulse === 'fill' && node.matches('button');
+    node.style.setProperty(
+      '--lg-spot-mask',
+      radial(px, py, profile.width, ramp(profile, false, gain, shade))
+    );
     if (this.ink.length) {
       const light = ramp(profile, true);
       for (let i = 0; i < this.ink.length; i++) {

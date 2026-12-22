@@ -119,18 +119,20 @@ try {
       assert.equal(await face.evaluate((el) => getComputedStyle(el).outlineStyle), 'none');
       const unit = await host.evaluate(() => bar.unit);
       await touch('touchStart', await point(input));
-      await p.waitForFunction(() => {
+      // The next frame can overshoot even after the first crossing.
+      // Compare text and glass in a single layout snapshot.
+      const faces = await p.waitForFunction(() => {
         const el = bar.lookup;
+        const rects = [':scope > [data-liquid-glass]', '.lg-search-content'].map((q) => {
+          const { width, height } = el.querySelector(q).getBoundingClientRect();
+          return { width, height };
+        });
         return (
-          Math.abs(
-            el.querySelector('[data-liquid-glass]').getBoundingClientRect().width -
-              el.getBoundingClientRect().width -
-              16 * bar.unit
-          ) < 0.02
+          Math.abs(rects[0].width - el.getBoundingClientRect().width - 16 * bar.unit) < 0.02 && rects
         );
       });
-      const expanded = await face.boundingBox();
-      const text = await lookup.locator('.lg-search-content').boundingBox();
+      const [expanded, text] = await faces.jsonValue();
+      await faces.dispose();
       assert(Math.abs(expanded.width - original.width - 16 * unit) < 0.08);
       assert(Math.abs(text.width - expanded.width) < 0.02);
       assert(Math.abs(text.height - expanded.height) < 0.02);

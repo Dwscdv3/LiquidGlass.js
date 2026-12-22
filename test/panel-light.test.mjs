@@ -39,9 +39,9 @@ test('buttons share the release clock with panels without rewinding a spread in 
     beam.advance(100);
     const before = read();
     beam.release(100);
-    const goal = Math.max(1.5 * before.r, width - 30);
+    const goal = Math.max(1.5 * before.r, (width - 30) / 0.375);
     assert.deepEqual(read(), before);
-    for (const t of [16, 80, 130, 240, 365, 419, 420, 520]) {
+    for (const t of [16, 80, 130, 240, 299, 300, 301, 420]) {
       assert.equal(beam.advance(100 + t), t < releaseTime);
       const sample = read();
       const { width: r, fade, density } = releaseField(before.r, goal, t);
@@ -53,21 +53,58 @@ test('buttons share the release clock with panels without rewinding a spread in 
   }
 });
 
-test('a release reaches the whole outline, then fades without a ring', () => {
+test('small surfaces start expanding at half a CSS pixel per millisecond with an independent fade', () => {
+  for (const radius of [66, 90, 180]) {
+    for (const reach of [22, 54, 130, 183, 380, 1200]) {
+      let width = radius;
+      for (let ms = 8; ms <= releaseTime; ms += 8) {
+        const field = releaseField(radius, reach, ms);
+        assert(field.width - width >= 4 - 1e-6);
+        if (reach <= radius) assert(Math.abs(field.width - width - 4) < 1e-6);
+        assert.equal(field.fade, releaseField(radius, 1200, ms).fade);
+        width = field.width;
+      }
+    }
+  }
+});
+
+test('a quick release illuminates the far end of long fields in the first half of the fade', () => {
+  for (const width of [370, 990, 2260]) {
+    const box = { left: 0, top: 0, width, height: 60 };
+    for (const x of [22, width / 2, width - 22]) {
+      const reach = Math.max(width - x, x);
+      const beam = new ContactField(x, 30, 1.375, box);
+      const sample = () => buttonField(beam, 0, x / width, 0.5, width, 60);
+      assert.equal(sample().r, 90);
+      beam.release(0);
+      beam.advance(128);
+      assert(sample().r * 0.46 >= reach, 'cover the far edge at half intensity even one frame early');
+      beam.advance(144);
+      const { r, strength } = sample();
+      assert(r > 2 * reach, 'the far edge is inside the bright half of the beam');
+      assert(strength > 0.36);
+      const panel = panelProfile(90, 180, 0, 144, 1, reach);
+      assert(panel.at(reach) > 0.2);
+      beam.advance(releaseTime);
+      assert.equal(sample().strength, 0);
+    }
+  }
+});
+
+test('light expands and fades together across the whole outline without a ring', () => {
   for (const spread of [0, 0.35, 1]) {
     const reach = lightReach(380, 510, 31, 51, 42, 3.1);
     assert(reach > 555 && reach < Math.hypot(349, 459));
     let radius = -1,
       maximum = Infinity;
-    for (const t of [0, 40, 68, 80, 90, 120, 170, 250, 310, 370, 400]) {
+    for (const t of [0, 1, 16, 40, 68, 80, 90, 120, 150, 170, 250, 299, 300]) {
       const p = panelProfile(80, 128, spread, t, 1, reach);
       const field = releaseField(80, reach, t);
-      if (t <= 80) assert.equal(field.fade, 1);
-      else assert(field.fade < 1);
+      assert.equal(field.fade, 1 - (t / 300) ** 2 * (3 - 2 * (t / 300)));
       assert(p.at(0) < maximum);
-      if (t <= 365) assert(p.width > radius);
-      else assert(Math.abs(p.width - reach) < 0.01);
-      if (t > 290) assert(p.at(reach) > 0.5 * p.at(0));
+      assert(p.width > radius);
+      if (t === 300) assert(p.width >= reach);
+      if (t >= 150 && t < 300) assert(p.at(reach) > 0.5 * p.at(0));
       for (let d = 1; d < reach; d++) assert(p.at(d) <= p.at(d - 1));
       radius = p.width;
       maximum = p.at(0);
@@ -79,8 +116,8 @@ test('a release reaches the whole outline, then fades without a ring', () => {
   }
   assert.equal(lightReach(100, 100, 50, 50, 50), 50);
   assert.equal(lightReach(120, 40, 20, 20, 20), 100);
-  assert.equal(releaseField(66, 52, 80).width, 66);
-  assert(releaseTime < 500);
+  assert.equal(releaseField(66, 52, 80).width, 106);
+  assert.equal(releaseTime, 300);
 });
 
 test('a beam latches by displacement, not elapsed time or accumulated travel', () => {

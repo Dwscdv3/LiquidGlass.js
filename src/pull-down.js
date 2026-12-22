@@ -61,9 +61,9 @@ function sample(open, ms) {
   // Transfer actual DOM ownership at the ends. A contact can be let go
   // before the visual lift has finished, even on a slow touch device.
   const visible = open ? smooth(0, 21, ms) : 1 - smooth(354, 466, ms);
-  // The original disk lingers, already defocused, for one or two
-  // frames after the right shoulder begins to part from the trigger.
-  const linger = open ? (1 - smooth(22, 91, ms)) * visible : 0;
+  // Let the contact spread into the opening shoulder. Ownership passes
+  // quickly, but the glow continues fading during the expansion.
+  const linger = open ? (1 - smooth(8, 134, ms)) * visible : 0;
   pose.push(visible, linger, ...(open ? [0, 0, 0] : returnInk.at(ms)));
   return pose;
 }
@@ -211,9 +211,11 @@ export class PullDownMotion {
     const r = mix(radius, Math.min(w, h) * 0.5, clamp(round, 0, 1) * smooth(0, 0.22, width + height));
     // Keep the label plane at reading size for text pickers, calendars,
     // popovers and menus appearing at a point.
-    // Closing has no ellipsis or detached lobe to return to a button.
+    // Only an unanchored reveal fades with the width. A real trigger
+    // retains its material until the closing lobe reaches the button.
     const reveal = !!to.reveal;
-    const surface = reveal ? smooth(0, 0.25, width) : clamp(visible, 0, 1);
+    const floating = reveal && !to.attached;
+    const surface = floating ? smooth(0, 0.25, width) : clamp(visible, 0, 1);
     return {
       x,
       y,
@@ -231,12 +233,13 @@ export class PullDownMotion {
       inkY: 0,
       dots: reveal ? 0 : clamp(dots, 0, 1),
       iconX: iconX * size * (dx > 0 ? 1 : -1),
-      iconY: iconY * size,
+      iconY: iconY * size * (to.up ? -1 : 1),
       iconLight: clamp(iconLight, 0, 1),
-      drop: reveal ? 0 : clamp(tear, 0, 1),
-      linger: reveal ? 0 : clamp(linger, 0, 1),
+      drop: floating ? 0 : clamp(tear, 0, 1),
+      linger: floating ? 0 : clamp(linger, 0, 1),
       tail: clamp(tail, 0, 1),
       flip: dx > 0,
+      up: !!to.up,
     };
   }
 }

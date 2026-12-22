@@ -236,8 +236,6 @@ export class GlassConnections extends GroupBase {
         surface.left = left;
         surface.top = top;
       }
-      surface.width = width;
-      surface.height = height;
       surface.render(
         width,
         height,
@@ -245,20 +243,7 @@ export class GlassConnections extends GroupBase {
         unit,
         this
       );
-      for (const item of row) {
-        const { crest, face } = item.glass;
-        if (!crest || crest.style.display === 'none') continue;
-        const sx = face?.[0] ?? 1,
-          sy = face?.[3] ?? 1;
-        // Intersect only the thin contact reflection. The local wash
-        // and the scene continue through the bridge.
-        const style = crest.style;
-        style.maskImage = 'var(--lg-crest),' + surface.shadow.style.maskImage;
-        style.maskSize = '100% 100%, ' + width / sx + 'px ' + height / sy + 'px';
-        style.maskPosition = '0 0, ' + (left - item.left) / sx + 'px ' + (top - item.top) / sy + 'px';
-        style.maskMode = 'alpha, luminance';
-        style.maskComposite = 'intersect';
-      }
+      for (const [glass, shape] of surface.shapes) surface.clipCrest(glass.crest, shape);
     });
     while (this.surfaces.length > groups.length) this.surfaces.pop().destroy();
     this.mark(joined);

@@ -138,6 +138,7 @@ try {
       s.paint = () => {
         paint();
         activations.push({
+          time: s.time,
           x: s.position.x,
           lift: s.lift.x,
           solid: +s.solid.style.opacity,
@@ -192,8 +193,15 @@ try {
         (f) => !f.flight && f.x === target && f.solid === 0 && f.lift === 1
       );
       assert(
-        moving.length > 0 && moving.every((f) => f.solid < 0.051),
+        moving.some((f) => f.solid < 0.051),
         name + ' missing transparent flight ' + JSON.stringify(paints)
+      );
+      // The opaque core can still be fading out while the lens starts
+      // moving. Once the lift finishes it must stay clear until arrival.
+      const clear = moving.findIndex((f) => f.solid < 0.051);
+      assert(
+        moving.slice(clear).every((f) => f.solid < 0.051),
+        name + ' faded during travel'
       );
       assert(
         arrival > 0 && paints.slice(arrival + 1).some((f) => f.x === target && f.solid > 0.5),
@@ -203,6 +211,8 @@ try {
         paints.slice(0, arrival).every((f) => f.flight || f.target !== target || f.lift >= 0.95),
         name + ' early collapse'
       );
+      const closing = paints.slice(arrival + 1).find((f) => f.solid > 0);
+      assert(closing.time - paints[arrival].time >= 99, name + ' missing pause at the destination');
       assert.equal(paints.at(-1).solid, 1);
       assert.equal(after.position, target);
     }

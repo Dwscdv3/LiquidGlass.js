@@ -276,6 +276,107 @@ export async function checkScope(page) {
   assert(poses.some((f) => f[1] < 1.025));
 }
 
+export async function checkScale(page) {
+  const slider = page.locator('#glassScale');
+  const read = () =>
+    page.evaluate(() => {
+      const box = (s) => document.querySelector(s).getBoundingClientRect();
+      const bars = [
+        '#btnLeft',
+        '.sc-follow',
+        '.sc-save',
+        '#btnAccount',
+        '#reload',
+        '#btnRight',
+        '#filterPill',
+        '.toolbar .lg-search',
+        '.toolbar .lg-picker-button',
+        '#btnView',
+        '#btnConfig',
+      ].map(box);
+      const el = document.querySelector('#viewPopover'),
+        card = box('.card'),
+        input = box('#glassScale');
+      return {
+        size: bars.map((b) => b.height),
+        gap: Math.min(...bars.slice(1).map((b, i) => (i === 5 ? Infinity : b.left - bars[i].right))),
+        grid: [card.width, card.height, document.querySelector('#optWidth').value],
+        menu: [el.clientWidth, el.scrollWidth, el.closest('.lg-menu-layer').dataset.state],
+        center: input.y + input.height / 2,
+        scaled: document.querySelector('#glassScaleValue').textContent,
+        storage: localStorage.getItem('perview.liquid-glass.scale.v1'),
+      };
+    });
+  const settled = async (size) => {
+    await page.waitForFunction((h) => document.querySelector('#btnLeft').offsetHeight === h, size);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const pose = await read();
+    assert(
+      pose.size.every((h) => Math.abs(h - size) < 0.15),
+      JSON.stringify(pose)
+    );
+    assert(pose.gap >= 6, JSON.stringify(pose));
+    assert.equal(pose.menu[0], pose.menu[1]);
+    assert.equal(pose.menu[2], 'open');
+    return pose;
+  };
+  await slider.scrollIntoViewIfNeeded();
+  const origin = await settled(60);
+  assert.equal(origin.scaled, '137.5%');
+  const b = await slider.boundingBox();
+  const y = b.y + b.height / 2;
+  await page.mouse.move(b.x + b.width * 0.72, y);
+  await page.mouse.down();
+  await page.mouse.move(b.x + 24.75, y, { steps: 6 });
+  const active = await settled(44);
+  assert(Math.abs(active.center - origin.center) < 1);
+  assert.equal(active.storage, origin.storage);
+  assert.equal(active.scaled, '100%');
+  await page.mouse.up();
+  assert.equal((await read()).storage, '100');
+  await slider.press('End');
+  const large = await settled(66);
+  assert.equal(large.storage, '150');
+  assert.equal(large.scaled, '150%');
+  for (const pose of [active, large]) assert.deepEqual(pose.grid, origin.grid);
+  await slider.press('ArrowLeft');
+  assert.equal((await read()).storage, '147.5');
+  await page.locator('#glassScaleReset').click();
+  const restored = await settled(60);
+  assert.equal(restored.storage, '137.5');
+  assert.deepEqual(restored.grid, origin.grid);
+}
+
+export async function checkGalleryEdge(page) {
+  const choices = page.locator('#glassEdge button');
+  const veil = page.locator('.toolbar > .lg-scroll-edge');
+  const initial = await page.locator('#glassBlur').inputValue();
+  assert.equal(await choices.nth(1).getAttribute('aria-pressed'), 'true');
+  assert.equal(await veil.locator('span').count(), 0);
+  for (const [index, mode, blur, dim] of [
+    [3, 'both', 12, 0.1],
+    [2, 'blur', 12, 0],
+    [0, 'off', 0, 0],
+    [1, 'dim', 0, 0.1],
+  ]) {
+    await choices.nth(index).click();
+    await page.waitForFunction(
+      (mode) => localStorage.getItem('perview.liquid-glass.edge.v1') === mode,
+      mode
+    );
+    const result = await veil.evaluate((el) => {
+      const css = getComputedStyle(el);
+      return [
+        parseFloat(css.getPropertyValue('--lg-edge-blur')),
+        Number(css.getPropertyValue('--lg-edge-dim')),
+        el.childElementCount,
+      ];
+    });
+    assert.deepEqual(result, [blur, dim, blur ? 3 : 0]);
+    assert.equal(await page.locator('#glassBlur').inputValue(), initial);
+  }
+}
+
 export async function checkBlur(page) {
   const slider = page.locator('#glassBlur');
   const read = () =>
@@ -337,6 +438,132 @@ export async function checkBlur(page) {
   assert.deepEqual((await read()).blur, initial.blur);
   await slider.press('ArrowLeft');
   assert.equal((await read()).stored, '49');
+}
+
+// Compare sparse lookups with a full prefix sum after out-of-order loads,
+// an estimate change, growth and contraction of the reported record count.
+export async function checkGridOffsets(page) {
+  const ok = await page.evaluate(() => {
+    let index;
+    const known = new Map();
+    for (const count of [159, 65537, 314, 1]) {
+      index = createGridHeights(count, index);
+      for (const row of known.keys()) if (row >= count) known.delete(row);
+      for (const row of [count - 1, 0, 9, 158, 31, 52, 19, 342, 3, 1]) {
+        if (row >= count || known.has(row)) continue;
+        const height = 137 + ((row * 13) % 240);
+        index.measure(row, height);
+        known.set(row, height);
+      }
+      for (const estimate of [192, 257.125]) {
+        const top = (i) => index.offset(i, estimate, 12);
+        let sum = 0;
+        for (let i = 0; i < count; i++) {
+          if (Math.abs(top(i) - sum) > 0.001) return { count, i, sum, actual: top(i) };
+          if (i % 89 === 0 || known.has(i)) {
+            if (
+              findSlot(count, top, sum) !== i ||
+              findSlot(count, top, sum - 0.25) !== Math.max(0, i - 1)
+            )
+              return { count, i, sum };
+          }
+          sum += (known.get(i) ?? estimate) + 12;
+        }
+        if (Math.abs(top(count) - sum) > 0.001 || findSlot(count, top, sum) !== count - 1)
+          return { count, sum };
+      }
+    }
+    return true;
+  });
+  assert.equal(ok, true, JSON.stringify(ok));
+}
+
+// Exercise real gallery settings as well as the per-row filter while the
+// virtual list is away from its origin. The same image must survive reflow.
+export async function checkOverlayScroll(page) {
+  const grid = page.locator('.grid-wrap');
+  const scroll = async (top) => {
+    await grid.evaluate(async (el, y) => {
+      el.scrollTop = y;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }, top);
+    await page.waitForFunction(
+      () => !document.querySelector('.grid-wrap').classList.contains('is-scrolling')
+    );
+  };
+  await page.mouse.move(2, 2);
+  await scroll(1650);
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.grid[data-tag-blur] .grid-row .card-tag')?.closest('.grid-row');
+    return row && getComputedStyle(row, '::before').maskImage.includes('data:image/svg+xml');
+  });
+  const read = () =>
+    grid.evaluate((wrap) => {
+      const top = document.querySelector('.toolbar').getBoundingClientRect().bottom;
+      const rows = [...wrap.querySelectorAll('.grid-row')].sort(
+        (a, b) => +a.dataset.row - +b.dataset.row
+      );
+      const boxes = rows.map((row) => row.getBoundingClientRect());
+      const first = boxes.findIndex((rect) => rect.bottom > top);
+      const row = rows[first];
+      const masks = getComputedStyle(row, '::before');
+      return {
+        index: row.dataset.row,
+        y: boxes[first].top - top,
+        height: wrap.scrollHeight,
+        gaps: boxes.slice(1).map((box, i) => box.top - boxes[i].bottom),
+        tagCount: row.querySelectorAll('.card-tag').length,
+        rectCount: (decodeURIComponent(masks.maskImage).match(/<rect /g) ?? []).length,
+        blur: masks.backdropFilter,
+        ink: getComputedStyle(row.querySelector('.card-tag')).backdropFilter,
+      };
+    });
+  const start = await read();
+  assert.equal(start.blur, 'blur(3px)');
+  assert.equal(start.ink, 'none');
+  assert.ok(start.tagCount > 1 && start.rectCount === start.tagCount, JSON.stringify(start));
+  const active = page.locator('.grid-row[data-row="' + start.index + '"] .card img').first();
+  const img = await active.elementHandle();
+  await page.locator('#btnView').click();
+  await page.waitForSelector('.lg-menu-layer[data-state=open]');
+  const change = page.locator('#viewPopover .switch:has(#optOverlayInfo) .lg-switch');
+  for (const overlay of [false, true]) {
+    await change.click();
+    await page.waitForFunction((on) => document.body.classList.contains('overlay-info') === on, overlay);
+    await page.waitForTimeout(340);
+    const next = await read();
+    assert.equal(next.index, start.index);
+    assert.ok(Math.abs(next.y - start.y) <= 1, JSON.stringify(next));
+    assert.ok(
+      next.gaps.every((gap) => Math.abs(gap - 12) <= 1),
+      JSON.stringify(next)
+    );
+    assert.ok(overlay ? next.height === start.height : next.height > start.height);
+    assert.equal(await active.evaluate((el, old) => el === old, img), true);
+  }
+  await img.dispose();
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.lg-menu-layer:popover-open', { state: 'hidden' });
+
+  const card = page.locator('.grid-row[data-row="' + (+start.index + 1) + '"] .card').first();
+  await card.hover();
+  await page.waitForFunction(() => {
+    const hovered = document.querySelector('.grid .card:hover');
+    return (
+      hovered &&
+      getComputedStyle(hovered.querySelector('.card-tag')).backdropFilter === 'blur(3px)' &&
+      getComputedStyle(hovered.closest('.grid-row'), '::before').display === 'none'
+    );
+  });
+  await page.mouse.move(2, 2);
+  await page.waitForFunction(() => !document.querySelector('[data-card-lift]'));
+  await scroll(2750);
+  await scroll(1650);
+  const restored = await read();
+  assert.equal(restored.blur, 'blur(3px)');
+  assert.equal(restored.ink, 'none');
+  assert.equal(restored.rectCount, restored.tagCount);
+  await scroll(0);
 }
 
 // The grid passes behind the toolbar. Only the visible straight segment

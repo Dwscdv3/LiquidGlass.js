@@ -1,13 +1,15 @@
 import { Enhancement, element, emit, reduceMotion, restoreAttr, action, activeIn } from './dom.js';
 import { GlassButton } from './button.js';
 import { GlassToolbar } from './toolbar.js';
+import { headerEdge } from './edge.js';
+import { overlayScrollbar } from './scrollbar.js';
 import { Spring } from './motion.js';
 import { clamp } from './optics.js';
 import { pushMotion, toolbarFollow, toolbarTarget } from './nav-motion.js';
 
 // App-local navigation. Keep native browser history under the page's control.
 export class GlassNavigation extends Enhancement {
-  constructor(host, { initial, swipe = true } = {}) {
+  constructor(host, { initial, swipe = true, edge } = {}) {
     super(host);
     this.scenes = Array.from(host.querySelectorAll(':scope > [data-lg-scene]'));
     if (!this.scenes.length) throw TypeError('Add at least one [data-lg-scene] child');
@@ -17,7 +19,13 @@ export class GlassNavigation extends Enhancement {
     this.slide = new Spring(1);
     this.hadStyle = host.hasAttribute('style');
     this.undo.push(restoreAttr(host, 'data-lg-moving'), restoreAttr(host, 'data-lg-swipe'));
-    this.cssKeys = ['--lg-nav-front', '--lg-nav-back', '--lg-nav-shade'];
+    this.cssKeys = [
+      '--lg-nav-front',
+      '--lg-nav-back',
+      '--lg-nav-shade',
+      '--lg-nav-front-top',
+      '--lg-nav-back-top',
+    ];
     for (const key of this.cssKeys) {
       const value = host.style.getPropertyValue(key);
       this.undo.push(() =>
@@ -27,21 +35,7 @@ export class GlassNavigation extends Enhancement {
     this.cls(host, 'lg-navigation');
     this.back = action('', 'lg-back');
     this.back.setAttribute('aria-label', '返回');
-    // Keep the glyph in the same ink path as the other toolbar symbols
-    // so HDR can lift its strokes without washing out the transparent face.
-    const ns = 'http://www.w3.org/2000/svg';
-    const icon = document.createElementNS(ns, 'svg');
-    icon.setAttribute('viewBox', '0 0 24 24');
-    icon.setAttribute('aria-hidden', 'true');
-    icon.setAttribute('fill', 'none');
-    icon.setAttribute('stroke', 'currentColor');
-    icon.setAttribute('stroke-width', '2.5');
-    icon.setAttribute('stroke-linecap', 'round');
-    icon.setAttribute('stroke-linejoin', 'round');
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', 'M16 3.5 7.5 12 16 20.5');
-    icon.append(path);
-    this.back.append(icon);
+    this.back.dataset.lgIcon = 'back';
     this.bar = element('div', 'lg-nav-bar');
     this.title = element('strong');
     this.title.setAttribute('aria-live', 'polite');
@@ -105,6 +99,11 @@ export class GlassNavigation extends Enhancement {
         this.on(host, type, (e) => this.end(e));
       this.on(window, 'blur', () => this.end());
     }
+    this.edge = headerEdge(this, this.bar, host, edge);
+    if (this.edge) {
+      if (getComputedStyle(host).position === 'static') this.cls(host, 'lg-edge-position');
+      this.layoutScroll = overlayScrollbar(this, host, host, () => [this.bar.offsetHeight, 8]);
+    }
     this.on(this.motion, 'change', () => this.finish());
     this.push(
       this.scenes.some((s) => s.dataset.lgScene === initial) ? initial : this.scenes[0].dataset.lgScene
@@ -131,7 +130,7 @@ export class GlassNavigation extends Enhancement {
         ];
         this.back.hidden = false;
         this.back.inert = !visible;
-        this.backAnim = this.back.animate(visible ? frames : frames.reverse(), {
+        this.backAnim = this.clock.animate(this.back, visible ? frames : frames.reverse(), {
           duration: visible ? 380 : 185,
           easing: 'ease-out',
           fill: 'both',
@@ -153,6 +152,7 @@ export class GlassNavigation extends Enhancement {
       el.inert = el !== scene;
       el.hidden = el !== scene && el !== this.front && el !== this.behind;
     }
+    if (this.edge && !this.front && source !== undefined) this.restoreScroll();
     if (source !== undefined) {
       (source?.isConnected && scene.contains(source) ? source : scene).focus({ preventScroll: true });
     }
@@ -164,7 +164,8 @@ export class GlassNavigation extends Enhancement {
     if (!scene || scene === this.current) return;
     const old = this.current;
     this.finish();
-    this.stack.push({ scene, source });
+    if (old && this.edge) this.stack.at(-1).top = this.host.scrollTop;
+    this.stack.push({ scene, source, top: 0 });
     if (old && !this.motion.matches) this.prepare(old, scene, 0);
     this.activate(old ? null : undefined);
     if (this.front === scene) this.settle(1, true);
@@ -188,6 +189,17 @@ export class GlassNavigation extends Enhancement {
     this.dir = getComputedStyle(this.host).direction === 'rtl' ? -1 : 1;
     this.front = front;
     this.behind = behind;
+    // Each page keeps its own vertical position during the shared grid
+    // animation. The real scrollport is clipped until the gesture settles.
+    if (this.edge) {
+      if (amount) this.stack.at(-1).top = this.host.scrollTop;
+      const a = this.stack.at(-2).top,
+        b = this.stack.at(-1).top;
+      this.host.style.setProperty('--lg-nav-back-top', -a + 'px');
+      this.host.style.setProperty('--lg-nav-front-top', -b + 'px');
+      this.backDistance = Math.min(a, this.edge.distance);
+      this.frontDistance = Math.min(b, this.edge.distance);
+    }
     this.host.toggleAttribute('data-lg-moving', true);
     front.dataset.lgLayer = 'front';
     behind.dataset.lgLayer = 'behind';
@@ -202,6 +214,10 @@ export class GlassNavigation extends Enhancement {
     css.setProperty('--lg-nav-front', this.dir * (1 - t) * 100 + '%');
     css.setProperty('--lg-nav-back', -this.dir * t * 28 + '%');
     css.setProperty('--lg-nav-shade', 0.16 * t);
+    if (this.edge) {
+      this.edge.previewDistance = this.backDistance * (1 - t) + this.frontDistance * t;
+      this.edge.paint();
+    }
     if (this.toolbar && this.contact?.started) {
       this.followToolbar(this.contact, 1 - t);
       this.back.style.scale = String(1 - 0.136 * (1 - t));
@@ -237,7 +253,7 @@ export class GlassNavigation extends Enhancement {
       return;
     }
     if (push) this.slide.v = pushMotion.velocity;
-    let prev = performance.now();
+    let prev = this.clock.now();
     const draw = (now) => {
       const p = this.slide.step(
         target,
@@ -248,9 +264,9 @@ export class GlassNavigation extends Enhancement {
       prev = now;
       this.paint();
       if (p === target && !this.slide.v) this.finish();
-      else this.frame = requestAnimationFrame(draw);
+      else this.frame = this.clock.frame(draw);
     };
-    this.frame = requestAnimationFrame(draw);
+    this.frame = this.clock.frame(draw);
   }
   release() {
     const c = this.contact;
@@ -274,6 +290,13 @@ export class GlassNavigation extends Enhancement {
     }
     this.host.removeAttribute('data-lg-moving');
     for (const prop of this.cssKeys) this.host.style.removeProperty(prop);
+    if (this.edge) this.restoreScroll();
+  }
+  restoreScroll() {
+    this.host.scrollTop = this.stack.at(-1).top;
+    this.edge.previewDistance = undefined;
+    this.edge.refresh();
+    this.layoutScroll();
   }
   begin(e) {
     if (
@@ -288,7 +311,7 @@ export class GlassNavigation extends Enhancement {
     if (
       e.target.closest('.lg-navigation') !== this.host ||
       e.target.closest(
-        'button,a,input,textarea,select,[contenteditable],[role=slider],[data-lg-no-swipe],.lg-control,.lg-scroll-pages,.lg-tabs,.lg-segment'
+        'button,a,input,textarea,select,[contenteditable],[role=slider],[data-lg-no-swipe],.lg-control,.lg-tabs,.lg-segment'
       )
     )
       return;

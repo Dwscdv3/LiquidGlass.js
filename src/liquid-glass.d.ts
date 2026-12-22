@@ -73,10 +73,17 @@ export interface TabBarOptions extends Pick<TabOptions, 'selected' | 'activateOn
   distance?: number;
   compact?: boolean;
 }
-export interface EdgeOptions {
+export interface GradientOptions {
+  /** Maximum blur radius in CSS pixels. Zero removes the blur passes. */
+  blur?: number;
+  /** Black overlay opacity at the edge, from 0 to 1. */
+  dim?: number;
+}
+export type HeaderEdge = boolean | (GradientOptions & { distance?: number });
+export interface EdgeOptions extends GradientOptions {
   scrollTarget?: Element;
   side?: 'top' | 'bottom';
-  style?: 'soft' | 'hard';
+  style?: 'soft' | 'hard' | 'gradient';
   distance?: number;
   adaptive?: boolean;
 }
@@ -138,6 +145,7 @@ export interface CalendarOptions extends PickerOptions {
   firstDay?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
 }
 export interface DialogOptions extends PanelLightOptions {
+  edge?: HeaderEdge;
   kind?: DialogKind;
   theme?: SurfaceTheme;
   dismissible?: boolean;
@@ -150,7 +158,6 @@ export interface ListOptions {
   columns?: number | ((host: HTMLElement) => number);
   multiple?: boolean;
 }
-export type RefreshHandler = (signal: AbortSignal) => Promise<void> | void;
 export interface SelectionOptions {
   silent?: boolean;
 }
@@ -224,6 +231,7 @@ export class GlassTabBar extends Component {
 }
 export class GlassScrollEdge extends Component {
   constructor(host: HTMLElement, options?: EdgeOptions);
+  setGradient(options?: GradientOptions): void;
   readonly progress: number;
   refresh(): void;
 }
@@ -240,18 +248,19 @@ export class GlassMenu extends Component {
 export class GlassSlider extends FormControl {}
 export class GlassSwitch extends FormControl {}
 export class GlassStepper extends FormControl {}
-export class GlassRating extends FormControl {}
 export class GlassPicker extends FormControl<HTMLSelectElement> {
   constructor(input: HTMLSelectElement, options?: PickerOptions);
   readonly menu: GlassMenu;
   readonly button: HTMLButtonElement;
 }
 export interface ColorWellOptions extends PickerOptions {
+  edge?: HeaderEdge;
   opacity?: HTMLInputElement;
   eyedropper?: boolean;
 }
 export class GlassColorWell extends FormControl {
   constructor(input: HTMLInputElement, options?: ColorWellOptions);
+  readonly edge?: GlassScrollEdge;
   readonly button: HTMLButtonElement;
   readonly menu: GlassMenu;
 }
@@ -275,31 +284,17 @@ export class GlassWheel extends FormControl<HTMLSelectElement> {
 }
 export class GlassDialog extends Component<HTMLDialogElement> {
   constructor(dialog: HTMLDialogElement, options?: DialogOptions);
+  readonly edge?: GlassScrollEdge;
   readonly opened?: boolean;
   show(source?: Element | null): void;
   close(value?: string, immediate?: boolean): void;
   detent(value: Detent): void;
-}
-export class GlassPages extends Component {
-  constructor(host: HTMLElement, options?: { selected?: number });
-  readonly selected: number;
-  select(index: number, immediate?: boolean): void;
 }
 export class GlassList extends Component {
   constructor(host: HTMLElement, options?: ListOptions);
   readonly selected: number;
   readonly values: Set<number>;
   select(index: number): void;
-}
-export class GlassRefresh extends Component {
-  constructor(host: HTMLElement, load: RefreshHandler);
-  readonly busy?: boolean;
-  run(): Promise<void>;
-}
-export class GlassNotice extends Component {
-  constructor(host: HTMLElement);
-  show(message?: string, delay?: number): void;
-  hide(): void;
 }
 export interface SidebarOptions {
   open?: boolean;
@@ -328,7 +323,8 @@ export class GlassToolbar extends Component {
 }
 export class GlassNavigation extends Component {
   readonly toolbar?: GlassToolbar;
-  constructor(host: HTMLElement, options?: { initial?: string; swipe?: boolean });
+  readonly edge?: GlassScrollEdge;
+  constructor(host: HTMLElement, options?: { initial?: string; swipe?: boolean; edge?: HeaderEdge });
   readonly depth: number;
   readonly current?: HTMLElement;
   push(name: string): void;
@@ -402,11 +398,7 @@ export type GlassControl =
   | GlassSearch
   | GlassWheel
   | GlassDialog
-  | GlassPages
   | GlassList
-  | GlassRefresh
-  | GlassNotice
-  | GlassRating
   | GlassNavigation
   | GlassEditMenu
   | GlassCollapse
@@ -426,22 +418,18 @@ export interface ControlOptions {
   switch: Record<string, never>;
   slider: Record<string, never>;
   stepper: Record<string, never>;
-  rating: Record<string, never>;
   picker: PickerOptions;
   date: CalendarOptions;
   color: ColorWellOptions;
   search: SearchOptions;
   tokens: SearchOptions;
   wheel: { rowHeight?: number };
-  pages: { selected?: number };
   list: ListOptions;
-  navigation: { initial?: string; swipe?: boolean };
+  navigation: { initial?: string; swipe?: boolean; edge?: HeaderEdge };
   toolbar: ToolbarOptions;
   sidebar: SidebarOptions;
   collapse: { bar?: HTMLElement; distance?: number };
   edit: PickerOptions;
-  notice: Record<string, never>;
-  refresh: { load: RefreshHandler };
 }
 type OptionsByControl = ControlOptions & Record<DialogKind, DialogOptions>;
 export type EnhanceOptions = Partial<OptionsByControl> & {
@@ -470,13 +458,11 @@ export interface GlassEvents {
   glassdetent: { value: Detent };
   glasssearch: { open: boolean; value: string };
   glasscollapse: { compact: boolean };
-  glasspage: { index: number };
   glassphoto: { index: number; source: HTMLElement };
   glasscopy: { length: number };
   glasstokens: { values: string[] };
   glassnavigate: { scene: HTMLElement; depth: number };
   glasstoolbar: { previous: string; value: string };
-  glassrefresh: Record<string, never>;
   glasserror: { error: unknown };
 }
 type EventMap = { [K in keyof GlassEvents]: CustomEvent<GlassEvents[K]> };

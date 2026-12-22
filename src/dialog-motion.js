@@ -53,7 +53,8 @@ export function animateAlert(owner, open, pose) {
   if (owner.modal) {
     // Animate the actual top-layer backdrop. Applying a filter or opacity
     // to a containing block would alter which pixels the lens can sample.
-    owner.veil = owner.host.animate(
+    owner.veil = owner.clock.animate(
+      owner.host,
       frames.map(({ opacity, offset }) => ({ opacity, offset })),
       {
         ...timing,
@@ -61,5 +62,5 @@ export function animateAlert(owner, open, pose) {
       }
     );
   }
-  owner.animation = owner.host.animate(frames, timing);
+  owner.animation = owner.clock.animate(owner.host, frames, timing);
 }

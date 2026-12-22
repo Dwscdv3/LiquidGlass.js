@@ -3,16 +3,32 @@ import { clamp } from './optics.js';
 import { watchBackdrop } from './adaptation.js';
 import { resolveTheme, watchTheme } from './theme.js';
 
+function validateGradient(blur, dim) {
+  if (blur != null && (!Number.isFinite(blur) || blur < 0))
+    throw RangeError('Expected a non-negative blur radius in CSS pixels');
+  if (dim != null && (!Number.isFinite(dim) || dim < 0 || dim > 1))
+    throw RangeError('Expected a dimming amount between 0 and 1');
+}
+
 // Attach the edge to an existing header instead of inserting a child into
 // the list or virtualized grid. The underlying scroll geometry stays intact.
 export class GlassScrollEdge extends Enhancement {
   constructor(
     host,
-    { scrollTarget, side = 'top', style = 'soft', distance = 42, adaptive = true } = {}
+    {
+      scrollTarget,
+      side = 'top',
+      style = host.dataset.lgEdge || 'soft',
+      distance = 42,
+      adaptive = false,
+      blur,
+      dim,
+    } = {}
   ) {
     super(host);
     if (!['top', 'bottom'].includes(side)) throw TypeError('Invalid scroll edge');
-    if (!['soft', 'hard'].includes(style)) throw TypeError('Invalid edge style');
+    if (!['soft', 'hard', 'gradient'].includes(style)) throw TypeError('Invalid edge style');
+    validateGradient(blur, dim);
     if (!Number.isFinite(distance) || distance <= 0) throw RangeError('Invalid edge distance');
     const root = host.getRootNode();
     const scroll = (this.scroll =
@@ -57,18 +73,53 @@ export class GlassScrollEdge extends Enhancement {
       if (!this.environment || !veil.dataset.tone) veil.dataset.tone = tone;
       this.environment?.refresh();
     });
-    this.paint();
+    if (style === 'gradient') this.setGradient({ blur, dim });
+    else this.paint();
+  }
+  // Only the decoration changes. Keep the scroll source and its listeners.
+  setGradient({ blur, dim } = {}) {
+    if (this.dead) return;
+    validateGradient(blur, dim);
+    const veil = this.veil;
+    if (veil.dataset.style !== 'gradient') {
+      veil.dataset.style = 'gradient';
+      veil.style.removeProperty('opacity');
+    }
+    if (blur != null) {
+      this.blur = blur;
+      veil.style.setProperty('--lg-edge-blur', blur + 'px');
+    }
+    if (dim != null) {
+      this.dim = dim;
+      veil.style.setProperty('--lg-edge-dim', String(dim));
+    }
+    if (this.blur === 0) {
+      if (veil.childElementCount) veil.replaceChildren();
+    } else if (!veil.childElementCount) {
+      veil.append(element('span'), element('span'), element('span'));
+    }
+    // Reuse the last scroll sample when a range input changes the effect.
+    if (this.progress == null) this.paint();
+    else this.render(this.progress);
   }
   paint() {
     if (this.dead) return;
     const el = this.scroll;
     const distance =
-      this.side === 'top' ? el.scrollTop : el.scrollHeight - el.clientHeight - el.scrollTop;
+      this.previewDistance ??
+      (this.side === 'top' ? el.scrollTop : el.scrollHeight - el.clientHeight - el.scrollTop);
     const progress = clamp(distance / this.distance, 0, 1);
     if (progress === this.progress) return;
     this.progress = progress;
-    this.veil.hidden = !progress;
-    this.veil.style.opacity = progress * progress * (3 - 2 * progress);
+    this.render(progress);
+  }
+  render(progress) {
+    this.veil.hidden = !progress || (this.blur === 0 && this.dim === 0);
+    const alpha = progress * progress * (3 - 2 * progress);
+    // Opacity on a common ancestor would isolate all nested backdrop filters.
+    if (this.veil.dataset.style === 'gradient')
+      this.veil.style.setProperty('--lg-edge-progress', String(alpha));
+    else this.veil.style.opacity = alpha;
   }
   refresh() {
     this.paint();
@@ -81,4 +132,20 @@ export class GlassScrollEdge extends Enhancement {
     this.environment?.dispose();
     super.destroy();
   }
+}
+
+// A sheet or colour well supplies the real inner scrollport. Plain DOM
+// headers can use GlassScrollEdge directly with the same gradient settings.
+export function headerEdge(owner, header, port, options) {
+  const enabled = options ?? owner.host.dataset.lgEdge === 'gradient';
+  if (!header || !enabled) return;
+  const edge = new GlassScrollEdge(header, {
+    ...(typeof options === 'object' ? options : {}),
+    side: 'top',
+    style: 'gradient',
+    scrollTarget: port,
+    adaptive: false,
+  });
+  owner.undo.push(() => edge.destroy());
+  return edge;
 }

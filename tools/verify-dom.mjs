@@ -20,7 +20,9 @@ try {
       if (m.type() === 'error') errors.push(m.text().slice(0, 80));
     });
     await p.goto(url + '/test/native.html');
-    await p.waitForFunction(() => window.ui);
+    // The classic script runs synchronously on this fixture. Check the
+    // mounted controller, not the named window property of <form id=ui>.
+    assert(await p.evaluate(() => typeof window.ui?.get === 'function'), errors.join('\n'));
     const query = (q) => p.locator(q);
     const api = (callback) => p.evaluate(callback);
     const active = query('.lg-menu-layer:popover-open');
@@ -147,14 +149,9 @@ try {
     });
     assert.equal(
       await query(
-        '[data-liquid-glass],[data-glass-light],.lg-control,.lg-menu-layer,[data-glass-selector],.lg-page-control'
+        '[data-liquid-glass],[data-glass-light],.lg-control,.lg-menu-layer,[data-glass-selector]'
       ).count(),
       0
-    );
-    assert.equal(
-      await api(() => document.querySelector('#view').lastElementChild.inert),
-      true,
-      'Restore authored inert'
     );
     assert(
       await api(
@@ -252,6 +249,52 @@ try {
       await p.keyboard.press('Escape');
       await closed();
     }
+    await api(() => window.kit.destroy());
+    // Keep coverage of the other form helpers separate from the public demos.
+    await p.setViewportSize({ width: 1024, height: 800 });
+    await p.emulateMedia({ forcedColors: 'none', reducedMotion: 'no-preference' });
+    await api(() => {
+      document.body.innerHTML = `<main class="lg-ui">
+        <select data-lg="wheel" aria-label="滤镜"><option>原图</option><option>暖调</option><option>黑白</option></select>
+        <input type="number" data-lg="stepper" aria-label="数量" min="1" max="9" value="3">
+        <div data-lg="sidebar" style="height:185px">
+          <aside data-lg-side><div class="lg-rows" data-lg="list"><button>相册</button><button>收藏</button></div></aside>
+          <section data-lg-main><button data-lg-sidebar-toggle>切换侧边栏</button><output></output></section>
+        </div>
+        <input data-lg="tokens" type="search" aria-label="筛选标签">
+        <div data-lg="segment" aria-label="内容类型"><button aria-controls="pane-a">照片</button><button aria-controls="pane-b">文稿</button></div>
+        <div id="pane-a">照片</div><div id="pane-b" hidden>文稿</div>
+      </main>`;
+      window.kit = LiquidGlassJS.enhance(document, { sidebar: { open: true } });
+      kit.get(document.querySelector('input[type=search]')).setTokens(['风景']);
+      document.querySelector('[data-lg=list]').addEventListener('glassselect', (e) => {
+        document.querySelector('output').textContent = e.detail.item.textContent;
+      });
+    });
+    const wheel = query('.lg-wheel-roll');
+    await wheel.press('ArrowDown');
+    await p.waitForFunction(() => document.querySelector('select').value === '暖调');
+    await wheel.press('End');
+    await p.waitForFunction(() => document.querySelector('select').value === '黑白');
+    await query('.lg-stepper button').last().click();
+    assert.equal(await query('input[type=number]').inputValue(), '4');
+    const reveal = query('[data-lg-sidebar-toggle]');
+    assert.equal(await reveal.getAttribute('aria-expanded'), 'true');
+    await query('.lg-rows button').nth(1).click();
+    assert.equal(await query('output').textContent(), '收藏');
+    await p.keyboard.press('Escape');
+    assert.equal(await reveal.getAttribute('aria-expanded'), 'false');
+    await reveal.click();
+    assert.equal(await reveal.getAttribute('aria-expanded'), 'true');
+    const tokens = query('input[type=search]');
+    await tokens.fill('夏天');
+    await tokens.press('Enter');
+    assert.equal(await query('.lg-token').count(), 2);
+    await tokens.press('Backspace');
+    assert.equal(await query('.lg-token').count(), 1);
+    await query('[aria-controls=pane-b]').click();
+    assert(await p.isVisible('#pane-b'));
+    assert(!(await p.isVisible('#pane-a')));
     await api(() => window.kit.destroy());
     assert.deepEqual(errors, []);
     console.log(

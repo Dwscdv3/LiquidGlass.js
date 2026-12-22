@@ -1,11 +1,21 @@
 import { Enhancement, action, element, disabled, emit, uid } from './dom.js';
 import { GlassSegment, GlassSlider, wrap } from './controls.js';
+import { glyph } from './symbols.js';
+import { GlassButton } from './button.js';
 import { GlassMenu } from './menu.js';
+import { headerEdge } from './edge.js';
 import { clamp } from './optics.js';
 import { colorGrid, hexRGB, parseHex, spectrumAt, spectrumPoint } from './color-space.js';
 
 const colors = colorGrid();
 const names = ['红色', '绿色', '蓝色', '不透明度'];
+function iconButton(name, label, d) {
+  const button = action('', 'lg-color-' + name);
+  button.setAttribute('aria-label', label);
+  if (d) button.append(glyph(d));
+  return button;
+}
+
 const swatch = (hex) => {
   const b = action('', 'lg-color-tile');
   b.value = hex;
@@ -17,7 +27,7 @@ const swatch = (hex) => {
 // The sRGB value and optional opacity live in the original form, including
 // reset, labels and FormData. Internal controls have no form names.
 export class GlassColorWell extends Enhancement {
-  constructor(input, { opacity, eyedropper = true, ...options } = {}) {
+  constructor(input, { opacity, eyedropper = true, edge, ...options } = {}) {
     super(input);
     if (
       !input.matches('input[type=color]') ||
@@ -55,25 +65,17 @@ export class GlassColorWell extends Enhancement {
     this.sliders = [];
     this.entries = [];
     const bar = element('div', 'lg-color-heading');
-    const done = action('✓', 'lg-color-done');
-    done.setAttribute('aria-label', '完成');
+    const done = iconButton('done', '完成');
     done.dataset.lgDismiss = '';
-    const drop = action('', 'lg-color-drop');
-    drop.setAttribute('aria-label', '吸取屏幕颜色');
+    done.dataset.primary = '';
+    const drop = iconButton(
+      'drop',
+      '吸取屏幕颜色',
+      'M13 7 17 3Q19 1 21 3Q23 5 21 7L17 11ZM11 6 18 13M13 8 4 17 3 21 7 20 16 11'
+    );
     drop.disabled = !eyedropper || !window.EyeDropper || !window.isSecureContext;
     if (drop.disabled) drop.style.visibility = 'hidden';
-    else {
-      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      svg.setAttribute('viewBox', '0 0 24 24');
-      const path = document.createElementNS(svg.namespaceURI, 'path');
-      path.setAttribute(
-        'd',
-        'M13 7 17 3Q19 1 21 3Q23 5 21 7L17 11ZM11 6 18 13M13 8 4 17 3 21 7 20 16 11'
-      );
-      svg.append(path);
-      drop.append(svg);
-      this.on(drop, 'click', () => this.pick());
-    }
+    else this.on(drop, 'click', () => this.pick());
     bar.append(drop, element('strong', '', '颜色'), done);
     const modes = element('div', 'lg-color-modes');
     const namesOfModes = ['网格', '光谱', '滑块'];
@@ -89,7 +91,14 @@ export class GlassColorWell extends Enhancement {
       panes.append(view);
       return view;
     });
-    p.append(bar, modes, panes);
+    const body = element('div', 'lg-color-body');
+    body.append(modes, panes);
+    p.append(bar, body);
+    for (const button of [drop, done]) {
+      button.dataset.lgIcon = button === done ? 'done' : '';
+      const control = new GlassButton(button);
+      this.undo.push(() => control.destroy());
+    }
     this.segment = new GlassSegment(modes);
     this.grid();
     this.spectrum();
@@ -116,12 +125,11 @@ export class GlassColorWell extends Enhancement {
         e.target.blur();
       }
     });
-    if (opacity) this.channel(3, p);
+    if (opacity) this.channel(3, body);
     this.preview = element('div', 'lg-color-chip');
     const bottom = element('div', 'lg-color-bottom');
     this.saved = element('div', 'lg-color-saved');
-    const add = action('+', 'lg-color-add');
-    add.setAttribute('aria-label', '存入当前色板');
+    const add = iconButton('add', '存入当前色板', 'M5 12h14M12 5v14');
     this.on(add, 'click', () => {
       const list = [...this.saved.children];
       const alpha = this.alpha?.value ?? '100';
@@ -145,15 +153,16 @@ export class GlassColorWell extends Enhancement {
       this.apply(parseHex(e.target.value), true);
     });
     bottom.append(this.preview, this.saved, add);
-    p.append(bottom);
+    body.append(bottom);
     // Avoid exposing an internal slider's draft value as an extra form event.
     for (const type of ['input', 'change']) this.on(p, type, (e) => e.stopPropagation());
     this.menu = new GlassMenu(
       this.button,
       p,
       { ...options, mode: 'popover' },
-      { width: 358, radius: 34 }
+      { width: 358, radius: 34, scrollport: body }
     );
+    this.edge = headerEdge(this, bar, body, edge);
     this.on(this.button, 'glassbeforeopen', () => this.refresh());
     this.on(this.button, 'glassclose', () => {
       this.request?.abort();
