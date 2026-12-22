@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f6f7f9">
   <title>LiquidGlass.js · 液态玻璃组件库</title>
   <meta name="description" content="在普通 DOM 网页里体验液态玻璃。拖动水滴、按住按钮滑选菜单，切换深浅外观，观察实时折射与 HDR 高光。">
-  <link rel="stylesheet" href="./demo/style.css">
+  <link rel="stylesheet" href="./demo/style.css?v=b6a09873de9f">
   <link rel="stylesheet" href="./liquid-glass.css">
   <link rel="icon" type="image/svg+xml" href="./mark.svg">
   <link rel="preload" as="image" href="./demo/alpine.webp">
@@ -25,6 +25,7 @@
       <path d="M32 20C36 30 26 39 18 38" stroke="white" stroke-width="1.4" stroke-linecap="round"/>
     </svg>
     <h1>LiquidGlass<span>.js</span></h1>
+    <a class="project-repo" href="https://github.com/Dwscdv3/LiquidGlass.js" target="_blank" rel="noopener noreferrer" aria-label="LiquidGlass.js 的 GitHub 仓库">GitHub <span aria-hidden="true">↗</span></a>
   </div>
   <nav aria-label="视图">
     <button aria-pressed="true" data-page="components">组件库</button>
@@ -36,7 +37,7 @@
     <select id="appearance" aria-label="外观">
       <option value="auto">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
     </select>
-    <button class="code" id="code"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-14-4 18"/></svg>接入代码</button>
+    <button class="code" id="code" aria-label="接入代码"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5m-3-14-4 18"/></svg>接入代码</button>
   </div>
 </header>
 <main>
@@ -176,7 +177,7 @@
   </aside>
   <p id="motion-state"></p>
 </section>
-<section id="components" aria-label="组件库" hidden></section>
+<section id="components" aria-label="组件库" data-gallery="./ColorGallery-preview.html?overlay=1" hidden></section>
 <section id="hdr" hidden>
   <div class="hdr-intro"><h2>HDR 亮度对照</h2><p>左列是普通 CSS 白色。比较右侧色块能否亮过左列，尤其留意细线处的差异。<a href="./LiquidGlass-phone.html" target="_blank" rel="noreferrer">查看 iPhone 录屏实测曲线 ↗</a></p></div>
   <div class="hdr-status"><span id="display"></span><button id="rerun">重新检测</button></div>
@@ -239,6 +240,6 @@
   <p id="clip-error" hidden>视频无法载入。请检查网络，或打开原文查看。</p>
 </dialog>
 <script defer src="./demo/html2canvas.min.js"></script>
-<script defer src="./demo/main.js"></script>
+<script defer src="./demo/main.js?v=c1facfe21455"></script>
 </body>
 </html>
