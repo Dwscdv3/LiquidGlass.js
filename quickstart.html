@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN" data-lg-theme="auto">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/svg+xml" href="./mark.svg">
+<title>LiquidGlass.js · 普通网页示例</title>
+<link rel="stylesheet" href="./liquid-glass.css">
+<style>
+  * { box-sizing: border-box }
+  body { min-height: 100dvh; margin: 0; display: grid; place-items: center; background: light-dark(#f5f5f7,#101114) }
+  main { width: min(92vw, 510px); padding: 18px 0; display: grid; gap: 16px }
+  header, footer { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+  h1 { font-size: 23px; margin: 0 }
+  article { display: flex; flex-direction: column; justify-content: space-between; min-height: 310px;
+    padding: 22px; border-radius: 48px; corner-shape: superellipse(1.7);
+    background: radial-gradient(ellipse at 90% 5%,#fecc83 0%,#ffbb85 9%,transparent 55%),
+      radial-gradient(ellipse at 72% 90%,#ff9e89 0%,transparent 52%),
+      repeating-radial-gradient(ellipse at 50% 80%,#d8faff77,transparent 2px 11px),
+      linear-gradient(158deg,#495eb1,#8584d5 48%,#e55f87) }
+  nav { display: flex; gap: 12px; justify-content: end }
+  #more { width: 46px; height: 46px; padding: 0; letter-spacing: 2px }
+  #like { display: inline-flex; gap: 6px }
+  #like[aria-pressed="true"] { color: #59001a; text-shadow: 0 1px 3px #fff8 }
+  #more {color: #22152a}
+  #art-title { margin: 0; font: 600 clamp(26px,6vw,39px)/1 var(--lg-system-font); color: white; text-shadow: 0 2px 8px #34125540 }
+  output { color: var(--lg-soft); font-size: 14px; min-height: 22px }
+  footer label { font-weight: 500 }
+  .lg-range { min-width: 0; width: 68% }
+  #theme { min-width: 112px }
+</style>
+<main class="lg-ui">
+  <header>
+    <h1>光与色</h1>
+    <div data-lg="segment" id="theme" aria-label="外观">
+      <button type="button">自动</button><button type="button">浅色</button><button type="button">深色</button>
+    </div>
+  </header>
+  <article>
+    <nav aria-label="作品操作">
+      <button type="button" data-lg="button" id="like" aria-pressed="false">♡ 收藏</button>
+      <button type="button" data-lg="menu" id="more" aria-controls="menu" aria-label="更多">•••</button>
+      <div hidden id="menu">
+        <button type="button" value="reset">恢复默认</button>
+        <button type="button" data-lg-submenu="material">材质</button>
+        <div hidden id="material">
+          <button type="button" data-lg-back>材质</button>
+          <button type="button" value="regular">常规</button>
+          <button type="button" value="clear">透明</button>
+        </div>
+      </div>
+    </nav>
+    <p id="art-title">暮光</p>
+  </article>
+  <footer>
+    <label for="amount">折射强度</label>
+    <input id="amount" type="range" min="0" max="65" value="24" data-lg="slider">
+  </footer>
+  <output aria-live="polite">按住收藏向外拉，或点右上角打开菜单。</output>
+</main>
+<script src="./liquid-glass.global.js"></script>
+<script>
+  const { enhance, glassFor, setTheme } = LiquidGlassJS
+  const $ = selector => document.querySelector(selector)
+  const settings = { variant: 'regular', refraction: 24, bezel: 16, blur: 4 }
+  const ui = enhance($('main'), { button: settings, menu: { width: 210, glass: settings } })
+  const buttons = [glassFor($('#like')), glassFor($('#more'))]
+  const report = text => { $('output').textContent = text }
+  $('#like').onclick = event => {
+    const button = event.currentTarget
+    const on = button.getAttribute('aria-pressed') !== 'true'
+    button.setAttribute('aria-pressed', String(on))
+    button.textContent = on ? '♥ 已收藏' : '♡ 收藏'
+    report(on ? '已收藏暮光' : '已取消收藏')
+  }
+  $('#theme').addEventListener('glassselect', event => {
+    setTheme(document.documentElement, ['auto', 'light', 'dark'][event.detail.index])
+  })
+  $('#amount').oninput = event => {
+    for (const glass of buttons) glass.set({ refraction: event.target.valueAsNumber })
+    report('折射强度 ' + event.target.value + ' px')
+  }
+  $('#more').addEventListener('glassaction', event => {
+    const { value, item } = event.detail
+    if (value === 'reset') {
+      $('#amount').value = '24'
+      ui.get($('#amount')).refresh()
+    }
+    for (const glass of buttons) glass.set(value === 'reset' ? settings :
+      { variant: value, refraction: $('#amount').valueAsNumber })
+    report(item.textContent.trim())
+  })
+</script>
+</html>
