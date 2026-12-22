@@ -344,6 +344,8 @@ npm run package:local
 
 `npm run verify:pages` 会重新构建站点并在本机的 `/LiquidGlass.js/` 子路径下检查各个入口、资源和交互。静态站点只包含演示、组件库、字体及其许可和实机测量数据，不含原始录屏和本地打包文件。
 
+构建后运行 `npm start -- --pages`，打开[本地静态站点](http://127.0.0.1:4174/LiquidGlass.js/)。设置环境变量 `GLASS_PAGES_URL` 为以 `/` 结尾的站点地址，再运行 `node tools/verify-pages.mjs`，可复测已发布的页面。当前公开域名会注入 Cloudflare 访问统计，测试会单独列出这部分网络请求。本地生成的文件不包含统计脚本。
+
 ## 本地打包与测试
 
 `npm run package:local` 使用 Python 3 标准库，将独立网页、运行库 ZIP、本地 npm 包和源码 ZIP 写入 `dist`，不发布到注册表。打包使用现有字体，更新字形前请看[字体说明](FONTS.md)。

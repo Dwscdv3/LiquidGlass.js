@@ -22,7 +22,10 @@ export async function serve(port = 0, { pages = false } = {}) {
   const directory = pages ? resolve(root, 'dist/pages') : root;
   const server = createServer(async (req, res) => {
     try {
-      const { pathname } = new URL(req.url, 'http://localhost/');
+      const { pathname, search } = new URL(req.url, 'http://localhost/');
+      if (pages && pathname === prefix) {
+        return res.writeHead(308, { Location: prefix + '/' + search }).end();
+      }
       if (pathname === '/favicon.ico') return res.writeHead(204).end();
       if (!pathname.startsWith(prefix + '/')) throw Error();
       const relative = pathname.slice(prefix.length + 1) || 'index.html';
@@ -47,8 +50,7 @@ export async function serve(port = 0, { pages = false } = {}) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { url } = await serve(Number(process.env.PORT || 4173), {
-    pages: process.argv.includes('--pages'),
-  });
-  console.log(url);
+  const pages = process.argv.includes('--pages');
+  const { url } = await serve(Number(process.env.PORT || (pages ? 4174 : 4173)), { pages });
+  console.log(url + '/');
 }

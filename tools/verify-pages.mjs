@@ -12,16 +12,38 @@ const base = published || local.url + '/';
 const out = '.test-output/pages';
 await mkdir(out, { recursive: true });
 try {
+  if (local) {
+    const redirect = await fetch(local.url + '?component=toggles', { redirect: 'manual' });
+    assert.equal(redirect.status, 308);
+    assert.equal(new URL(redirect.headers.get('location'), base).href, base + '?component=toggles');
+  }
   await browsers(async (browser, key) => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 940 }, locale: 'zh-CN' });
     page.setDefaultTimeout(published ? 35000 : 10000);
     const errors = [];
     const assets = new Set();
+    const hosting = new Set();
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('response', (r) => {
       if (!r.url().startsWith('http')) return;
+      const url = new URL(r.url());
+      // Cloudflare injects its own performance beacon on the public domain.
+      // Keep these distinct from files shipped by the project. Never accept
+      // them on localhost, count them as assets or suppress failed requests.
+      if (
+        published &&
+        r.ok() &&
+        ((url.origin === 'https://static.cloudflareinsights.com' &&
+          /^\/beacon\.min\.js(?:\/|$)/.test(url.pathname)) ||
+          (url.origin === new URL(base).origin &&
+            url.pathname === '/cdn-cgi/rum' &&
+            r.request().method() === 'POST'))
+      ) {
+        hosting.add(url.origin + url.pathname);
+        return;
+      }
       if (r.status() >= 400 || !r.url().startsWith(base)) errors.push(r.status() + ' ' + r.url());
-      assets.add(new URL(r.url()).pathname.split('/').pop());
+      assets.add(url.pathname.split('/').pop());
     });
     const open = async (path = '') => {
       const result = await page.goto(base + path);
@@ -99,6 +121,7 @@ try {
       assert(assets.has(name), 'Missing request for ' + name);
     }
     assert(!assets.has('NotoSansSC.woff2'), 'Static demo text should fit the UI font subset');
+    if (hosting.size) console.log(key, 'Hosting analytics', [...hosting]);
     assert.deepEqual(errors, []);
     console.log(
       key,
