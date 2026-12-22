@@ -113,7 +113,7 @@ await measureWindow(
       await frame(1184);
       // The search field exceeds the registered window patch. Sample the
       // top edge directly and a blank area outside the 90px initial beam.
-      const search = '.toolbar .lg-search > [data-liquid-glass]';
+      const search = '.toolbar .search-box .lg-search > [data-liquid-glass]';
       const [mx, my] = await box(search);
       const border = async () => {
         const [x, y, , h] = await box(search);

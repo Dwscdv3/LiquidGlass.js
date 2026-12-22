@@ -140,6 +140,9 @@ def main():
         raise ValueError('Build dist/ first')
     files = library(pkg)
     source = dict(source_files())
+    # The independent gallery worktree is not part of the source archive.
+    for name in ('index.html', *(f'dist/{demo}' for demo in DEMOS)):
+        source[name] = re.sub(rb' data-gallery="[^"]*"', b'', source[name], count=1)
     paths = [
         OUT / 'LiquidGlass-library.zip',
         OUT / f"{pkg['name']}-{pkg['version']}.tgz",

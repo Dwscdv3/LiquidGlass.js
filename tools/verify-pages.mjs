@@ -69,6 +69,64 @@ try {
         'rgb(255, 255, 255)'
       );
     }
+    const repo = page.locator('header .project-repo');
+    assert.equal(await repo.getAttribute('href'), 'https://github.com/Dwscdv3/LiquidGlass.js');
+    assert(await repo.isVisible());
+    const preview = page.locator('.gallery-launch');
+    if (await preview.count()) {
+      const href = await preview.getAttribute('href');
+      assert.equal(href, './ColorGallery-preview.html?overlay=1');
+      const gallery = await browser.newPage({ viewport: { width: 1440, height: 940 } });
+      try {
+        const failures = [];
+        gallery.on('pageerror', (e) => failures.push(e.message));
+        gallery.on('request', (r) => {
+          if (new URL(r.url()).pathname.startsWith('/api/')) failures.push(r.url());
+        });
+        const result = await gallery.goto(new URL(href, base).href);
+        assert.equal(result.status(), 200);
+        await gallery.waitForSelector('body.overlay-info .card img');
+        await gallery.locator('.grid-wrap').evaluate((node) => (node.scrollTop = 650));
+        await gallery.waitForSelector('.toolbar .lg-scroll-edge:not([hidden])');
+        // An opacity transition above the glass isolates its backdrop and
+        // makes the expanding editor flash black, even close to opacity 1.
+        for (const opening of [true, false]) {
+          const transition = await gallery.locator('.glass-search-pair').evaluate((pair) => {
+            const editor = pair.querySelector('#filterBox');
+            const glass = editor.querySelector('.lg-search');
+            document.querySelector('#btnFilter').click();
+            const effects = pair
+              .getAnimations({ subtree: true })
+              .filter((a) => a instanceof CSSTransition);
+            const fades = effects.filter((a) => a.transitionProperty === 'opacity');
+            const result = {
+              open: !editor.hidden,
+              slides: effects.some((a) => a.transitionProperty === 'grid-template-columns'),
+              fadesContent: fades.some((a) => a.effect.target.matches('.lg-search-content')),
+              fadesGlass: fades.some((a) => a.effect.target.contains(glass)),
+            };
+            for (const effect of effects) effect.finish();
+            return result;
+          });
+          assert.deepEqual(transition, {
+            open: opening,
+            slides: true,
+            fadesContent: true,
+            fadesGlass: false,
+          });
+          await gallery.waitForSelector('#filterBox', { state: opening ? 'visible' : 'hidden' });
+        }
+        await gallery.click('#btnView');
+        await gallery.waitForSelector('.lg-menu-layer[data-state=open]');
+        await gallery.locator('#glassEdgeDim').scrollIntoViewIfNeeded();
+        assert.equal(await gallery.locator('#glassEdgeBlur').inputValue(), '4');
+        assert.equal(await gallery.locator('#glassEdgeDim').inputValue(), '40');
+        await gallery.screenshot({ path: out + '/' + key + '-gallery.png' });
+        assert.deepEqual(failures, []);
+      } finally {
+        await gallery.close();
+      }
+    }
     await shot('home');
     await page.locator('.ui-scenes button').nth(1).click();
     assert.equal(await page.textContent('#scene-number'), '02');

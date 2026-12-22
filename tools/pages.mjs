@@ -1,13 +1,17 @@
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { landscapes } from '../demo/landscapes.js';
 
 // Only ship the static demo and the files used by the public code examples.
 // In particular, dist/ can also hold local archives and unrelated applications.
-export async function writePages({ html, app, report, capture, license }) {
+export async function writePages({ html, app, report, capture, license, gallery }) {
   const mark = html.match(/<div class="brand">\s*(<svg[^>]*>[\s\S]*?<\/svg>)/)?.[1];
   if (!mark || !report.includes('href="./LiquidGlass.html"')) throw Error('Check demo markup');
   const icon = '<link rel="icon" type="image/svg+xml" href="./mark.svg">';
+  const version = (data) => createHash('sha256').update(data).digest('hex').slice(0, 12);
+  const css = await readFile('demo/style.css');
   const start = html
+    .replace('./demo/style.css', './demo/style.css?v=' + version(css))
     .replace(
       '</head>',
       '  ' + icon + '\n  <link rel="preload" as="image" href="' + landscapes[0].src + '">\n</head>'
@@ -17,7 +21,10 @@ export async function writePages({ html, app, report, capture, license }) {
       '<script src="./node_modules/html2canvas/dist/html2canvas.min.js">',
       '<script defer src="./demo/html2canvas.min.js">'
     )
-    .replace('<script type="module" src="./demo/main.js">', '<script defer src="./demo/main.js">')
+    .replace(
+      '<script type="module" src="./demo/main.js">',
+      `<script defer src="./demo/main.js?v=${version(app)}">`
+    )
     .replaceAll('./demo/phone.html', './LiquidGlass-phone.html');
   const phone = report
     .replace('</head>', icon + '\n</head>')
@@ -30,8 +37,9 @@ export async function writePages({ html, app, report, capture, license }) {
     ['LiquidGlass-phone.html', phone],
     ['demo/main.js', app],
     ['demo/html2canvas.min.js', '/* html2canvas\n' + license + '*/\n' + capture],
-    ['demo/style.css', await readFile('demo/style.css')],
+    ['demo/style.css', css],
   ]);
+  if (gallery) files.set('ColorGallery-preview.html', gallery);
   for (const { src } of landscapes) {
     if (!/^\.\/demo\/[a-z0-9-]+\.webp$/.test(src)) throw Error('Invalid landscape path: ' + src);
     files.set(src.slice(2), await readFile(src));

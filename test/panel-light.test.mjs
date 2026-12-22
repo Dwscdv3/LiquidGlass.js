@@ -1,6 +1,7 @@
 import {
   ContactField,
   buttonField,
+  controlRelease,
   lightReach,
   pressWash,
   materialMask,
@@ -41,12 +42,11 @@ test('buttons share the release clock with panels without rewinding a spread in 
     beam.advance(100);
     const before = read();
     beam.release(100);
-    const goal = Math.max(1.5 * before.r, (width - 30) / 0.375);
     assert.deepEqual(read(), before);
     for (const t of [16, 80, 130, 240, 299, 300, 301, 420]) {
       assert.equal(beam.advance(100 + t), t < releaseTime);
       const sample = read();
-      const { width: r, fade, density } = releaseField(before.r, goal, t, beam.mix);
+      const { width: r, fade, density } = controlRelease(before.r, t, beam.mix);
       assert.equal(sample.r, r);
       assert(Math.abs(sample.strength - before.strength * fade * density) < 1e-8);
       assert.equal(sample.spread, 0.5);
@@ -82,6 +82,21 @@ test('a held button lifts the backing without changing the local field or flashi
   tap.advance(164);
   assert(tap.light > 0);
   assert.equal(pressWash(tap, tap.light, true), 0);
+});
+
+test('half-bright contours travel together even when the mask profiles differ', () => {
+  let previous = 0;
+  for (let ms = 0; ms <= releaseTime; ms++) {
+    const glass = controlRelease(180, ms);
+    const rail = panelProfile(90, 180, 0, ms, 1, 900, true);
+    const travel = (glass.width - 180) * 0.4625;
+    const half = 90 * 1.09 * Math.sqrt(2 * Math.LN2) + travel;
+    assert(Math.abs(rail.at(half) - rail.strength / 2) < 1e-6);
+    if (ms) assert(travel - previous >= 0.3 - 1e-6);
+    if (ms === 80) assert(travel > 50 && travel < 60);
+    previous = travel;
+    assert(Math.abs(panelProfile(90, 180, 0, ms, 1, 55).width - 90 - 0.1 * ms) < 1e-6);
+  }
 });
 
 test('small glass expands more slowly without stalling as larger surfaces ease out', () => {
@@ -151,25 +166,23 @@ test('lifting mid-press on a wide field does not dim and then re-light the centr
   }
 });
 
-test('long fields keep the glow local at first and still carry it to the far end before fade-out', () => {
-  for (const width of [370, 990, 2260]) {
+test('a long control releases at the same pace as a round button, even at the edge', () => {
+  for (const width of [60, 370, 990, 2260]) {
     const box = { left: 0, top: 0, width, height: 60 };
     for (const x of [22, width / 2, width - 22]) {
-      const reach = Math.max(width - x, x);
       const beam = new ContactField(x, 30, 1.375, box);
       beam.direct = true;
       const sample = () => buttonField(beam, 0, x / width, 0.5, width, 60);
       assert.equal(sample().r, 180);
       beam.release(0);
-      beam.advance(80);
-      assert(sample().r * 0.46 < reach, 'the first part of the wave stays local');
-      beam.advance(192);
-      const { r, strength } = sample();
-      assert(r * 0.46 >= reach, 'the far edge is inside the bright half of the beam');
-      assert(strength > 0.14 && strength < 0.22);
-      const panel = panelProfile(90, 180, 0, 192, 1, reach);
-      assert(panel.at(reach) > 0.065);
-      beam.advance(releaseTime);
+      for (const ms of [8, 80, 144, 192, 260, releaseTime]) {
+        beam.advance(ms);
+        const { r, strength } = sample();
+        const expected = controlRelease(180, ms);
+        assert.equal(r, expected.width);
+        assert.equal(strength, expected.fade * expected.density);
+        if (width >= 990) assert(r < Math.max(width - x, x));
+      }
       assert.equal(sample().strength, 0);
     }
   }

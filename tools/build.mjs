@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { fontCSS } from './font-css.mjs';
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
@@ -62,7 +63,14 @@ for (const name of ['alpine', 'coast', 'dunes']) {
   if (!demo.includes(path)) throw Error('Missing demo photograph ' + path);
   demo = demo.replaceAll(path, 'data:image/webp;base64,' + data.toString('base64'));
 }
-const offline = html
+// A plain library checkout has no 色廊 worktree. Never pick up an
+// arbitrary stale preview from dist when preparing the public site.
+const gallery = existsSync('.worktrees/PERView/web/index.html')
+  ? (await import('./build-gallery.mjs')).galleryHTML
+  : null;
+const galleryLink = ' data-gallery="./dist/ColorGallery-preview.html?overlay=1"';
+const home = html.replace(galleryLink, gallery ? galleryLink.replace('./dist/', './') : '');
+const offline = home
   .replaceAll('./demo/phone.html', './LiquidGlass-phone.html')
   .replace(
     '<link rel="stylesheet" href="./src/liquid-glass.css">',
@@ -128,5 +136,12 @@ console.log('Phone measurements: dist/LiquidGlass-phone.html');
 
 if (process.argv.includes('--pages')) {
   const { writePages } = await import('./pages.mjs');
-  await writePages({ html, app: result.outputFiles[0].contents, report, capture, license });
+  await writePages({
+    html: home,
+    app: result.outputFiles[0].contents,
+    report,
+    capture,
+    license,
+    gallery,
+  });
 }

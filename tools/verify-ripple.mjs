@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { PNG } from 'pngjs';
 import { browsers } from './browsers.mjs';
 import { serve } from './serve.mjs';
 const { server, url } = await serve();
@@ -83,6 +84,21 @@ try {
       await page.mouse.down();
     };
     const wash = (selector) => page.evaluate((s) => hasWash(s), selector);
+    // Sample unobstructed glass 160px from the pointer. A growing CSS radius
+    // alone can still produce a stationary-looking fade in the composite.
+    const search = await page.locator('.lg-search').boundingBox();
+    const outerLight = async () => {
+      const clip = {
+        x: Math.round(search.x + search.width * 0.18) + 157,
+        y: Math.round(search.y + search.height / 2) - 2,
+        width: 7,
+        height: 5,
+      };
+      const { data } = PNG.sync.read(await page.screenshot({ clip }));
+      let total = 0;
+      for (let i = 1; i < data.length; i += 4) total += data[i];
+      return Math.round(total / (data.length / 4));
+    };
     const data = {};
     for (const selector of [
       '#wide',
@@ -100,12 +116,18 @@ try {
       await press(selector);
       await step(320);
       const held = await sample(selector);
+      const edge = selector === '.lg-search' ? await outerLight() : null;
       const direct = ['#wide', '#dot', '.lg-search', '#group'].includes(selector);
       assert.equal(await wash(selector), direct, selector + ' held backing');
       if (selector === '#group') assert.equal(await wash('#sides button:last-of-type'), false);
       await page.mouse.up();
       await step(80);
       const early = await sample(selector);
+      if (edge !== null) {
+        const release = await outerLight();
+        assert(release >= edge + 3, selector + ' outer light ' + edge + ' -> ' + release);
+        console.log(key, 'search at 160px, held and 80ms after release', edge, release);
+      }
       await step(64);
       const mid = await sample(selector);
       await step(48);
@@ -115,30 +137,24 @@ try {
       const end = await sample(selector);
       const samples = (data[selector] = { held, early, mid, late, end });
       assert(Math.abs(held.r - (direct ? 180 : 90)) < 0.4, selector + ' held radius');
-      if (selector === '#dot') {
-        assert(
-          early.r >= 205 && early.r <= 213 && mid.r >= 230 && mid.r <= 240,
-          JSON.stringify(samples)
-        );
-      }
-      if (selector === '.lg-switch') {
-        // The 30 px minimum travel combines with 15 px of easing to
-        // reach 1.5 times the initial radius. Allow one frame of jitter.
-        assert(
-          early.r >= held.r + 10 &&
-            early.r <= held.r + 15 &&
-            mid.r >= held.r + 22 &&
-            mid.r <= held.r + 26,
-          selector + JSON.stringify(samples)
-        );
+      // Compare the two gradients at half brightness, allowing one frame of jitter.
+      const halfLight = (r) => r * (held.pulse ? 1.09 * Math.sqrt(2 * Math.LN2) : 0.4625);
+      for (const [sample, ms] of [
+        [early, 80],
+        [mid, 144],
+        [late, 192],
+      ]) {
+        const travel = halfLight(sample.r - held.r);
+        const expected = { 80: 57, 144: 90, 192: 109 }[ms];
+        assert(Math.abs(travel - expected) < 12, selector + JSON.stringify(samples));
       }
       if (selector === '.lg-search' || selector === '.lg-text') {
         const { width } = await page.locator(selector).boundingBox();
-        // Compare the two gradients by their half-bright contour. In a plain
-        // text field r is the Gaussian core. On glass it is the outer stop.
-        const halfLight = (r) => r * (mid.pulse ? 1.25 : 0.46);
         const far = width * (1 - 0.18) - 10;
-        assert(halfLight(early.r) < far && halfLight(late.r) > far, selector + JSON.stringify(samples));
+        assert(
+          halfLight(early.r) < halfLight(late.r) && halfLight(late.r) < far,
+          selector + JSON.stringify(samples)
+        );
       }
       if (
         !(

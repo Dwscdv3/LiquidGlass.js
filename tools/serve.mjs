@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -38,7 +39,14 @@ export async function serve(port = 0, { pages = false } = {}) {
           : relative === 'node_modules/html2canvas/dist/html2canvas.min.js')
       )
         throw Error();
-      const data = await readFile(resolve(directory, relative));
+      let data = await readFile(resolve(directory, relative));
+      if (
+        !pages &&
+        relative === 'index.html' &&
+        !existsSync(resolve(root, 'dist/ColorGallery-preview.html'))
+      ) {
+        data = data.toString().replace(/ data-gallery="[^"]*"/, '');
+      }
       res.writeHead(200, { 'Content-Type': mime[extname(relative)], 'Cache-Control': 'no-cache' });
       res.end(data);
     } catch {

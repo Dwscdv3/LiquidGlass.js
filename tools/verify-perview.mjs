@@ -159,6 +159,16 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
           toolbarSwitch.x >= filterPill.x &&
             toolbarSwitch.x + toolbarSwitch.width <= filterPill.x + filterPill.width
         );
+        const track = await at('#filterPill .lg-switch .lg-track').boundingBox();
+        const funnel = await at('#btnFilter svg').boundingBox();
+        const radius = filterPill.height / 2;
+        assert(
+          Math.abs(
+            track.x + track.width - track.height / 2 - (filterPill.x + filterPill.width - radius)
+          ) < 0.5
+        );
+        assert(Math.abs(track.y + track.height / 2 - (filterPill.y + radius)) < 0.5);
+        assert(Math.abs(funnel.x + funnel.width / 2 - (filterPill.x + radius)) < 0.5);
         const field = at('#search'),
           suggest = at('#searchSuggest');
         const shell = at('.search-box .lg-search');
@@ -323,7 +333,7 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
                 '.glass-tint-sample > [data-liquid-glass]',
                 menu + ' .lg-morph-base > span',
                 '.side',
-                '.toolbar .lg-search > [data-liquid-glass]',
+                '.toolbar .search-box .lg-search > [data-liquid-glass]',
                 '.toolbar .lg-picker-button > [data-liquid-glass]',
               ].map(alpha),
               ink: getComputedStyle(el('.glass-tint-sample')).color,
@@ -488,8 +498,15 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         await click('#btnAccount');
         await waitOpen('#accountPop');
         await esc();
+        const beforeEdit = await at('.toolbar').boundingBox();
         await click('#btnFilter');
+        await page.waitForTimeout(390);
         assert.ok(await at('#filterBox').isVisible());
+        const editor = await at('#filterBox .lg-search').boundingBox();
+        const pill = await at('#filterPill').boundingBox();
+        assert(Math.abs(editor.y - pill.y) < 1 && editor.x >= pill.x + pill.width);
+        assert.equal((await at('.toolbar').boundingBox()).height, beforeEdit.height);
+        assert(await at('#defaultFilter').evaluate((el) => document.activeElement === el));
         const filter = await at('#filterEnabled').isChecked();
         await click('#filterPill .lg-switch');
         assert.notEqual(await at('#filterEnabled').isChecked(), filter);

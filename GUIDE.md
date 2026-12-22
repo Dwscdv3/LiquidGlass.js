@@ -100,6 +100,32 @@ const ui = enhance(document.querySelector('.lg-ui'))
 - 在共同祖先加 `data-lg-tint`，可用 `--lg-tint` 在 0 到 1 间调整色调，默认 0.5。用 `--lg-blur-scale` 单独调节背景模糊倍率，1 为默认，0 关闭模糊。自定义融合区填色可用 `--lg-fusion-fill`。
 - 拖动控件、菜单命令与工具栏时不选择文字。文章、表单输入和可编辑内容保留原生选区。在控件内确实需要复制的值上标记 `data-lg-selectable`。对同时绑定点击操作的标题，松手时检查文字选区，避免误开链接。
 
+### 多个操作共用一块玻璃
+
+将 `LiquidGlass` 挂在外层胶囊上，内层按钮保留各自的点击、键盘和焦点。按住时轮廓和内容一起形变。需要多选时，由应用独立更新每个按钮的 `aria-pressed`。
+
+```html
+<div class="lg-ui lg-toolbar">
+  <div class="lg-tool" role="group" aria-label="作品类型" data-glass-control>
+    <div data-glass-content>
+      <button type="button" aria-pressed="true">插画</button>
+      <button type="button" aria-pressed="false">动图</button>
+      <button type="button" aria-pressed="false">小说</button>
+    </div>
+  </div>
+</div>
+```
+
+```js
+import { LiquidGlass, buttonMaterial } from './liquid-glass.js';
+const group = document.querySelector('.lg-tool[data-glass-control]');
+const surface = new LiquidGlass(group, buttonMaterial);
+group.addEventListener('click', (event) => {
+  const action = event.target.closest('button[aria-pressed]');
+  if (action) action.ariaPressed = String(action.ariaPressed !== 'true');
+});
+```
+
 ### 圆形图标按钮
 
 给空按钮指定 `data-lg-icon="back"`、`"forward"`、`"close"` 或 `"done"`，`GlassButton` 会生成随直径缩放的单色矢量图标。按钮中的文字或自定义 SVG 优先。图标不参与无障碍命名，按钮本身要有可访问名称。

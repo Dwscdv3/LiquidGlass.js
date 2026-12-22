@@ -69,7 +69,7 @@ export async function checkToolbar(page) {
       '#btnAccount',
       '#btnRight',
       '#filterPill',
-      '.lg-search',
+      '.search-box .lg-search',
       '.lg-picker-button',
       '#btnView',
       '#btnConfig',
@@ -110,7 +110,9 @@ export async function checkToolbar(page) {
     const hidden = shuffle.hidden;
     shuffle.hidden = false;
     await frame();
-    const planes = [...t.querySelectorAll('[data-liquid-glass]')];
+    const planes = [...t.querySelectorAll('[data-liquid-glass]')].filter(
+      (el) => !el.closest('#filterBox[hidden]')
+    );
     const controls = planes.map((root) => {
       const el = root.parentElement,
         g = glassFor(el);
@@ -154,7 +156,22 @@ export async function checkToolbar(page) {
     await frame();
     return { controls, gaps, rows };
   });
-  assert(optics.controls.length >= 16);
+  // Five independent filters now share two lenses. Keep checking the
+  // original number of actions and ensure there is no nested glass.
+  const shared = await page
+    .locator('#scopeBar .sc-group')
+    .evaluateAll((groups) =>
+      groups.map((g) => [
+        g.querySelectorAll('button[aria-pressed]').length,
+        g.querySelectorAll('[data-liquid-glass]').length,
+        g.querySelectorAll(':scope > [data-liquid-glass]').length,
+      ])
+    );
+  assert.deepEqual(shared, [
+    [2, 1, 1],
+    [3, 1, 1],
+  ]);
+  assert(optics.controls.length + 3 >= 16);
   assert(
     optics.controls.every((c) => c.conforms && c.style === optics.controls[0].style),
     JSON.stringify(optics.controls)
@@ -239,8 +256,9 @@ export async function checkToolbar(page) {
 export async function checkScope(page) {
   const btn = page.locator('#scopeBar [data-v=private]');
   const live = await btn.elementHandle();
-  await btn.evaluate((el) => {
-    const root = el.querySelector('[data-liquid-glass]');
+  await btn.evaluate((action) => {
+    const el = action.closest('.sc-group');
+    const root = el.querySelector(':scope > [data-liquid-glass]');
     window.scopeFrames = [];
     const src = window.scopeFrames;
     const observe = new MutationObserver(() => {
@@ -263,6 +281,14 @@ export async function checkScope(page) {
   await page.mouse.move(x + width * 0.5, y + height * 0.5);
   await page.mouse.down();
   await page.waitForTimeout(168);
+  assert(
+    await btn.evaluate((action) => {
+      const group = action.closest('.sc-group');
+      const surface = group.querySelector(':scope > [data-liquid-glass]');
+      const foreground = group.querySelector(':scope > [data-glass-content]');
+      return surface.style.transform && surface.style.transform === foreground.style.transform;
+    })
+  );
   await page.mouse.up();
   await page.waitForFunction(() => !document.querySelector('#scopeBar [data-lg-lifted]'));
   assert(await live.evaluate((el) => el === document.querySelector('#scopeBar [data-v=private]')));
@@ -289,7 +315,7 @@ export async function checkScale(page) {
         '#reload',
         '#btnRight',
         '#filterPill',
-        '.toolbar .lg-search',
+        '.toolbar .search-box .lg-search',
         '.toolbar .lg-picker-button',
         '#btnView',
         '#btnConfig',
@@ -348,22 +374,12 @@ export async function checkScale(page) {
 }
 
 export async function checkGalleryEdge(page) {
-  const choices = page.locator('#glassEdge button');
   const veil = page.locator('.toolbar > .lg-scroll-edge');
   const initial = await page.locator('#glassBlur').inputValue();
-  assert.equal(await choices.nth(1).getAttribute('aria-pressed'), 'true');
-  assert.equal(await veil.locator('span').count(), 0);
-  for (const [index, mode, blur, dim] of [
-    [3, 'both', 12, 0.1],
-    [2, 'blur', 12, 0],
-    [0, 'off', 0, 0],
-    [1, 'dim', 0, 0.1],
-  ]) {
-    await choices.nth(index).click();
-    await page.waitForFunction(
-      (mode) => localStorage.getItem('perview.liquid-glass.edge.v1') === mode,
-      mode
-    );
+  const radius = page.locator('#glassEdgeBlur');
+  const darkness = page.locator('#glassEdgeDim');
+  assert.equal(await page.locator('#glassEdge').count(), 0);
+  async function check(blur, dim) {
     const result = await veil.evaluate((el) => {
       const css = getComputedStyle(el);
       return [
@@ -372,9 +388,24 @@ export async function checkGalleryEdge(page) {
         el.childElementCount,
       ];
     });
-    assert.deepEqual(result, [blur, dim, blur ? 3 : 0]);
+    assert.deepEqual(result, [blur, dim / 100, blur ? 3 : 0]);
     assert.equal(await page.locator('#glassBlur').inputValue(), initial);
+    assert.equal(await page.textContent('#glassEdgeBlurValue'), blur + ' px');
+    assert.equal(await page.textContent('#glassEdgeDimValue'), dim + '%');
   }
+  await check(4, 40);
+  await radius.press('End');
+  await darkness.press('End');
+  await check(48, 100);
+  await radius.press('Home');
+  await check(0, 100);
+  await darkness.press('Home');
+  await check(0, 0);
+  await radius.press('ArrowRight');
+  await check(1, 0);
+  await page.click('#glassEdgeBlurReset');
+  await page.click('#glassEdgeDimReset');
+  await check(4, 40);
 }
 
 export async function checkBlur(page) {

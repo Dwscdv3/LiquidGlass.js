@@ -794,8 +794,7 @@ export function bindMotion(glass, mounted) {
         content.style.setProperty('--lg-caret-x', (-origin * w * lift) / glass.face[0] + 'px');
       } else content.style.removeProperty('--lg-caret-x');
     }
-    const field =
-      beam && size ? buttonField(beam, beam.mix, fx, fy, w, h, glass.face, glass.contour) : null;
+    const field = beam && size ? buttonField(beam, beam.mix, fx, fy, w, h, glass.face) : null;
     const intensity = shine * (field?.strength ?? 1);
     const darkSymbol = flash(field || motion.matches || accent ? 0 : state.symbol.x * shine);
     light.el.style.transform = transform;

@@ -1,5 +1,5 @@
 import { clockFor } from './timeline.js';
-import { ContactField, lightReach, releaseField } from './contact-field.js';
+import { ContactField, controlRelease, lightReach, releaseField } from './contact-field.js';
 import { radiusOf } from './contour.js';
 import { scaleOf } from './metrics.js';
 import { clamp } from './optics.js';
@@ -13,20 +13,26 @@ const stops = [0, 0.18, 0.36, 0.55, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.3, 2.65, 3.1,
 const gaussian = (x) => Math.exp(-0.5 * x * x);
 const valid = (v, fallback) => (Number.isFinite(v) && v > 0 ? v : fallback);
 
-export function panelProfile(radius, spreadRadius, spread, release = 0, opacity = 1, reach = 0) {
-  const { width, fade, density } = releaseField(
-    mix(radius, spreadRadius, spread),
-    reach,
-    release,
-    spread
-  );
+export function panelProfile(
+  radius,
+  spreadRadius,
+  spread,
+  release = 0,
+  opacity = 1,
+  reach = 0,
+  control = false
+) {
+  const initial = mix(radius, spreadRadius, spread);
+  const soft = mix(1.09, 1.25, spread);
+  const { width, fade, density } = control
+    ? controlRelease(initial, release, spread, Math.sqrt(2 * Math.LN2) * soft)
+    : releaseField(initial, reach, release, spread);
   const energy = opacity * fade * density;
   const strength = mix(1, 0.59, spread) * energy;
   // The measured text/icon gain falls faster at the centre and spreads
   // slightly farther than the material. Both follow the same contact.
   const inkStrength = mix(3.4, 1.7, spread) * energy;
   const inkSoft = mix(1.09, 1.36, spread);
-  const soft = mix(1.09, 1.25, spread);
   function envelope(distance, softness) {
     const d = distance / width;
     return gaussian(d / softness) * (1 - smooth(3.1, 4.2, d));
@@ -164,10 +170,17 @@ export class PanelLight {
       sy = node.offsetHeight / rect.height;
     const px = (x - rect.left) * sx - node.clientLeft,
       py = (y - rect.top) * sy - node.clientTop;
-    let reach = elapsed ? reachOf(node, node.offsetWidth, node.offsetHeight, px, py) : 0;
-    if (elapsed && this.control)
-      reach = Math.max(reach, 1.5 * mix(this.radius, this.spreadRadius, spread));
-    const profile = panelProfile(this.radius, this.spreadRadius, spread, elapsed, opacity, reach);
+    const reach =
+      elapsed && !this.control ? reachOf(node, node.offsetWidth, node.offsetHeight, px, py) : 0;
+    const profile = panelProfile(
+      this.radius,
+      this.spreadRadius,
+      spread,
+      elapsed,
+      opacity,
+      reach,
+      this.control
+    );
     if (profile.strength < 0.0005) return this.resetPaint();
     const dark = node.closest('[data-theme]')?.dataset.theme === 'dark';
     const hdr = this.wide && this.hdr.matches;

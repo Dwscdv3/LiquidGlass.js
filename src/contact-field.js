@@ -71,7 +71,16 @@ export function lightPosition(r, x, y, sx = 1, sy = 1) {
     'px'
   );
 }
-export function buttonField(contact, spread, fx, fy, width, height, face, contour) {
+// Measure travel at half brightness (46.25% of the finite gradient below).
+// Move faster while the light is still visible, settling to 0.3 CSS px/ms.
+// A long field and a round button travel the same distance.
+export function controlRelease(radius, elapsed, spread = 0, halfWidth = 0.4625) {
+  const t = clamp(elapsed / releaseTime, 0, 1);
+  const travel = 0.3 * releaseTime * (t + 0.6 * (1 - (1 - t) ** 3));
+  return releaseProfile(radius, radius + travel / halfWidth, t, mix(0.2, 0.12, spread));
+}
+
+export function buttonField(contact, spread, fx, fy, width, height, face) {
   const [sx, , , sy, tx, ty] = face || [1, 0, 0, 1, 0, 0];
   // Scale the light independently of the gesture threshold. Buttons
   // and search fields have a broader beam than a passive glass surface.
@@ -80,20 +89,7 @@ export function buttonField(contact, spread, fx, fy, width, height, face, contou
   let r = initial,
     strength = mix(1, 0.59, spread);
   if (contact.elapsed) {
-    // Use the resting outline for the destination so a spring overshoot
-    // cannot pull the light back in. A small button is already wholly
-    // inside the initial beam, but the falloff must still move outward.
-    const reach = lightReach(
-      width,
-      height,
-      clamp(fx, 0, 1) * width,
-      clamp(fy, 0, 1) * height,
-      contour?.span ?? Math.min(width, height) / 2,
-      contour?.power
-    );
-    // The outer stop of a compact button mask is transparent. Carry the
-    // 64% intensity stop (3/8 of its radius) to the far edge of the glass.
-    const wave = releaseField(initial, Math.max(initial * 1.5, reach / 0.375), contact.elapsed, spread);
+    const wave = controlRelease(initial, contact.elapsed, spread);
     r = wave.width;
     strength *= wave.fade * wave.density;
   }
@@ -152,20 +148,22 @@ export function lightReach(w, h, x, y, span = 0, power = 2) {
 }
 
 export const releaseTime = 300;
-// Keep the mask moving by at least 30 CSS pixels over the release.
-// Ease any extra distance required to cover the surface.
-const minimumSpreadSpeed = 0.1;
+// Menus and dialogs keep the measured panel timing.
 export function releaseField(initial, reach, elapsed, spread = 0) {
   const t = clamp(elapsed / releaseTime, 0, 1);
-  const minimum = reach > 0 ? minimumSpreadSpeed * releaseTime : 0;
+  const minimum = reach > 0 ? 0.1 * releaseTime : 0;
   const extra = Math.max(0, reach - initial - minimum);
   // Start at the average speed, gain speed gently, then settle back to
-  // the minimum. A steep ease-out used to fill wide controls in one flash.
+  // the minimum. Panels may still request a full sweep.
   const travel = 1 - (1 - t) ** 3 * (1 + 2 * t);
   const width = initial + minimum * t + extra * travel;
+  return releaseProfile(initial, width, t, mix(0.26, 0.12, spread));
+}
+
+function releaseProfile(initial, width, t, loss) {
   // Soften the bright core first. A dragged contact has already lost
   // 41% of its intensity, so it needs less extra attenuation on release.
-  const core = 1 - mix(0.26, 0.12, spread) * smooth(0, 80, elapsed);
+  const core = 1 - loss * smooth(0, 80, t * releaseTime);
   const fade = (1 - smooth(0, 1, t)) * core;
   return { width, fade, density: 0.64 + 0.36 * Math.sqrt(initial / width) };
 }
