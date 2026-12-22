@@ -3,7 +3,7 @@
     "vector": "Cross-axis error in CSS pixels on projected straight lines. Windows uses FP16 window capture. Remaining profiles are forced in Chromium.",
     "gallery": "Offline synthetic 色廊 fixture. Linear Windows FP16 Y normalized to the test window CSS white of 100. The search sample is a small patch on the long upper edge.",
     "edges": "True device scale factors. Samples run inwards from each edge, starting at the first painted pixel. Channel values here are SDR screenshot codes.",
-    "ripple": "DOM mask radius in CSS pixels while held and at 80, 144 and 320 ms after release. A zero-alpha mask contributes no light. The non-glass segment is checked separately for absence of light.",
+    "ripple": "DOM mask radius in CSS pixels and center opacity while held and at 80, 144, 192 and 320 ms after release. A zero-alpha mask contributes no light. The non-glass segment is checked separately for absence of light.",
     "scRGB": "Windows Graphics Capture FP16 green channel on the isolated test window. Values describe the compositor output.",
     "pressGeometry": "DOM motion samples. Face/label/ink contain the centre x, centre y, width and height in CSS pixels.",
     "contactInk": "Windows FP16 RGB converted to Y relative to CSS white=100. First and repeated press times are relative to pointerdown.",
@@ -3908,88 +3908,108 @@
       "ripple": {
         "#wide": {
           "held": {
-            "r": 89.9984043,
+            "r": 179.9968086,
             "alpha": 0.145,
             "visible": true
           },
           "early": {
-            "r": 588.3069465,
-            "alpha": 0.091642,
+            "r": 450.73498600000005,
+            "alpha": 0.076755,
             "visible": true
           },
           "mid": {
-            "r": 780.97309281,
-            "alpha": 0.058574,
+            "r": 675.89131737,
+            "alpha": 0.0469599,
+            "visible": true
+          },
+          "late": {
+            "r": 793.16284646,
+            "alpha": 0.0257292,
             "visible": true
           },
           "end": {
-            "r": 902.0712465599998,
+            "r": 877.1563944,
             "alpha": 0,
             "visible": false
           }
         },
         "#dot": {
           "held": {
-            "r": 89.99623079999999,
+            "r": 180.00610979999996,
             "alpha": 0.145,
             "visible": true
           },
           "early": {
-            "r": 127.9991472,
-            "alpha": 0.109679,
+            "r": 209.97166979999997,
+            "alpha": 0.087949,
             "visible": true
           },
           "mid": {
-            "r": 160.00262938,
-            "alpha": 0.0725627,
+            "r": 236.40036805,
+            "alpha": 0.0563005,
+            "visible": true
+          },
+          "late": {
+            "r": 251.76079611,
+            "alpha": 0.0318254,
             "visible": true
           },
           "end": {
-            "r": 235.45744,
+            "r": 272.370508,
             "alpha": 0,
             "visible": false
           }
         },
         ".lg-search": {
           "held": {
-            "r": 90.0018175,
+            "r": 180.003635,
             "alpha": 0.0841,
             "visible": true
           },
           "early": {
-            "r": 553.0553858,
-            "alpha": 0.0519962,
+            "r": 420.0429731,
+            "alpha": 0.0470441,
             "visible": true
           },
           "mid": {
-            "r": 764.4401071999999,
-            "alpha": 0.036588,
+            "r": 651.22770216,
+            "alpha": 0.0294064,
+            "visible": true
+          },
+          "late": {
+            "r": 777.50638796,
+            "alpha": 0.0168485,
             "visible": true
           },
           "end": {
-            "r": 903.9950785999999,
+            "r": 876.0585825999999,
             "alpha": 0,
             "visible": false
           }
         },
         "#group": {
           "held": {
-            "r": 90.00242999999999,
+            "r": 180.00485999999998,
             "alpha": 0.145,
             "visible": true
           },
           "early": {
-            "r": 155.4329808,
-            "alpha": 0.1011,
+            "r": 206.47018799999998,
+            "alpha": 0.0929777,
             "visible": true
           },
           "mid": {
-            "r": 190.61513678,
-            "alpha": 0.075859,
+            "r": 233.38855238000002,
+            "alpha": 0.0604868,
+            "visible": true
+          },
+          "late": {
+            "r": 249.55098597,
+            "alpha": 0.0357204,
             "visible": true
           },
           "end": {
-            "r": 272.07325060000005,
+            "r": 270.6525548,
             "alpha": 0,
             "visible": false
           }
@@ -4001,17 +4021,22 @@
             "visible": true
           },
           "early": {
-            "r": 574.4151704,
-            "alpha": 0.0918405,
+            "r": 387.6767008,
+            "alpha": 0.0719736,
             "visible": true
           },
           "mid": {
-            "r": 761.72450732,
-            "alpha": 0.058692,
+            "r": 635.24982934,
+            "alpha": 0.0441008,
+            "visible": true
+          },
+          "late": {
+            "r": 764.04457804,
+            "alpha": 0.0242092,
             "visible": true
           },
           "end": {
-            "r": 881.9642944,
+            "r": 856.6254409999999,
             "alpha": 0,
             "visible": false
           }
@@ -4024,14 +4049,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 128,
-            "alpha": 0.7912,
+            "r": 103.19,
+            "alpha": 0.6083,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 160,
-            "alpha": 0.5004,
+            "r": 114.6,
+            "alpha": 0.3903,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 122.04,
+            "alpha": 0.2206,
             "visible": true,
             "pulse": "rail"
           },
@@ -4049,14 +4080,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 224.89,
-            "alpha": 0.7418,
+            "r": 166.77,
+            "alpha": 0.5778,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 286.47,
-            "alpha": 0.4796,
+            "r": 240.33,
+            "alpha": 0.3627,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 281.42,
+            "alpha": 0.2078,
             "visible": true,
             "pulse": "rail"
           },
@@ -4074,14 +4111,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 224.78,
-            "alpha": 0.7543,
+            "r": 164.99,
+            "alpha": 0.5951,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 291.84,
-            "alpha": 0.4952,
+            "r": 242.53,
+            "alpha": 0.3749,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 286.71,
+            "alpha": 0.2192,
             "visible": true,
             "pulse": "rail"
           },
@@ -4099,14 +4142,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 132.7,
-            "alpha": 0.7722,
+            "r": 110.21,
+            "alpha": 0.589,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 164.7,
-            "alpha": 0.4802,
+            "r": 126.77,
+            "alpha": 0.37,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 136.8,
+            "alpha": 0.2038,
             "visible": true,
             "pulse": "rail"
           },
@@ -4124,14 +4173,20 @@
             "pulse": "fill"
           },
           "early": {
-            "r": 235.9,
-            "alpha": 0.1087,
+            "r": 175.14,
+            "alpha": 0.0839,
             "visible": true,
             "pulse": "fill"
           },
           "mid": {
-            "r": 297.15,
-            "alpha": 0.0691,
+            "r": 250.99,
+            "alpha": 0.0522,
+            "visible": true,
+            "pulse": "fill"
+          },
+          "late": {
+            "r": 292.41,
+            "alpha": 0.0293,
             "visible": true,
             "pulse": "fill"
           },
@@ -4149,14 +4204,20 @@
             "pulse": "fill"
           },
           "early": {
-            "r": 207.81,
-            "alpha": 0.1124,
+            "r": 156.63,
+            "alpha": 0.0875,
             "visible": true,
             "pulse": "fill"
           },
           "mid": {
-            "r": 261.59,
-            "alpha": 0.0727,
+            "r": 220.4,
+            "alpha": 0.055,
+            "visible": true,
+            "pulse": "fill"
+          },
+          "late": {
+            "r": 256.2,
+            "alpha": 0.0315,
             "visible": true,
             "pulse": "fill"
           },
@@ -29102,13 +29163,13 @@
             ],
             "actual": [
               1.1612,
-              1.1612,
+              1.096,
+              1.033,
               1.033,
               1.033,
               0.9721,
               0.9721,
-              0.9134,
-              0.8568
+              0.9134
             ]
           },
           "8337": {
@@ -29123,8 +29184,8 @@
               0.8855
             ],
             "actual": [
-              1.1612,
-              1.096,
+              1.033,
+              1.033,
               1.033,
               1.033,
               0.9721,
@@ -29147,10 +29208,10 @@
             "actual": [
               1.033,
               1.033,
-              1.033,
-              1.033,
               0.9721,
               0.9721,
+              0.9721,
+              0.9134,
               0.9134,
               0.8568
             ]
@@ -29167,14 +29228,14 @@
               0.8067
             ],
             "actual": [
-              1.033,
-              0.9721,
-              0.9721,
+              0.9134,
+              0.9134,
+              0.9134,
               0.9134,
               0.9134,
               0.8568,
               0.8568,
-              0.8568
+              0.8023
             ]
           },
           "8397": {
@@ -29189,14 +29250,14 @@
               0.7693
             ],
             "actual": [
-              0.9134,
-              0.9134,
-              0.9134,
+              0.8568,
               0.8568,
               0.8568,
               0.8023,
               0.8023,
-              0.8023
+              0.7499,
+              0.7499,
+              0.7499
             ]
           },
           "8418": {
@@ -29211,14 +29272,14 @@
               0.7157
             ],
             "actual": [
-              0.8023,
-              0.8023,
-              0.8023,
-              0.8023,
-              0.8023,
               0.7499,
               0.7499,
-              0.7499
+              0.7499,
+              0.7499,
+              0.7499,
+              0.6995,
+              0.6995,
+              0.6995
             ]
           },
           "8448": {
@@ -29233,14 +29294,14 @@
               0.6985
             ],
             "actual": [
-              0.7499,
-              0.7499,
-              0.7499,
-              0.7499,
-              0.7499,
               0.6995,
               0.6995,
-              0.6995
+              0.6995,
+              0.6995,
+              0.6995,
+              0.6512,
+              0.6512,
+              0.6512
             ]
           },
           "8478": {
@@ -39223,88 +39284,108 @@
       "ripple": {
         "#wide": {
           "held": {
-            "r": 89.9984043,
+            "r": 179.9968086,
             "alpha": 0.145,
             "visible": true
           },
           "early": {
-            "r": 588.3069465,
-            "alpha": 0.091642,
+            "r": 450.73498600000005,
+            "alpha": 0.076755,
             "visible": true
           },
           "mid": {
-            "r": 780.97309281,
-            "alpha": 0.058574,
+            "r": 675.89131737,
+            "alpha": 0.0469599,
+            "visible": true
+          },
+          "late": {
+            "r": 793.16284646,
+            "alpha": 0.0257292,
             "visible": true
           },
           "end": {
-            "r": 902.0712465599998,
+            "r": 877.1563944,
             "alpha": 0,
             "visible": false
           }
         },
         "#dot": {
           "held": {
-            "r": 89.99623079999999,
+            "r": 180.00610979999996,
             "alpha": 0.145,
             "visible": true
           },
           "early": {
-            "r": 127.9991472,
-            "alpha": 0.109679,
+            "r": 209.97166979999997,
+            "alpha": 0.087949,
             "visible": true
           },
           "mid": {
-            "r": 160.00262938,
-            "alpha": 0.0725627,
+            "r": 236.40036805,
+            "alpha": 0.0563005,
+            "visible": true
+          },
+          "late": {
+            "r": 251.76079611,
+            "alpha": 0.0318254,
             "visible": true
           },
           "end": {
-            "r": 235.45744,
+            "r": 272.370508,
             "alpha": 0,
             "visible": false
           }
         },
         ".lg-search": {
           "held": {
-            "r": 90.0018175,
+            "r": 180.003635,
             "alpha": 0.0841,
             "visible": true
           },
           "early": {
-            "r": 553.0553858,
-            "alpha": 0.0519962,
+            "r": 420.0429731,
+            "alpha": 0.0470441,
             "visible": true
           },
           "mid": {
-            "r": 764.4401071999999,
-            "alpha": 0.036588,
+            "r": 651.22770216,
+            "alpha": 0.0294064,
+            "visible": true
+          },
+          "late": {
+            "r": 777.50638796,
+            "alpha": 0.0168485,
             "visible": true
           },
           "end": {
-            "r": 903.9950785999999,
+            "r": 876.0585825999999,
             "alpha": 0,
             "visible": false
           }
         },
         "#group": {
           "held": {
-            "r": 90.00242999999999,
+            "r": 180.00485999999998,
             "alpha": 0.145,
             "visible": true
           },
           "early": {
-            "r": 155.4329808,
-            "alpha": 0.1011,
+            "r": 206.47018799999998,
+            "alpha": 0.0929777,
             "visible": true
           },
           "mid": {
-            "r": 190.61513678,
-            "alpha": 0.075859,
+            "r": 233.38855238000002,
+            "alpha": 0.0604868,
+            "visible": true
+          },
+          "late": {
+            "r": 249.55098597,
+            "alpha": 0.0357204,
             "visible": true
           },
           "end": {
-            "r": 272.07325060000005,
+            "r": 270.6525548,
             "alpha": 0,
             "visible": false
           }
@@ -39316,17 +39397,22 @@
             "visible": true
           },
           "early": {
-            "r": 574.4151704,
-            "alpha": 0.0918405,
+            "r": 387.6767008,
+            "alpha": 0.0719736,
             "visible": true
           },
           "mid": {
-            "r": 761.72450732,
-            "alpha": 0.058692,
+            "r": 635.24982934,
+            "alpha": 0.0441008,
+            "visible": true
+          },
+          "late": {
+            "r": 764.04457804,
+            "alpha": 0.0242092,
             "visible": true
           },
           "end": {
-            "r": 881.9642944,
+            "r": 856.6254409999999,
             "alpha": 0,
             "visible": false
           }
@@ -39339,14 +39425,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 128,
-            "alpha": 0.7912,
+            "r": 103.19,
+            "alpha": 0.6083,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 160,
-            "alpha": 0.5004,
+            "r": 114.6,
+            "alpha": 0.3903,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 122.04,
+            "alpha": 0.2206,
             "visible": true,
             "pulse": "rail"
           },
@@ -39364,14 +39456,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 224.89,
-            "alpha": 0.7418,
+            "r": 166.77,
+            "alpha": 0.5778,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 286.47,
-            "alpha": 0.4796,
+            "r": 240.33,
+            "alpha": 0.3627,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 281.42,
+            "alpha": 0.2078,
             "visible": true,
             "pulse": "rail"
           },
@@ -39389,14 +39487,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 224.78,
-            "alpha": 0.7543,
+            "r": 164.99,
+            "alpha": 0.5951,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 291.84,
-            "alpha": 0.4952,
+            "r": 242.53,
+            "alpha": 0.3749,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 286.71,
+            "alpha": 0.2192,
             "visible": true,
             "pulse": "rail"
           },
@@ -39414,14 +39518,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 132.7,
-            "alpha": 0.7722,
+            "r": 110.21,
+            "alpha": 0.589,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 164.7,
-            "alpha": 0.4802,
+            "r": 126.77,
+            "alpha": 0.37,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 136.8,
+            "alpha": 0.2038,
             "visible": true,
             "pulse": "rail"
           },
@@ -39439,14 +39549,20 @@
             "pulse": "fill"
           },
           "early": {
-            "r": 235.9,
-            "alpha": 0.1087,
+            "r": 175.14,
+            "alpha": 0.0839,
             "visible": true,
             "pulse": "fill"
           },
           "mid": {
-            "r": 297.15,
-            "alpha": 0.0691,
+            "r": 250.99,
+            "alpha": 0.0522,
+            "visible": true,
+            "pulse": "fill"
+          },
+          "late": {
+            "r": 292.41,
+            "alpha": 0.0293,
             "visible": true,
             "pulse": "fill"
           },
@@ -39464,14 +39580,20 @@
             "pulse": "fill"
           },
           "early": {
-            "r": 207.81,
-            "alpha": 0.1124,
+            "r": 156.63,
+            "alpha": 0.0875,
             "visible": true,
             "pulse": "fill"
           },
           "mid": {
-            "r": 261.59,
-            "alpha": 0.0727,
+            "r": 220.4,
+            "alpha": 0.055,
+            "visible": true,
+            "pulse": "fill"
+          },
+          "late": {
+            "r": 256.2,
+            "alpha": 0.0315,
             "visible": true,
             "pulse": "fill"
           },
@@ -64417,13 +64539,13 @@
             ],
             "actual": [
               1.1612,
-              1.1612,
+              1.096,
+              1.033,
               1.033,
               1.033,
               0.9721,
               0.9721,
-              0.9134,
-              0.8568
+              0.9134
             ]
           },
           "8337": {
@@ -64438,8 +64560,8 @@
               0.8855
             ],
             "actual": [
-              1.1612,
-              1.096,
+              1.033,
+              1.033,
               1.033,
               1.033,
               0.9721,
@@ -64462,10 +64584,10 @@
             "actual": [
               1.033,
               1.033,
-              1.033,
-              1.033,
               0.9721,
               0.9721,
+              0.9721,
+              0.9134,
               0.9134,
               0.8568
             ]
@@ -64482,14 +64604,14 @@
               0.8067
             ],
             "actual": [
-              1.033,
-              0.9721,
-              0.9721,
+              0.9134,
+              0.9134,
+              0.9134,
               0.9134,
               0.9134,
               0.8568,
               0.8568,
-              0.8568
+              0.8023
             ]
           },
           "8397": {
@@ -64504,14 +64626,14 @@
               0.7693
             ],
             "actual": [
-              0.9134,
-              0.9134,
-              0.9134,
+              0.8568,
               0.8568,
               0.8568,
               0.8023,
               0.8023,
-              0.8023
+              0.7499,
+              0.7499,
+              0.7499
             ]
           },
           "8418": {
@@ -64526,14 +64648,14 @@
               0.7157
             ],
             "actual": [
-              0.8023,
-              0.8023,
-              0.8023,
-              0.8023,
-              0.8023,
               0.7499,
               0.7499,
-              0.7499
+              0.7499,
+              0.7499,
+              0.7499,
+              0.6995,
+              0.6995,
+              0.6995
             ]
           },
           "8448": {
@@ -64548,14 +64670,14 @@
               0.6985
             ],
             "actual": [
-              0.7499,
-              0.7499,
-              0.7499,
-              0.7499,
-              0.7499,
               0.6995,
               0.6995,
-              0.6995
+              0.6995,
+              0.6995,
+              0.6995,
+              0.6512,
+              0.6512,
+              0.6512
             ]
           },
           "8478": {
@@ -74537,88 +74659,108 @@
       "ripple": {
         "#wide": {
           "held": {
-            "r": 89.9984043,
+            "r": 179.9968086,
             "alpha": 0.145,
             "visible": true
           },
           "early": {
-            "r": 588.3069465,
-            "alpha": 0.091642,
+            "r": 450.73498600000005,
+            "alpha": 0.076755,
             "visible": true
           },
           "mid": {
-            "r": 780.97309281,
-            "alpha": 0.058574,
+            "r": 675.89131737,
+            "alpha": 0.0469599,
+            "visible": true
+          },
+          "late": {
+            "r": 793.16284646,
+            "alpha": 0.0257292,
             "visible": true
           },
           "end": {
-            "r": 902.0712465599998,
+            "r": 877.1563944,
             "alpha": 0,
             "visible": false
           }
         },
         "#dot": {
           "held": {
-            "r": 89.99623079999999,
+            "r": 180.00610979999996,
             "alpha": 0.145,
             "visible": true
           },
           "early": {
-            "r": 127.9991472,
-            "alpha": 0.109679,
+            "r": 209.97166979999997,
+            "alpha": 0.087949,
             "visible": true
           },
           "mid": {
-            "r": 160.00262938,
-            "alpha": 0.0725627,
+            "r": 236.40036805,
+            "alpha": 0.0563005,
+            "visible": true
+          },
+          "late": {
+            "r": 251.76079611,
+            "alpha": 0.0318254,
             "visible": true
           },
           "end": {
-            "r": 235.45744,
+            "r": 272.370508,
             "alpha": 0,
             "visible": false
           }
         },
         ".lg-search": {
           "held": {
-            "r": 90.0018175,
+            "r": 180.003635,
             "alpha": 0.0841,
             "visible": true
           },
           "early": {
-            "r": 553.0553858,
-            "alpha": 0.0519962,
+            "r": 420.0429731,
+            "alpha": 0.0470441,
             "visible": true
           },
           "mid": {
-            "r": 764.4401071999999,
-            "alpha": 0.036588,
+            "r": 651.22770216,
+            "alpha": 0.0294064,
+            "visible": true
+          },
+          "late": {
+            "r": 777.50638796,
+            "alpha": 0.0168485,
             "visible": true
           },
           "end": {
-            "r": 903.9950785999999,
+            "r": 876.0585825999999,
             "alpha": 0,
             "visible": false
           }
         },
         "#group": {
           "held": {
-            "r": 90.00242999999999,
+            "r": 180.00485999999998,
             "alpha": 0.145,
             "visible": true
           },
           "early": {
-            "r": 155.4329808,
-            "alpha": 0.1011,
+            "r": 206.47018799999998,
+            "alpha": 0.0929777,
             "visible": true
           },
           "mid": {
-            "r": 190.61513678,
-            "alpha": 0.075859,
+            "r": 233.38855238000002,
+            "alpha": 0.0604868,
+            "visible": true
+          },
+          "late": {
+            "r": 249.55098597,
+            "alpha": 0.0357204,
             "visible": true
           },
           "end": {
-            "r": 272.07325060000005,
+            "r": 270.6525548,
             "alpha": 0,
             "visible": false
           }
@@ -74630,17 +74772,22 @@
             "visible": true
           },
           "early": {
-            "r": 574.4151704,
-            "alpha": 0.0918405,
+            "r": 387.6767008,
+            "alpha": 0.0719736,
             "visible": true
           },
           "mid": {
-            "r": 761.72450732,
-            "alpha": 0.058692,
+            "r": 635.24982934,
+            "alpha": 0.0441008,
+            "visible": true
+          },
+          "late": {
+            "r": 764.04457804,
+            "alpha": 0.0242092,
             "visible": true
           },
           "end": {
-            "r": 881.9642944,
+            "r": 856.6254409999999,
             "alpha": 0,
             "visible": false
           }
@@ -74653,14 +74800,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 128,
-            "alpha": 0.7912,
+            "r": 103.19,
+            "alpha": 0.6083,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 160,
-            "alpha": 0.5004,
+            "r": 114.6,
+            "alpha": 0.3903,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 122.04,
+            "alpha": 0.2206,
             "visible": true,
             "pulse": "rail"
           },
@@ -74678,14 +74831,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 224.89,
-            "alpha": 0.7418,
+            "r": 166.77,
+            "alpha": 0.5778,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 286.47,
-            "alpha": 0.4796,
+            "r": 240.33,
+            "alpha": 0.3627,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 281.42,
+            "alpha": 0.2078,
             "visible": true,
             "pulse": "rail"
           },
@@ -74703,14 +74862,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 224.78,
-            "alpha": 0.7543,
+            "r": 164.99,
+            "alpha": 0.5951,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 291.84,
-            "alpha": 0.4952,
+            "r": 242.53,
+            "alpha": 0.3749,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 286.71,
+            "alpha": 0.2192,
             "visible": true,
             "pulse": "rail"
           },
@@ -74728,14 +74893,20 @@
             "pulse": "rail"
           },
           "early": {
-            "r": 132.7,
-            "alpha": 0.7722,
+            "r": 110.21,
+            "alpha": 0.589,
             "visible": true,
             "pulse": "rail"
           },
           "mid": {
-            "r": 164.7,
-            "alpha": 0.4802,
+            "r": 126.77,
+            "alpha": 0.37,
+            "visible": true,
+            "pulse": "rail"
+          },
+          "late": {
+            "r": 136.8,
+            "alpha": 0.2038,
             "visible": true,
             "pulse": "rail"
           },
@@ -74753,14 +74924,20 @@
             "pulse": "fill"
           },
           "early": {
-            "r": 235.9,
-            "alpha": 0.1087,
+            "r": 175.14,
+            "alpha": 0.0839,
             "visible": true,
             "pulse": "fill"
           },
           "mid": {
-            "r": 297.15,
-            "alpha": 0.0691,
+            "r": 250.99,
+            "alpha": 0.0522,
+            "visible": true,
+            "pulse": "fill"
+          },
+          "late": {
+            "r": 292.41,
+            "alpha": 0.0293,
             "visible": true,
             "pulse": "fill"
           },
@@ -74778,14 +74955,20 @@
             "pulse": "fill"
           },
           "early": {
-            "r": 207.81,
-            "alpha": 0.1124,
+            "r": 156.63,
+            "alpha": 0.0875,
             "visible": true,
             "pulse": "fill"
           },
           "mid": {
-            "r": 261.59,
-            "alpha": 0.0727,
+            "r": 220.4,
+            "alpha": 0.055,
+            "visible": true,
+            "pulse": "fill"
+          },
+          "late": {
+            "r": 256.2,
+            "alpha": 0.0315,
             "visible": true,
             "pulse": "fill"
           },
@@ -99731,13 +99914,13 @@
             ],
             "actual": [
               1.1612,
-              1.1612,
+              1.096,
+              1.033,
               1.033,
               1.033,
               0.9721,
               0.9721,
-              0.9134,
-              0.8568
+              0.9134
             ]
           },
           "8337": {
@@ -99752,8 +99935,8 @@
               0.8855
             ],
             "actual": [
-              1.1612,
-              1.096,
+              1.033,
+              1.033,
               1.033,
               1.033,
               0.9721,
@@ -99776,10 +99959,10 @@
             "actual": [
               1.033,
               1.033,
-              1.033,
-              1.033,
               0.9721,
               0.9721,
+              0.9721,
+              0.9134,
               0.9134,
               0.8568
             ]
@@ -99796,14 +99979,14 @@
               0.8067
             ],
             "actual": [
-              1.033,
-              0.9721,
-              0.9721,
+              0.9134,
+              0.9134,
+              0.9134,
               0.9134,
               0.9134,
               0.8568,
               0.8568,
-              0.8568
+              0.8023
             ]
           },
           "8397": {
@@ -99818,14 +100001,14 @@
               0.7693
             ],
             "actual": [
-              0.9134,
-              0.9134,
-              0.9134,
+              0.8568,
               0.8568,
               0.8568,
               0.8023,
               0.8023,
-              0.8023
+              0.7499,
+              0.7499,
+              0.7499
             ]
           },
           "8418": {
@@ -99840,14 +100023,14 @@
               0.7157
             ],
             "actual": [
-              0.8023,
-              0.8023,
-              0.8023,
-              0.8023,
-              0.8023,
               0.7499,
               0.7499,
-              0.7499
+              0.7499,
+              0.7499,
+              0.7499,
+              0.6995,
+              0.6995,
+              0.6995
             ]
           },
           "8448": {
@@ -99862,14 +100045,14 @@
               0.6985
             ],
             "actual": [
-              0.7499,
-              0.7499,
-              0.7499,
-              0.7499,
-              0.7499,
               0.6995,
               0.6995,
-              0.6995
+              0.6995,
+              0.6995,
+              0.6995,
+              0.6512,
+              0.6512,
+              0.6512
             ]
           },
           "8478": {

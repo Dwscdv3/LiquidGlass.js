@@ -20,13 +20,13 @@ try {
       input{caret-color:transparent!important}
     `,
     });
-    // Fix the phase of the 16 ms frame clock. The 80 and 144 ms samples
+    // Fix the phase of the 16 ms frame clock. The release samples
     // otherwise vary by up to a frame with the speed of page setup.
     const start = Date.UTC(2026, 11, 21);
     await page.clock.install({ time: new Date(start) });
     await page.clock.pauseAt(new Date(start + 2048));
     await page.evaluate(async () => {
-      const { enhance, GlassGroup } = await import('/src/liquid-glass.js');
+      const { enhance, GlassGroup, glassFor } = await import('/src/liquid-glass.js');
       document.body.className = 'lg-ui';
       document.body.setAttribute('data-theme', 'dark');
       document.body.innerHTML = `
@@ -44,6 +44,14 @@ try {
         <button data-lg="button" id="disabled" disabled>Disabled</button>`;
       window.ui = enhance();
       window.sideGroup = new GlassGroup(document.querySelector('#sides'));
+      window.hasWash = (selector) => {
+        const host = document.querySelector(selector);
+        const backing = glassFor(host)?.glow;
+        const layer = backing || host.querySelector(':scope > [data-glass-light]');
+        if (!layer || !Number(layer.style.opacity)) return false;
+        const style = getComputedStyle(layer);
+        return (backing ? style.backgroundImage : style.maskImage).includes('linear-gradient(');
+      };
       window.report = (selector) => {
         const host = document.querySelector(selector);
         const rail = host.querySelector(':scope > .lg-track') || host;
@@ -74,6 +82,7 @@ try {
       await page.mouse.move(r.x + r.width * fraction, r.y + r.height / 2);
       await page.mouse.down();
     };
+    const wash = (selector) => page.evaluate((s) => hasWash(s), selector);
     const data = {};
     for (const selector of [
       '#wide',
@@ -91,21 +100,35 @@ try {
       await press(selector);
       await step(320);
       const held = await sample(selector);
+      const direct = ['#wide', '#dot', '.lg-search', '#group'].includes(selector);
+      assert.equal(await wash(selector), direct, selector + ' held backing');
+      if (selector === '#group') assert.equal(await wash('#sides button:last-of-type'), false);
       await page.mouse.up();
       await step(80);
       const early = await sample(selector);
       await step(64);
       const mid = await sample(selector);
-      await step(176);
+      await step(48);
+      const late = await sample(selector);
+      assert.equal(await wash(selector), false, selector + ' backing outlasted its release');
+      await step(128);
       const end = await sample(selector);
-      const samples = (data[selector] = { held, early, mid, end });
-      if (selector === '#dot' || selector === '.lg-switch') {
-        // Allow one animation frame between pointerup and the first paint.
+      const samples = (data[selector] = { held, early, mid, late, end });
+      assert(Math.abs(held.r - (direct ? 180 : 90)) < 0.4, selector + ' held radius');
+      if (selector === '#dot') {
         assert(
-          early.r >= held.r + 31 &&
-            early.r <= held.r + 41 &&
-            mid.r >= held.r + 63 &&
-            mid.r <= held.r + 73,
+          early.r >= 205 && early.r <= 213 && mid.r >= 230 && mid.r <= 240,
+          JSON.stringify(samples)
+        );
+      }
+      if (selector === '.lg-switch') {
+        // The 30 px minimum travel combines with 15 px of easing to
+        // reach 1.5 times the initial radius. Allow one frame of jitter.
+        assert(
+          early.r >= held.r + 10 &&
+            early.r <= held.r + 15 &&
+            mid.r >= held.r + 22 &&
+            mid.r <= held.r + 26,
           selector + JSON.stringify(samples)
         );
       }
@@ -115,18 +138,22 @@ try {
         // text field r is the Gaussian core. On glass it is the outer stop.
         const halfLight = (r) => r * (mid.pulse ? 1.25 : 0.46);
         const far = width * (1 - 0.18) - 10;
-        assert(halfLight(held.r) < far && halfLight(mid.r) > far, selector + JSON.stringify(samples));
+        assert(halfLight(early.r) < far && halfLight(late.r) > far, selector + JSON.stringify(samples));
       }
       if (
         !(
           held.visible &&
           held.r > 89 &&
           early.r > held.r + 1 &&
-          early.alpha < held.alpha &&
+          early.alpha < held.alpha * 0.68 &&
+          early.alpha > held.alpha * 0.4 &&
           mid.r > early.r &&
           mid.visible &&
-          mid.alpha > 0 &&
           mid.alpha < early.alpha &&
+          late.r > mid.r &&
+          late.visible &&
+          late.alpha > 0 &&
+          late.alpha < mid.alpha &&
           !end.visible &&
           !end.alpha
         )
@@ -141,11 +168,15 @@ try {
       await page.mouse.up();
       await step(144);
       const wave = await sample(sel);
-      assert(wave.visible && wave.r > 100, sel + JSON.stringify(wave));
+      assert.equal(await wash(sel), false, sel + ' flashed on tap');
+      assert(
+        wave.visible && wave.r > 100 && wave.alpha > 0 && wave.alpha < data[sel].mid.alpha * 0.86,
+        sel + JSON.stringify(wave)
+      );
       await press(sel, 0.7);
       await step(224);
       const again = await sample(sel);
-      assert(Math.abs(again.r - 90) < 0.4, sel + JSON.stringify(again));
+      assert(Math.abs(again.r - data[sel].held.r) < 0.4, sel + JSON.stringify(again));
       await page.mouse.up();
       await step(992);
     }

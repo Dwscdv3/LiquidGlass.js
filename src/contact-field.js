@@ -21,9 +21,11 @@ export class ContactField {
   }
   // Release and elastic return have independent clocks. A partly diffused
   // beam starts expanding from exactly the last contact radius.
-  release(now) {
+  release(now, level = 1) {
     this.up = now;
     this.mix = this.spread(now);
+    this.startLight = this.light = clamp(level, 0, 1);
+    this.flash = 1;
   }
   advance(now) {
     if (this.up === undefined) {
@@ -31,6 +33,16 @@ export class ContactField {
       return false;
     }
     this.elapsed = Math.max(0, now - this.up);
+    // A tap may finish between frames. Give it a softer pulse, without
+    // driving a held light back to full power as the spring keeps lifting.
+    const t = clamp(this.elapsed / 72, 0, 1);
+    const target = Math.max(this.startLight, 0.76);
+    // Start gently from black. If the light was already rising, carry
+    // that rise through the first frame of dilution on a wide surface.
+    const attack = mix(smooth(0, 1, t), 1 - (1 - t) ** 3, this.startLight / target);
+    this.light = mix(this.startLight, target, attack);
+    // Calibrated icon pulses already have their own attack.
+    this.flash = mix(1, target, attack);
     return this.elapsed < releaseTime;
   }
   move(x, y, now, samples) {
@@ -61,7 +73,10 @@ export function lightPosition(r, x, y, sx = 1, sy = 1) {
 }
 export function buttonField(contact, spread, fx, fy, width, height, face, contour) {
   const [sx, , , sy, tx, ty] = face || [1, 0, 0, 1, 0, 0];
-  const initial = contact.diameter * mix(1.5, 3, spread);
+  // Scale the light independently of the gesture threshold. Buttons
+  // and search fields have a broader beam than a passive glass surface.
+  const focused = contact.diameter * (contact.direct ? 3 : 1.5);
+  const initial = focused * (1 + spread);
   let r = initial,
     strength = mix(1, 0.59, spread);
   if (contact.elapsed) {
@@ -78,7 +93,7 @@ export function buttonField(contact, spread, fx, fy, width, height, face, contou
     );
     // The outer stop of a compact button mask is transparent. Carry the
     // 64% intensity stop (3/8 of its radius) to the far edge of the glass.
-    const wave = releaseField(initial, Math.max(initial * 1.5, reach / 0.375), contact.elapsed);
+    const wave = releaseField(initial, Math.max(initial * 1.5, reach / 0.375), contact.elapsed, spread);
     r = wave.width;
     strength *= wave.fade * wave.density;
   }
@@ -94,8 +109,23 @@ export function buttonField(contact, spread, fx, fy, width, height, face, contou
   return { r, strength, spread, cx, cy, zoomX, zoomY, surface, mask };
 }
 
-// Compact support. In particular there is no residual HDR wash outside
-// the outer stop, even on a button much wider than the beam.
+// Only the material gets a soft floor. Keep the contact peak, ink,
+// and rim on the original finite gradient. A tap that ends before the
+// first paint has no held light to carry into its release.
+export function pressWash(beam, amount, dark) {
+  if (!beam?.direct) return 0;
+  const held = beam.up === undefined ? amount : beam.startLight;
+  return (dark ? 0.052 : 0.04) * held * (1 - smooth(0, 150, beam.elapsed));
+}
+
+export function materialMask(field, wash, opacity) {
+  if (!wash || !opacity) return field.mask;
+  // Compose beneath the existing white gradient. The bright core stays
+  // at full coverage, regardless of the backing plane's opacity.
+  const base = Math.min(1, wash / opacity).toFixed(4);
+  return field.mask + ',linear-gradient(rgb(255 255 255 / ' + base + ') 0 100%)';
+}
+
 const ramp = [1, 0.96, 0.83, 0.64, 0.44, 0.25, 0.11, 0.032, 0];
 export function radial(position, power = 1, floor = false) {
   const stops = ramp.map(
@@ -122,23 +152,20 @@ export function lightReach(w, h, x, y, span = 0, power = 2) {
 }
 
 export const releaseTime = 300;
-// Allow about 120 ms to travel one standard control diameter on short surfaces.
-// A radius is free to continue beyond the clipped glass as the light fades.
-const minimumSpreadSpeed = 0.5;
-export function releaseField(initial, reach, elapsed) {
-  // Expand and attenuate on the same clock. Front-load the travel so
-  // even the far corner of a wide field catches the light by half time.
+// Keep the mask moving by at least 30 CSS pixels over the release.
+// Ease any extra distance required to cover the surface.
+const minimumSpreadSpeed = 0.1;
+export function releaseField(initial, reach, elapsed, spread = 0) {
   const t = clamp(elapsed / releaseTime, 0, 1);
-  const distance = Math.max(0, reach - initial);
   const minimum = reach > 0 ? minimumSpreadSpeed * releaseTime : 0;
-  // Continue at the tangent where the easing reaches the speed floor.
-  // Taking max(radius, speed * time) would still stall before the crossover.
-  const power = 3.25;
-  const until = distance > 0 ? Math.max(0, 1 - (minimum / (power * distance)) ** (1 / (power - 1))) : 0;
-  const u = Math.min(t, until);
-  const width = initial + distance * (1 - (1 - u) ** power) + minimum * (t - u);
-  const fade = 1 - smooth(0, 1, t);
-  // Limit dilution on wide fields. Their far edge used to be effectively
-  // dark long before the release radius reached it.
+  const extra = Math.max(0, reach - initial - minimum);
+  // Start at the average speed, gain speed gently, then settle back to
+  // the minimum. A steep ease-out used to fill wide controls in one flash.
+  const travel = 1 - (1 - t) ** 3 * (1 + 2 * t);
+  const width = initial + minimum * t + extra * travel;
+  // Soften the bright core first. A dragged contact has already lost
+  // 41% of its intensity, so it needs less extra attenuation on release.
+  const core = 1 - mix(0.26, 0.12, spread) * smooth(0, 80, elapsed);
+  const fade = (1 - smooth(0, 1, t)) * core;
   return { width, fade, density: 0.64 + 0.36 * Math.sqrt(initial / width) };
 }

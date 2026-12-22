@@ -352,7 +352,7 @@ async function gestures(browser, key) {
       const idle = await stable('idle');
       await page.mouse.down();
       await page.waitForTimeout(i === 1 ? 1530 : 490);
-      const pressed = await radius(1.5 * Math.floor(44 * k));
+      const pressed = await radius(3 * Math.floor(44 * k));
       await image('pressed');
       // Compare the foreground with identical geometry but neutral light.
       // Test the real AVIF carrier even on an SDR test runner.
@@ -389,7 +389,7 @@ async function gestures(browser, key) {
         return { energy, samples, peak };
       };
       const near = diff(10, 90),
-        far = diff(183, ref.width - 10);
+        far = diff(Math.ceil(x - clip.x + pressed.radius[0]) + 2, ref.width - 10);
       console.log(key, selector, 'contact', JSON.stringify({ near, far, pressed }));
       assert(near.samples > 60 && near.energy > 150);
       assert(far.samples > 150 && far.peak <= 1);
@@ -403,22 +403,22 @@ async function gestures(browser, key) {
         });
       await page.mouse.move(x + 44 * k - 2, y);
       await page.waitForTimeout(310);
-      await radius(1.5 * Math.floor(44 * k));
+      await radius(3 * Math.floor(44 * k));
       // Neither a long hold nor small drift diffuses. Cross diagonally,
       // then return in a single contact. Only the next down can refocus.
       await page.mouse.move(x + 32 * k, y + 32 * k);
       await page.waitForTimeout(260);
-      await radius(3 * Math.floor(44 * k));
+      await radius(6 * Math.floor(44 * k));
       await page.mouse.move(x, y);
       await page.waitForTimeout(410);
-      const diffuse = await radius(3 * Math.floor(44 * k));
+      const diffuse = await radius(6 * Math.floor(44 * k));
       assert(Math.abs(diffuse.opacity / pressed.opacity - 0.59) < 0.03);
       await image('returned');
       await page.mouse.up();
       await settle(i);
       await page.mouse.down();
       await page.waitForTimeout(300);
-      await radius(1.5 * Math.floor(44 * k));
+      await radius(3 * Math.floor(44 * k));
       await page.mouse.up();
       await settle(i);
       const done = await stable('end');
@@ -483,10 +483,10 @@ async function gestures(browser, key) {
             JSON.stringify({ target, q })
           );
       };
-      await checkProjection(x, 66);
+      await checkProjection(x, 132);
       await page.mouse.move(x + 45 * sx, y);
       await page.waitForTimeout(370);
-      await checkProjection(x + 45 * sx, 132);
+      await checkProjection(x + 45 * sx, 264);
       await page.mouse.up();
       await settle(1);
     }

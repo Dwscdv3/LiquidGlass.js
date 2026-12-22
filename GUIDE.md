@@ -149,7 +149,7 @@ edge.setGradient({ blur: 12, dim: 0.15 });
 - `setTheme(element, 'light' | 'dark' | 'auto')` 设置所属子树。独立镜片默认 `theme: 'inherit'`，按最近的 `data-lg-theme` 及系统偏好解析。弹层延续触发器的主题。库不持久化设置。示例站会保存用户选择的主题。
 - 玻璃与滚动边缘默认沿用功能区的主题。滚动时，同一栏内的按钮保持统一的深浅配色。局部背景采样只保留给显式开启 `adaptive: true` 的实验。
 - 默认按钮保留单指四向拉伸和浏览器双指缩放。需要从按钮开始滚动列表时，在列表上设 `--lg-touch-action: pan-y pinch-zoom`。页面接管竖向手势会取消这次按压。原生滚动、键盘焦点、RTL 与减少动态效果均有对应示例和测试。
-- 菜单和对话框使用局部柔光。`highlightRadius` 和 `dragHighlightRadius` 分别控制按下与移动后的核心半径，默认 80 和 128 CSS px。可在 `GlassMenu` 的 `highlightLabels` 传入选择器，为指定的简单标签启用局部提亮。松手时光斑向整片玻璃扩散并同时淡出，约 300 ms 结束。
+- 菜单和对话框使用局部柔光。`highlightRadius` 和 `dragHighlightRadius` 分别控制按下与移动后的核心半径，默认 80 和 128 CSS px。可在 `GlassMenu` 的 `highlightLabels` 传入选择器，为指定的简单标签启用局部提亮。松手时光斑向整片玻璃扩散并同时淡出，约 300 ms 结束。轻点的余光较弱，拖动后松手会沿用已经散开的光斑。
 - 超出可见区的菜单、对话框、底部面板和折叠导航保留 DOM 原生滚动。浮动滚动条避开圆角与标题，出现或消失时不会挤窄内容。系统开启强制颜色时改用原生滚动条。
 
 [组件目录](COMPONENTS.md)展示 23 个可交互的玻璃示例。24 个公共构造器的参数、返回值与事件以 [类型声明](src/liquid-glass.d.ts)为准。可参考[示例标记](demo/examples.js)、[相册](demo/album.js)和 [TypeScript 接入](test/usage.ts)。输入法由浏览器和操作系统提供。

@@ -1,5 +1,5 @@
 import { clockFor } from './timeline.js';
-import { ContactField, lightReach, releaseField, releaseTime } from './contact-field.js';
+import { ContactField, lightReach, releaseField } from './contact-field.js';
 import { radiusOf } from './contour.js';
 import { scaleOf } from './metrics.js';
 import { clamp } from './optics.js';
@@ -14,7 +14,12 @@ const gaussian = (x) => Math.exp(-0.5 * x * x);
 const valid = (v, fallback) => (Number.isFinite(v) && v > 0 ? v : fallback);
 
 export function panelProfile(radius, spreadRadius, spread, release = 0, opacity = 1, reach = 0) {
-  const { width, fade, density } = releaseField(mix(radius, spreadRadius, spread), reach, release);
+  const { width, fade, density } = releaseField(
+    mix(radius, spreadRadius, spread),
+    reach,
+    release,
+    spread
+  );
   const energy = opacity * fade * density;
   const strength = mix(1, 0.59, spread) * energy;
   // The measured text/icon gain falls faster at the centre and spreads
@@ -96,7 +101,7 @@ export class PanelLight {
     this.field.move(x, y, now, origin?.samples);
     this.down = now;
     this.held = true;
-    this.up = null;
+    this.level = 0;
     this.wake();
   }
   move(x, y, samples) {
@@ -110,7 +115,7 @@ export class PanelLight {
     if (immediate || this.reduced.matches) return this.clear();
     if (!this.held) return;
     this.held = false;
-    this.up = this.clock.now();
+    this.field.release(this.clock.now(), this.level);
     this.wake();
   }
   wake() {
@@ -118,12 +123,11 @@ export class PanelLight {
   }
   tick(t) {
     this.frame = 0;
-    const elapsed = this.held ? 0 : Math.max(0, t - this.up);
-    if (!this.held && elapsed >= releaseTime) return this.clear();
-    const rise = this.reduced.matches ? 1 : smooth(0, 87, t - this.down);
-    const spread = this.field.spread(this.up ?? t, this.reduced.matches);
-    this.paint(this.x, this.y, spread, elapsed, rise);
-    if (!this.held || rise < 1 || (this.field.diffuseAt !== null && spread < 1)) this.wake();
+    if (!this.held && !this.field.advance(t)) return this.clear();
+    if (this.held) this.level = this.reduced.matches ? 1 : smooth(0, 87, t - this.down);
+    const spread = this.held ? this.field.spread(t, this.reduced.matches) : this.field.mix;
+    this.paint(this.x, this.y, spread, this.field.elapsed, this.held ? this.level : this.field.light);
+    if (!this.held || this.level < 1 || (this.field.diffuseAt !== null && spread < 1)) this.wake();
   }
   pose(x, y, spread, release, intensity) {
     cancelAnimationFrame(this.frame);

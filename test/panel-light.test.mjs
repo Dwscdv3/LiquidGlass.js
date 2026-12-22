@@ -2,6 +2,8 @@ import {
   ContactField,
   buttonField,
   lightReach,
+  pressWash,
+  materialMask,
   releaseField,
   releaseTime,
 } from '../src/contact-field.js';
@@ -44,7 +46,7 @@ test('buttons share the release clock with panels without rewinding a spread in 
     for (const t of [16, 80, 130, 240, 299, 300, 301, 420]) {
       assert.equal(beam.advance(100 + t), t < releaseTime);
       const sample = read();
-      const { width: r, fade, density } = releaseField(before.r, goal, t);
+      const { width: r, fade, density } = releaseField(before.r, goal, t, beam.mix);
       assert.equal(sample.r, r);
       assert(Math.abs(sample.strength - before.strength * fade * density) < 1e-8);
       assert.equal(sample.spread, 0.5);
@@ -53,38 +55,120 @@ test('buttons share the release clock with panels without rewinding a spread in 
   }
 });
 
-test('small surfaces start expanding at half a CSS pixel per millisecond with an independent fade', () => {
+test('a held button lifts the backing without changing the local field or flashing on a tap', () => {
+  const box = { left: 0, top: 0, width: 440, height: 60 };
+  const beam = new ContactField(80, 30, 1.375, box);
+  const field = buttonField(beam, 0, 0.18, 0.5, 440, 60);
+  const local = field.mask;
+  assert.equal(pressWash(beam, 1, true), 0);
+  beam.direct = true;
+  for (const dark of [true, false]) {
+    const held = pressWash(beam, 1, dark);
+    assert(held > 0.03 && held < 0.06);
+    assert.equal(pressWash(beam, 0.5, dark), held / 2);
+    assert(materialMask(field, held, 0.27).startsWith(local + ','));
+    assert.equal(field.mask, local);
+  }
+  beam.release(400, 0.65);
+  const start = pressWash(beam, 0.65, true);
+  beam.advance(475);
+  assert.equal(pressWash(beam, beam.light, true), start / 2);
+  beam.advance(550);
+  assert.equal(pressWash(beam, beam.light, true), 0);
+  assert(buttonField(beam, 0, 0.18, 0.5, 440, 60).strength > 0);
+  const tap = new ContactField(80, 30, 1.375, box);
+  tap.direct = true;
+  tap.release(100, 0);
+  tap.advance(164);
+  assert(tap.light > 0);
+  assert.equal(pressWash(tap, tap.light, true), 0);
+});
+
+test('small glass expands more slowly without stalling as larger surfaces ease out', () => {
   for (const radius of [66, 90, 180]) {
     for (const reach of [22, 54, 130, 183, 380, 1200]) {
       let width = radius;
       for (let ms = 8; ms <= releaseTime; ms += 8) {
         const field = releaseField(radius, reach, ms);
-        assert(field.width - width >= 4 - 1e-6);
-        if (reach <= radius) assert(Math.abs(field.width - width - 4) < 1e-6);
+        assert(field.width - width >= 0.8 - 1e-6);
+        if (reach <= radius) assert(Math.abs(field.width - width - 0.8) < 1e-6);
         assert.equal(field.fade, releaseField(radius, 1200, ms).fade);
         width = field.width;
       }
     }
   }
+  const progress = (ms) => (releaseField(90, 950, ms).width - 90) / (950 - 90);
+  assert(progress(16) > 0.04 && progress(16) < 0.08);
+  assert(progress(80) > 0.32 && progress(80) < 0.4);
+  assert(progress(144) < 0.74);
+  assert.equal(progress(releaseTime), 1);
 });
 
-test('a quick release illuminates the far end of long fields in the first half of the fade', () => {
+test('the release stays continuous and gives a same-frame tap a softer pulse than a hold', () => {
+  for (const level of [0, 0.32, 0.8, 1]) {
+    const beam = new ContactField(0, 0, 1.375);
+    beam.release(400, level);
+    assert.equal(beam.light, level);
+    assert.equal(beam.flash, 1);
+    let peak = 0,
+      previous = Infinity;
+    for (let ms = 0; ms <= releaseTime; ms += 4) {
+      beam.advance(400 + ms);
+      const { fade, density } = releaseField(90, 135, beam.elapsed);
+      const strength = beam.light * fade * density;
+      peak = Math.max(peak, strength);
+      if (ms === 0) assert.equal(strength, level);
+      if (level >= 0.8 || ms >= 80) assert(strength < previous);
+      if (ms === 80) {
+        assert(strength < 0.6);
+        if (level === 0) assert(strength > 0.39 && strength < 0.46);
+      }
+      assert(beam.flash >= beam.light && beam.flash <= 1);
+      previous = strength;
+    }
+    assert.equal(previous, 0);
+    if (level < 0.4) assert(peak > 0.44 && peak < 0.55);
+    else assert.equal(peak, level);
+  }
+});
+
+test('lifting mid-press on a wide field does not dim and then re-light the centre', () => {
+  const box = { left: 0, top: 0, width: 1880, height: 60 };
+  for (const level of [0.08, 0.28, 0.49, 0.68]) {
+    const beam = new ContactField(85, 30, 1.375, box);
+    beam.release(0, level);
+    let previous = level,
+      fading = false;
+    for (let ms = 8; ms <= releaseTime; ms += 8) {
+      beam.advance(ms);
+      const field = buttonField(beam, 0, 85 / box.width, 0.5, box.width, box.height);
+      const strength = beam.light * field.strength;
+      if (strength < previous) fading = true;
+      if (fading) assert(strength <= previous, 'second peak after releasing at ' + level);
+      assert(strength < 0.7);
+      previous = strength;
+    }
+  }
+});
+
+test('long fields keep the glow local at first and still carry it to the far end before fade-out', () => {
   for (const width of [370, 990, 2260]) {
     const box = { left: 0, top: 0, width, height: 60 };
     for (const x of [22, width / 2, width - 22]) {
       const reach = Math.max(width - x, x);
       const beam = new ContactField(x, 30, 1.375, box);
+      beam.direct = true;
       const sample = () => buttonField(beam, 0, x / width, 0.5, width, 60);
-      assert.equal(sample().r, 90);
+      assert.equal(sample().r, 180);
       beam.release(0);
-      beam.advance(128);
-      assert(sample().r * 0.46 >= reach, 'cover the far edge at half intensity even one frame early');
-      beam.advance(144);
+      beam.advance(80);
+      assert(sample().r * 0.46 < reach, 'the first part of the wave stays local');
+      beam.advance(192);
       const { r, strength } = sample();
-      assert(r > 2 * reach, 'the far edge is inside the bright half of the beam');
-      assert(strength > 0.36);
-      const panel = panelProfile(90, 180, 0, 144, 1, reach);
-      assert(panel.at(reach) > 0.2);
+      assert(r * 0.46 >= reach, 'the far edge is inside the bright half of the beam');
+      assert(strength > 0.14 && strength < 0.22);
+      const panel = panelProfile(90, 180, 0, 192, 1, reach);
+      assert(panel.at(reach) > 0.065);
       beam.advance(releaseTime);
       assert.equal(sample().strength, 0);
     }
@@ -97,14 +181,17 @@ test('light expands and fades together across the whole outline without a ring',
     assert(reach > 555 && reach < Math.hypot(349, 459));
     let radius = -1,
       maximum = Infinity;
-    for (const t of [0, 1, 16, 40, 68, 80, 90, 120, 150, 170, 250, 299, 300]) {
+    for (const t of [0, 1, 16, 40, 68, 80, 90, 120, 150, 170, 192, 250, 299, 300]) {
       const p = panelProfile(80, 128, spread, t, 1, reach);
-      const field = releaseField(80, reach, t);
-      assert.equal(field.fade, 1 - (t / 300) ** 2 * (3 - 2 * (t / 300)));
+      if (t === 80) {
+        const { fade } = releaseField(80, reach, t, spread);
+        if (spread === 0) assert(fade > 0.58 && fade < 0.62);
+        if (spread === 1) assert(fade > 0.7 && fade < 0.74);
+      }
       assert(p.at(0) < maximum);
       assert(p.width > radius);
       if (t === 300) assert(p.width >= reach);
-      if (t >= 150 && t < 300) assert(p.at(reach) > 0.5 * p.at(0));
+      if (t >= 192 && t < 300) assert(p.at(reach) > 0.5 * p.at(0));
       for (let d = 1; d < reach; d++) assert(p.at(d) <= p.at(d - 1));
       radius = p.width;
       maximum = p.at(0);
@@ -116,7 +203,7 @@ test('light expands and fades together across the whole outline without a ring',
   }
   assert.equal(lightReach(100, 100, 50, 50, 50), 50);
   assert.equal(lightReach(120, 40, 20, 20, 20), 100);
-  assert.equal(releaseField(66, 52, 80).width, 106);
+  assert.equal(releaseField(66, 52, 80).width, 74);
   assert.equal(releaseTime, 300);
 });
 
@@ -128,11 +215,13 @@ test('a beam latches by displacement, not elapsed time or accumulated travel', (
     for (let i = 0; i < 200; i++) c.move(38 + (i % 2 ? 1 : -1) * (d - 0.01), 61, i * 100);
     assert.equal(c.spread(50000), 0);
     assert.equal(buttonField(c, 0, 0.95, 0.5, 440, 64).r, d * 1.5);
+    c.direct = true;
+    assert.equal(buttonField(c, 0, 0.95, 0.5, 440, 64).r, 3 * d);
     c.move(38 + 0.71 * d, 61 + 0.71 * d, 51000);
     c.move(38, 61, 51050);
     assert.equal(c.spread(51090), 0.5);
     assert.equal(c.spread(52000), 1);
-    assert.equal(buttonField(c, 1, 0.5, 0.5, 440, 64).r, 3 * d);
+    assert.equal(buttonField(c, 1, 0.5, 0.5, 440, 64).r, 6 * d);
     const next = start();
     assert.equal(next.spread(53000), 0);
     next.move(38, 61, 54000, [{ clientX: 38 + d, clientY: 61 }]);

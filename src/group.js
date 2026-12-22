@@ -1,4 +1,4 @@
-import { buttonField } from './contact-field.js';
+import { buttonField, pressWash } from './contact-field.js';
 import { pressLamp } from './contact-light.js';
 import { scaleOf, pressLength, rimMetrics } from './metrics.js';
 import { contactRim } from './contact-rim.js';
@@ -131,7 +131,8 @@ export class GlassGroup extends GroupBase {
         if (field && symbol * gain > 0 && !preserve)
           lamp.paint('standard', symbol * gain, amount, hdr, field);
         else lamp.disable();
-        light.paint(amount * gain, hdr, this.peak, fx, fy, field, preserve);
+        const wash = preserve ? 0 : pressWash(beam, amount, this.dark);
+        light.paint(amount * gain, hdr, this.peak, fx, fy, field, preserve || beam?.direct, wash);
         member.level = field && !preserve ? amount * gain * 0.32 : 0;
         member.mask = field?.mask;
         member.transform = face;

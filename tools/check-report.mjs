@@ -218,30 +218,46 @@ for (const [id, label] of [
     assert(e.changed.every((c) => c.err <= 1));
   }
   assert.deepEqual(Object.keys(ripple).sort(), Object.keys(lights).sort());
-  for (const { held, early, mid, end } of Object.values(ripple)) {
+  for (const { held, early, mid, late, end } of Object.values(ripple)) {
     assert(
       held.visible &&
         early.visible &&
         mid.visible &&
+        late.visible &&
         !end.visible &&
         early.r > held.r &&
         mid.r > early.r &&
-        mid.alpha > 0 &&
+        late.r > mid.r &&
+        late.alpha > 0 &&
+        late.alpha < mid.alpha &&
         mid.alpha < early.alpha &&
-        early.alpha < held.alpha &&
+        early.alpha > held.alpha * 0.4 &&
+        early.alpha < held.alpha * 0.68 &&
         end.alpha === 0
     );
   }
 }
 // The optical measurements and the light measurements both have a tab bar row.
 const start = table.findIndex((r) => r[1] === '按住半径');
-assert.deepEqual(table[start], ['控件', '按住半径', '80 ms 半径', '144 ms 半径', '320 ms 光照强度']);
+assert.deepEqual(table[start], [
+  '控件',
+  '按住半径',
+  '80 ms 半径',
+  '80 ms 相对强度',
+  '144 ms 半径',
+  '192 ms 半径',
+  '320 ms 光照强度',
+]);
 let next = start + 2;
 for (const [sel, name] of Object.entries(lights)) {
-  const { held, early, mid, end } = chrome.ripple[sel];
+  const { held, early, mid, late, end } = chrome.ripple[sel];
   assert.deepEqual(table[next++], [
     name,
-    ...[held.r, early.r, mid.r].map((r) => fixed(r, 1)),
+    fixed(held.r, 1),
+    fixed(early.r, 1),
+    fixed((100 * early.alpha) / held.alpha, 0) + '%',
+    fixed(mid.r, 1),
+    fixed(late.r, 1),
     fixed(end.alpha, 2),
   ]);
   checked++;

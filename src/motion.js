@@ -4,7 +4,7 @@ import { mix, smooth } from './trajectory.js';
 
 export { buttonResponse };
 import { scaleOf, pressLength, controlDiameter } from './metrics.js';
-import { ContactField, buttonField } from './contact-field.js';
+import { ContactField, buttonField, materialMask, pressWash } from './contact-field.js';
 import { clamp } from './optics.js';
 import { white4x } from './white.js';
 import { contactRim } from './contact-rim.js';
@@ -355,7 +355,7 @@ export function illumination(host) {
     invalidate() {
       last = '';
     },
-    paint(strength, hdr, peak, x = 0.5, y = 0.5, field, behind = false) {
+    paint(strength, hdr, peak, x = 0.5, y = 0.5, field, behind = false, wash = 0) {
       const power = clamp(strength, 0, 1);
       if (!power) {
         el.style.opacity = 0;
@@ -371,10 +371,13 @@ export function illumination(host) {
       }
       // More of the live pulse goes through the masked 4x source.
       // Switch its share back for the older, non-spatial film fixtures.
-      el.style.opacity = power * (useHDR ? (peak - 1) * (field ? 0.2 : 0.16) : 0.145);
-      el.style.maskImage =
-        field?.mask ??
-        'radial-gradient(ellipse at ' +
+      const opacity = power * (useHDR ? (peak - 1) * (field ? 0.2 : 0.16) : 0.145);
+      el.style.opacity = opacity;
+      // Groups share one light plane. Account for its 4x source when
+      // matching the neutral backing used on independent buttons.
+      el.style.maskImage = field
+        ? materialMask(field, wash, opacity * (useHDR ? 4 ** (1 / 2.4) : 1))
+        : 'radial-gradient(ellipse at ' +
           x * 100 +
           '% ' +
           y * 100 +
@@ -472,11 +475,6 @@ export function bindPress(
     const moving = state.step(active, dt, targetX, targetY, beam?.layout ?? bounds);
     if (state.pressure.x >= 0.9) needsLift = false;
     const radiating = beam?.advance(now);
-    if (beam?.up !== undefined) {
-      // Complete the flash even when pointerdown and up share a frame.
-      beam.light = Math.max(state.light.x, smooth(0, 87, beam.elapsed));
-      if (active || beam.symbol === undefined) beam.symbol = state.symbol.x;
-    }
     if (!moving && !active) {
       if (!radiating) beam = null;
       if (!spot) liftLayer(host, false);
@@ -509,6 +507,8 @@ export function bindPress(
     source = id;
     if (!spot) liftLayer(host, true);
     const unit = spot ? 0 : scaleOf(host);
+    const button =
+      !spot && host.matches('button,a,[role=button],.lg-button,[data-lg=button],[data-glass-control]');
     if (spot) spot.press(px, py);
     else {
       beam = new ContactField(px, py, unit, bounds, {
@@ -516,6 +516,7 @@ export function bindPress(
         height: pressLength(host.offsetHeight, bounds.height) || bounds.height,
       });
       beam.target = target;
+      beam.direct = button || host.matches('.lg-search');
       beam.mix = 0;
     }
     startX = px;
@@ -530,8 +531,6 @@ export function bindPress(
       state.light.reset(0.65);
       paint();
     } else {
-      const button =
-        !spot && host.matches('button,a,[role=button],.lg-button,[data-lg=button],[data-glass-control]');
       state.touch(button ? unit : 0, button && host.getAttribute('aria-haspopup') === 'menu');
       paint();
       wake();
@@ -569,7 +568,10 @@ export function bindPress(
     if (source === null) return;
     tracking?.abort();
     spot?.release(cancel);
-    if (!cancel && !motion.matches && state.menuStart === undefined) beam?.release(clock.now());
+    if (beam && !cancel && !motion.matches && state.menuStart === undefined) {
+      beam.release(clock.now(), state.light.x);
+      beam.symbol = state.symbol.x;
+    }
     if (!spot) liftLayer(host, false, true);
     source = null;
     targetX = targetY = 0;
@@ -688,7 +690,7 @@ export function bindPress(
     if (beam) {
       beam.up = undefined;
       beam.elapsed = 0;
-      beam.light = beam.symbol = undefined;
+      beam.light = beam.flash = beam.symbol = undefined;
     }
     state.menuStart = Math.max(0.115, state.age);
     const until = clock.now() + (state.menuStart + 0.018 - state.age) * 1000;
@@ -798,10 +800,9 @@ export function bindMotion(glass, mounted) {
     const darkSymbol = flash(field || motion.matches || accent ? 0 : state.symbol.x * shine);
     light.el.style.transform = transform;
     const extended = glass.state.hdr && glass.state.light !== 'sdr' && peak > 1;
+    const flashGain = beam?.flash ?? (state.active ? 1 : amount);
     const signal = special
-      ? Math.max(pressEnvelope(profile, state.age), state.handoff) *
-        (state.active ? 1 : amount) *
-        intensity
+      ? Math.max(pressEnvelope(profile, state.age), state.handoff) * flashGain * intensity
       : 0;
     if (special && signal > 0) {
       lamp.paint(profile, signal, amount * intensity, extended && glass.state.light === 'avif', field);
@@ -844,18 +845,22 @@ export function bindMotion(glass, mounted) {
         const gain = accent
           ? accentSpot(Math.min(0.738, state.age), size[0], size[1], 'center')[0]
           : symbolGain(state.age, state.handoff);
-        edgeLevel = clamp(gain * intensity * (state.active ? 1 : amount), 0, 1);
+        edgeLevel = clamp(gain * intensity * flashGain, 0, 1);
         edgeBias = accent ? clamp((gain - 0.32) / 0.305, 0, 1) : state.handoff ** 2;
         edgeGradient = field.mask;
       } else if (!motion.matches && !contrast.matches) {
         edgeLevel = clamp(amount * intensity * 0.32, 0, 1);
         edgeGradient = field.mask;
       }
-      glow.style.background = field.mask;
       // Compensate on the diffuse backing. At the default HDR peak this
       // keeps the sampled glass level stable while lifting foreground ink.
       const wash = extended ? 0.27 - 0.23 * clamp((peak - 1) / 1.4, 0, 1) : 0.27;
-      glow.style.opacity = special ? edgeLevel : amount * wash * intensity;
+      const base = contrast.matches || motion.matches ? 0 : pressWash(beam, amount, glass.dark) * shine;
+      // The neutral HDR backing alone can be weaker than the held wash.
+      // Leave the separate 4x contact and glyph planes at their original gain.
+      const opacity = Math.max(base, special ? edgeLevel : amount * wash * intensity);
+      glow.style.background = materialMask(field, base, opacity);
+      glow.style.opacity = opacity;
     } else if (!special) {
       glow.style.opacity = amount * (bloom ? 1 : 0.57) * shine;
       const center = fx * 100 + '% ' + fy * 100 + '%';

@@ -18,7 +18,7 @@ const report = {
     edges:
       'True device scale factors. Samples run inwards from each edge, starting at the first painted pixel. Channel values here are SDR screenshot codes.',
     ripple:
-      'DOM mask radius in CSS pixels while held and at 80, 144 and 320 ms after release. A zero-alpha mask contributes no light. The non-glass segment is checked separately for absence of light.',
+      'DOM mask radius in CSS pixels and center opacity while held and at 80, 144, 192 and 320 ms after release. A zero-alpha mask contributes no light. The non-glass segment is checked separately for absence of light.',
     scRGB:
       'Windows Graphics Capture FP16 green channel on the isolated test window. Values describe the compositor output.',
     pressGeometry:
