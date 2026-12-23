@@ -183,6 +183,18 @@ test('menu trace separates presentation from callbacks and merges parallel shade
     'cold'
   );
   assert.equal(tagged.intervals.longestCompile.label, 'Some blur');
+  assert.equal(tagged.intervals.longestCompile.creation, 'async');
+  const precompiled = summarizeMenuTrace(
+    [
+      ...events,
+      { ...init(3, 'Prepared'), name: 'DeviceBase::APICreateRenderPipeline' },
+      task('ShaderModuleD3D11::Compile', 152, 36, 3),
+      task('RenderPipelineD3D11::CreatePixelShader', 188, 1, 3),
+    ],
+    'cold'
+  );
+  const cached = precompiled.intervals.longestCompile;
+  assert.deepEqual([cached.creation, cached.label, cached.stage], ['sync', 'Prepared', 'pixel']);
   assert.deepEqual(
     tagged.intervals.compiles.filter((c) => c.tid === 3).map((c) => c.stage),
     [null, 'vertex', 'pixel']

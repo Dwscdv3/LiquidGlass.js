@@ -179,6 +179,7 @@ export function summarizeMenuTrace(events, pass, { timing = false } = {}) {
     ...detail(e),
     pid: e.pid,
     tid: e.tid,
+    creation: e.creation,
     label: e.label,
     stage: e.stage,
   }));

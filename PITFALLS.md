@@ -249,6 +249,8 @@
 
 比较[首次展开](tools/benchmark-first-menu.mjs)和[重复展开](tools/benchmark-motion.mjs)时，保持同样的视觉效果。新旧轨迹和滤镜不同的历史结果只作参考。记录最长间隔，保留慢样本。
 
+**预编译的跟踪口径**　Dawn 的按需管线常见于 `CreatePipelineAsyncEvent::InitializeImpl`，浏览器主动预编译也会用同步的 `DeviceBase::APICreateRenderPipeline`。只找前者会漏掉后一组的管线名与着色阶段。用[合成事件测试](test/menu-trace.test.mjs)检查两条路径，再核对真实跟踪。仅凭一个同步创建事件不能判定它是主动预编译，更不能从没匹配到标签推断缓存命中率。
+
 在 GraphiteDawnD3D11 下，短菜单的缩放文字即使只剩不到 1 px 的模糊，仍可能为 `$2DBlur28[LocalMatrix[Image(0)+Passthrough]]` 编译一次很慢的像素着色器。只在已经判定无需滚动的滑选菜单开合期间暂设 `overflow-y: hidden`，保持原模糊和剪裁。不要禁用长菜单和静止菜单的滚动，也不要统计所有含 `2DBlur28` 的管线来代替该变体。用[收焦截图](tools/verify-menu-focus.mjs)和[着色器跟踪](RESULTS.md#菜单着色器跟踪)复测。慢帧可让浏览器跳过某些姿态，第二、三次展开仍可能遇到新编译。
 
 点击时还会经过[光斑](src/contact-field.js)、[投射遮罩](src/contact-light.js)和[触发按钮底色](src/menu-handoff.js)。白色光斑用八个色标保留半亮位置，投射遮罩的两个共线色标让两处共用同一档径向渐变。只对交接期间短暂存在的底色图层提示透明度合成。普通文字直接换成两色标 sRGB 渐变，蓝色曾偏移 29 个色阶。现在在 Oklab 路径上取八个色标，靠近原字色处分布更密。宽色域、HDR 载体和蓝色强调样式保留原路径。用[整条颜色曲线](tools/verify-ink.mjs)、[按压与交接对照](tools/compare-contact.mjs)和真实点击组复测。

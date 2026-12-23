@@ -80,7 +80,10 @@ export function coveredMs(sorted, start, end) {
   return +(total / 1000).toFixed(2);
 }
 
-const pipeline = 'CreatePipelineAsyncEvent::InitializeImpl';
+const pipelines = new Map([
+  ['CreatePipelineAsyncEvent::InitializeImpl', 'async'],
+  ['DeviceBase::APICreateRenderPipeline', 'sync'],
+]);
 const moduleCompile = 'ShaderModuleD3D11::Compile';
 const stages = new Map([
   ['RenderPipelineD3D11::CreateVertexShader', 'vertex'],
@@ -88,6 +91,7 @@ const stages = new Map([
 ]);
 
 // Dawn reuses async flow IDs. Use nesting on the actual compiler thread.
+// Chromium's Graphite precompile path can also create pipelines synchronously.
 // A render pipeline can compile two modules. The next D3D11 creation call
 // identifies a module only inside that pipeline and before another module.
 export function shaderCompiles(events, start, end) {
@@ -105,7 +109,7 @@ export function shaderCompiles(events, start, end) {
   const workers = new Map();
   for (const e of events) {
     if (e.ph !== 'X' || !Number.isFinite(e.dur)) continue;
-    if (e.name !== pipeline && e.name !== moduleCompile && !stages.has(e.name)) continue;
+    if (!pipelines.has(e.name) && e.name !== moduleCompile && !stages.has(e.name)) continue;
     const key = e.pid + '/' + e.tid;
     if (!workers.has(key)) workers.set(key, []);
     workers.get(key).push(e);
@@ -115,15 +119,15 @@ export function shaderCompiles(events, start, end) {
     const list = workers.get(fxc.pid + '/' + fxc.tid) ?? [];
     const contains = (parent, child) =>
       parent.ts <= child.ts && child.ts + child.dur <= parent.ts + parent.dur;
-    const enclosing = (name) => list.findLast((e) => e.name === name && contains(e, fxc));
-    const init = enclosing(pipeline);
-    const module = enclosing(moduleCompile);
+    const init = list.findLast((e) => pipelines.has(e.name) && contains(e, fxc));
+    const module = list.findLast((e) => e.name === moduleCompile && contains(e, fxc));
     const next =
       init && module && contains(init, module)
         ? list.find((e) => e.ts >= module.ts + module.dur && contains(init, e))
         : null;
     return {
       ...fxc,
+      creation: pipelines.get(init?.name) ?? null,
       label: init?.args?.label?.trim() ?? null,
       stage: stages.get(next?.name) ?? null,
     };
