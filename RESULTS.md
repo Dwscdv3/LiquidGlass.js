@@ -284,6 +284,42 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_NATIVE="1"; $env:GLASS_BENCH_OVERLAP=
 
 单独复核开关调整后的 GPU 跟踪，Chrome 和 Edge 的预热轮在滑入时分别等待了 166.90、218.04 ms。其中 `$1DBlur4/8/16` 的 `Image(0)` 像素着色器编译合计覆盖 144.73、181.50 ms，已合并并行区间。两个进程的 `FinishPaintRenderPass` 墙钟分别为 140.50、173.61 ms，GPU 主线程 CPU 为 2.38、0.60 ms。后续各三轮在跟踪期间均未观察到 FXC。这组预热页之前打开过半高面板，和全新进程首次打开要分开看。
 
+#### 在加载期间准备首次弹出的面板
+
+用 [`benchmark-sheet-scroll.mjs`](tools/benchmark-sheet-scroll.mjs) 在同一版 `79762c0` 比较等时等待和只预热 `sheet`。每个样本单独启动浏览器，深色完整组件页，1680 × 1050，进程和页面都为 150%，RTX 4060 Laptop，GraphiteDawnD3D11。给编辑面板追加 120 行，预设全高，首次显示前没有真的打开过面板。加载期各给 4500 ms，按住触发按钮 62 ms。滑入至少 120 ms 且滚动区露出后发出滚轮手势，实际滚动 1200 CSS px。计时包括等待该位置可接收输入的时间。每列取四轮中位数，时间单位为 ms。
+
+| 浏览器与策略 | 预热调用 | 按下到首次滚动 | 按下后最长间隔 | 其中 FXC 并集 | 滑入中 FPS | 滑入中 P95 | 滑入中最长间隔 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chrome 等待 | — | 696.6 | 249.9 | 170.0 | 21.7 | 199.8 | 199.8 |
+| Chrome 网页预热 | 1425.2 | 388.9 | 99.6 | 0 | 52.5 | 33.2 | 33.7 |
+| Edge 等待 | — | 900.0 | 324.9 | 262.5 | 15.0 | 324.9 | 324.9 |
+| Edge 网页预热 | 1256.9 | 427.0 | 116.7 | 0 | 47.5 | 33.7 | 66.5 |
+
+按下后的统计截至滑入动画完成和首次非零滚动中较晚的一项。滑入中固定取 `glassopen` 后 200–800 ms。冷启动时并非整个窗口都在滚动。两款浏览器预热后，从 `glassopen` 到首次滚动分别为 272.5 和 291.4 ms。这一窗口内呈现事件较少时 P95 很容易落在最大值上。脚本会保留零帧或一帧的轮次，此时整组 P95 留空。
+
+使用[加载对照](tools/benchmark-prewarm.mjs)的新色块位置后，16 个进程加载期的绘制尝试与呈现次数均相差不超过一帧。Chrome 预热组加载中最长间隔为 608.6 ms，Edge 为 351.9 ms。不保证动画进度条持续流畅。单独执行 `prewarmGlass({surfaces:['sheet']})` 不包含固定等待，见[接入方式](GUIDE.md#加载时预热菜单和面板)。
+
+在新的 PowerShell 会话运行以下命令。保存原始跟踪需要设置 `GLASS_BENCH_NAME`。若另设 `GLASS_BENCH_BASE`，则基线和工作区都会进行预热，基线也需要支持这个接口。设置 `GLASS_BENCH_TIMELINE=1` 可另采集主线程、布局和栅格细节，会增加采集成本。
+
+```powershell
+$env:GLASS_BENCH_WARM='1'
+$env:GLASS_BENCH_WARM_MS='4500'
+$env:GLASS_BENCH_DPR='1.5'
+$env:GLASS_BENCH_NATIVE='1'
+$env:GLASS_BENCH_RUNS='4'
+$env:GLASS_BENCH_NAME='sheetfinal'
+$env:GLASS_BENCH_TRACE='1'
+node tools/benchmark-sheet-scroll.mjs chrome edge
+```
+
+#### 预热后的主线程成本
+
+详细跟踪中，在 `beforetoggle` 与焦点交接之间，首个原生模态框的 `UpdateLayoutTree` 可达 1857 次样式解析，随后另有一次布局。在早期两个预热样本中，这两步分别花了 Chrome 28.5、15.4 ms 和 Edge 44.6、22.7 ms。样式计数可能包含伪元素，不能等同于重新布局的 DOM 节点数。Chromium 主线在[首个模态框开启时](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/html/html_dialog_element.cc#L105-L126)会标记根元素，更新[后台不可交互状态](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/css/resolver/style_resolver.cc#L559-L597)。这是对照主线源码的解释，未核对测试版本的精确源码快照。
+
+在单独的缩减动效复开对照中，完整页有 15 张卡片，`?component=sheets#components` 只创建 1 张。调用同一个全高面板的 `show()`，主线程 CPU 四轮中位数在 Chrome 为 50.0、22.3 ms，Edge 为 29.6、12.6 ms。关闭模态行为也能减小开销，但会影响焦点、键盘和背景交互。库保留原生模态，未隐藏页面中的其他卡片。
+
+组件侧修复了[关闭后换档准备错误尺寸](PITFALLS.md)的情况，滚动条挂载前复用布局读数，多个开关通过同一观察器先读尺寸再绘制。在两版均预热的三轮对照中，从 `glassopen` 到首次 `Commit` 之前，每轮至少解析 20 次样式的更新批次从 6 降到 4。开关尺寸回调累计 CPU 中位数在 Chrome 从 17.2 降到 10.1 ms，Edge 从 15.2 降到 8.5 ms。挂载滚动条引起的部分重算移到了下一个尺寸读取。整段按下后的最长间隔两版仍约 100 ms，这些局部改动没有测出稳定的整体帧时改善。
+
 ### 模糊与采样
 
 背景模糊和折射位移图各有一套采样过程。模糊由浏览器处理。位移图由库生成，屏幕上相邻两点的位移越接近，或背后的颜色变化越平缓，降低位移图精度的误差通常越小。仅凭面积无法区分一块清晰的放大镜与一块磨砂面板。
