@@ -277,6 +277,8 @@
 
 滑入中滚动还要分别检查填充路径和圆角滑块穿过同一裁切边界时的绘制。不要把预热样本全部缩进边界内。背景模糊相同也可能走到另一套裁切管线。核对[首次弹出面板与滑入中滚动](RESULTS.md#在加载期间准备首次弹出的面板)的首个非零滚动时间、最长等待和编译并集。
 
+**触摸基准只有起点和终点 · 已规避**　在 Windows 无头 Chromium 上，`Input.synthesizeScrollGesture` 的触摸模式曾返回成功却没有一次 `touchmove`，正文也没有动。改为 `Input.dispatchTouchEvent` 按驱动时钟独立送入一串位置。逐次等待确认会把绘制停顿带到下一次输入。[面板基准](tools/benchmark-sheet-scroll.mjs)检查移动事件和实际距离，分别记录[立即滑与按住再滑](RESULTS.md#在滑入的面板里触摸滚动)。跨统计边界的长帧会被相邻完整帧的 P95 漏掉，必须同时看最长等待。
+
 在 GraphiteDawnD3D11 下，短菜单的缩放文字即使只剩不到 1 px 的模糊，仍可能为 `$2DBlur28[LocalMatrix[Image(0)+Passthrough]]` 编译一次很慢的像素着色器。只在已经判定无需滚动的滑选菜单开合期间暂设 `overflow-y: hidden`，保持原模糊和剪裁。不要禁用长菜单和静止菜单的滚动，也不要统计所有含 `2DBlur28` 的管线来代替该变体。用[收焦截图](tools/verify-menu-focus.mjs)和[着色器跟踪](RESULTS.md#菜单着色器跟踪)复测。慢帧可让浏览器跳过某些姿态，第二、三次展开仍可能遇到新编译。
 
 点击时还会经过[光斑](src/contact-field.js)、[投射遮罩](src/contact-light.js)和[触发按钮底色](src/menu-handoff.js)。白色光斑用八个色标保留半亮位置，投射遮罩的两个共线色标让两处共用同一档径向渐变。只对交接期间短暂存在的底色图层提示透明度合成。普通文字直接换成两色标 sRGB 渐变，蓝色曾偏移 29 个色阶。现在在 Oklab 路径上取八个色标，靠近原字色处分布更密。宽色域、HDR 载体和蓝色强调样式保留原路径。用[整条颜色曲线](tools/verify-ink.mjs)、[按压与交接对照](tools/compare-contact.mjs)和真实点击组复测。

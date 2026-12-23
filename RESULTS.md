@@ -329,6 +329,35 @@ $env:GLASS_BENCH_TRACE='1'
 node tools/benchmark-sheet-scroll.mjs chrome edge
 ```
 
+#### 在滑入的面板里触摸滚动
+
+在 Windows 上用 [CDP 触摸输入](tools/benchmark-sheet-scroll.mjs)模拟 390 × 844、进程与页面 DPR 3 的深色手机视口。点按「编辑相册」，等全高面板滑入至少 120 ms 且滚动区覆盖触点，手指从 (195, 680) 向上移动 490 CSS px。按约 60 Hz、600 CSS px/s 从驱动端排程，结束时停 180 ms 抑制惯性。对照期间实际滚动 479–480 CSS px。以下只代表这台 Windows 电脑上的触摸模拟。
+
+两版均预热面板，加载预算 4500 ms。交替启动新进程，只替换 `997d22a` 和 `dcf5194` 的库，唯一渲染改动为 [SDR 面板触点光照](#面板触点光照)。每个浏览器每组各三轮，表内为各列独立的中位数，时间单位 ms。
+
+| 手势 | 浏览器 | 点击按下到首次滚动 | 触摸正文到首次滚动 | 滑入中 FPS | 滑入中最长等待 | 正文滚动 P95 | 光斑缓冲渐变编译次数 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 先按住 100 ms | Chrome | 851.5 → 580.3 | 497.4 → 218.4 | 11.7 → 30.0 | 383.4 → 83.8 | 66.5 → 50.3 | 3/3 → 0/3 |
+| 先按住 100 ms | Edge | 905.3 → 614.5 | 536.5 → 210.5 | 15.0 → 30.0 | 383.8 → 66.9 | 116.3 → 49.9 | 3/3 → 0/3 |
+| 立即滑动 | Chrome | 428.3 → 403.8 | 30.5 → 53.9 | 36.7 → 33.3 | 43.5 → 66.6 | 33.9 → 49.7 | 0/3 → 0/3 |
+| 立即滑动 | Edge | 451.7 → 417.9 | 61.2 → 47.5 | 31.7 → 31.7 | 66.4 → 50.4 | 50.1 → 50.2 | 1/3 → 0/3 |
+
+按住时，旧版光斑 `BlendCompose[RadialGradientBuffer…]` 的 FXC 并集在 Chrome 和 Edge 分别为 336.4 和 340.4 ms。新版从点击按下到滑入及起滚都完成的最长等待仍有 246.4、213.1 ms。立即滑动时，旧版也经常在第一帧光斑绘制前就由原生滚动接管。只有 Edge 一轮出现了该编译，耗时 318 ms。这组未测出稳定的帧时改善，Chrome 的滚动 P95 反而上升。
+
+滑入中仍取 `glassopen` 后的 200–800 ms，最长等待包含跨越窗口边界的部分。Chrome 一轮仅有 7 次呈现，P95 为 33.8 ms，计入尾部后最长等待为 383.1 ms。正文滚动 P95 只统计首次到末次非零 `scroll` 事件之间完整的呈现间隔，无法涵盖滚动前的停顿。先按住时，该段时长在 Chrome 从 422 增至 774 ms，Edge 从 455 增至 738 ms。滚动距离相同，脚本在卡顿期间仍持续送入移动点。触摸起点取 DOM 的 `touchstart`，包含刻意按住的时间，不能据此推算手指到屏幕显示的物理延迟。
+
+沿用上一节的加载、进程缩放和跟踪选项，改以下几项后运行。将 `GLASS_BENCH_HOLD_MS` 改成 0 可测立即滑动。删去 `GLASS_BENCH_BASE` 可对照同一版预热与等时等待。
+
+```powershell
+$env:GLASS_BENCH_DPR='3'
+$env:GLASS_BENCH_TOUCH='1'
+$env:GLASS_BENCH_HOLD_MS='100'
+$env:GLASS_BENCH_BASE='997d22a'
+$env:GLASS_BENCH_RUNS='3'
+$env:GLASS_BENCH_NAME='touchhold'
+node tools/benchmark-sheet-scroll.mjs chrome edge
+```
+
 #### 预热后的主线程成本
 
 详细跟踪中，在 `beforetoggle` 与焦点交接之间，首个原生模态框的 `UpdateLayoutTree` 可达 1857 次样式解析，随后另有一次布局。在早期两个预热样本中，这两步分别花了 Chrome 28.5、15.4 ms 和 Edge 44.6、22.7 ms。样式计数可能包含伪元素，不能等同于重新布局的 DOM 节点数。Chromium 主线在[首个模态框开启时](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/html/html_dialog_element.cc#L105-L126)会标记根元素，更新[后台不可交互状态](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/css/resolver/style_resolver.cc#L559-L597)。这是对照主线源码的解释，未核对测试版本的精确源码快照。
