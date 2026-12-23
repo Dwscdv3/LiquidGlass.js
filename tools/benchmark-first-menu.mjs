@@ -7,7 +7,6 @@ import { browsers } from './browsers.mjs';
 import { compareSources } from './benchmark-source.mjs';
 import { startTrace, finishTrace } from './compositor-trace.mjs';
 import { summarizeMenuTrace } from './menu-trace.mjs';
-import { gzipSync } from 'node:zlib';
 import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
@@ -166,8 +165,7 @@ async function measure(browser, variant, file) {
     );
     assert.deepEqual(errors, []);
     if (profile) {
-      const traceEvents = await finishTrace(cdp);
-      await writeFile(file, gzipSync(JSON.stringify({ traceEvents }), { level: 1 }));
+      const traceEvents = await finishTrace(cdp, file);
       const { gpu } = await (await browser.newBrowserCDPSession()).send('SystemInfo.getInfo');
       return {
         file,

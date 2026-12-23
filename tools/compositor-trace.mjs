@@ -1,5 +1,8 @@
 // Chromium compositor timings use microseconds on the same clock as
 // performance.mark. Do not substitute animation callbacks for display events.
+import { writeFile } from 'node:fs/promises';
+import { gzipSync } from 'node:zlib';
+
 export function startTrace(cdp, { raster = false, timeline = false, skia = false } = {}) {
   return cdp.send('Tracing.start', {
     categories:
@@ -11,7 +14,7 @@ export function startTrace(cdp, { raster = false, timeline = false, skia = false
     transferMode: 'ReturnAsStream',
   });
 }
-export async function finishTrace(cdp) {
+export async function finishTrace(cdp, file) {
   const ready = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
   await cdp.send('Tracing.end');
   const { stream: handle } = await ready;
@@ -22,7 +25,11 @@ export async function finishTrace(cdp) {
     if (eof) break;
   }
   await cdp.send('IO.close', { handle });
-  return JSON.parse(chunks.join('')).traceEvents;
+  const json = chunks.join('');
+  // Archive the original stream after tracing stops. Preserve metadata
+  // for Perfetto and avoid serializing the parsed GPU events a second time.
+  if (file) await writeFile(file, gzipSync(json, { level: 1 }));
+  return JSON.parse(json).traceEvents;
 }
 
 export function frameTimes(events, event, start, end) {
@@ -35,8 +42,8 @@ export function frameTimes(events, event, start, end) {
 // Retain silence at both boundaries: a shader compile can occupy most
 // of a short window before the first two presentations even arrive.
 // Only complete intervals belong in the distribution of frame times.
-export function displayWindow(events, start, end) {
-  const times = frameTimes(events, 'Display::FrameDisplayed', start, end).filter((t) => t < end);
+export function displayWindow(events, start, end, event = 'Display::FrameDisplayed') {
+  const times = frameTimes(events, event, start, end).filter((t) => t < end);
   const gaps = [];
   let gapStart = start,
     gapEnd = times[0] ?? end;

@@ -1,7 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { summarizeMenuTrace } from '../tools/menu-trace.mjs';
-import { displayWindow } from '../tools/compositor-trace.mjs';
+import { displayWindow, finishTrace } from '../tools/compositor-trace.mjs';
+
+test('archived compositor traces keep the original metadata and all stream chunks', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'lg-trace-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const file = join(dir, 'capture.json.gz');
+  const events = [{ name: 'Display::FrameDisplayed', ts: 149, ph: 'I' }];
+  const raw = JSON.stringify({ metadata: { test: '帧时' }, traceEvents: events });
+  const chunks = [raw.slice(0, 22), raw.slice(22)];
+  let ready;
+  const cdp = {
+    once(name, fn) {
+      assert.equal(name, 'Tracing.tracingComplete');
+      ready = fn;
+    },
+    send(name, options) {
+      if (name === 'Tracing.end') return ready({ stream: 'capture' });
+      assert.equal(options.handle, 'capture');
+      if (name === 'IO.read') return { data: chunks.shift(), eof: !chunks.length };
+      assert.equal(name, 'IO.close');
+    },
+  };
+  assert.deepEqual(await finishTrace(cdp, file), events);
+  assert.equal(gunzipSync(await readFile(file)).toString(), raw);
+});
 
 test('display rate and maximum gap include stalls at either edge of the sample', () => {
   const events = [600, 700, 620, 580, 560, 640, 0].map((t) => ({
@@ -19,6 +47,11 @@ test('display rate and maximum gap include stalls at either edge of the sample',
   assert.deepEqual([tail.gapStart, tail.gapEnd, tail.maxMs, tail.p95ms], [700000, 950000, 250, 60]);
   const empty = displayWindow(events, 100000, 500000);
   assert.deepEqual([empty.fps, empty.maxMs, empty.p95ms], [0, 400, null]);
+  const draw = 'Display::DrawAndSwap';
+  events.push(...[100, 200, 700].map((t) => ({ name: draw, ts: t * 1000, ph: 'X' })));
+  const swaps = displayWindow(events, 100000, 700000, draw);
+  assert.deepEqual([swaps.frames, swaps.p95ms, swaps.maxMs], [2, 100, 500]);
+  assert.deepEqual(displayWindow(events, 100000, 700000), window);
 });
 
 test('menu trace separates presentation from callbacks and merges parallel shader intervals', () => {

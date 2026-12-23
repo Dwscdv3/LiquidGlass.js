@@ -1,6 +1,7 @@
 // Complete catalogue behind a modal sheet. Compare only the library, with
 // identical page content, native wheel input and real grip pointer events.
 import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
 import { compareSources } from './benchmark-source.mjs';
 import { browsers } from './browsers.mjs';
 import { serve } from './serve.mjs';
@@ -18,10 +19,12 @@ const deviceScaleFactor = Number(process.env.GLASS_BENCH_DPR ?? 1.5);
 const native = process.env.GLASS_BENCH_NATIVE === '1';
 const overlap = process.env.GLASS_BENCH_OVERLAP === '1';
 const profile = process.env.GLASS_BENCH_TRACE === '1';
+const series = process.env.GLASS_BENCH_NAME?.replace(/[^a-z0-9-]/g, '');
 const viewport = { width: 1680, height: 1050 };
 assert(Number.isInteger(rounds) && rounds > 0);
 assert(Number.isFinite(deviceScaleFactor) && deviceScaleFactor > 0);
 const compare = compareSources(base);
+if (series) await mkdir('.test-output', { recursive: true });
 const { server, url } = await serve();
 const round = (v) => +v.toFixed(1);
 
@@ -48,7 +51,7 @@ function stats(events, phase) {
   return {
     phase,
     frames,
-    fps: round(fps),
+    fps,
     p95ms: round(p95ms),
     maxMs: round(maxMs),
     ...(phase === 'overlap' && { firstScrollMs: round((mark('scrolled') - mark('slide')) / 1000) }),
@@ -58,7 +61,7 @@ function stats(events, phase) {
 // The default medium sheet spends the first upward wheel event expanding.
 // Reopen at large for the overlapping test and target the moving scrollport
 // only after it has passed the pointer. Check both delivery and distance.
-async function openingScroll(p, cdp, dialog, port, opener) {
+async function openingScroll(p, cdp, dialog, port, opener, file) {
   const point = { x: 840, y: 840 };
   await port.evaluate((el) => {
     el.addEventListener('scroll', function started() {
@@ -88,7 +91,7 @@ async function openingScroll(p, cdp, dialog, port, opener) {
     gestureSourceType: 'mouse',
     preventFling: true,
   });
-  const events = await finishTrace(cdp);
+  const events = await finishTrace(cdp, file);
   const moved = await port.evaluate((el) => el.scrollTop);
   assert(Math.abs(moved - 1200) < 3, 'Incomplete scroll during entry: ' + moved);
   assert.equal(await dialog.getAttribute('data-detent'), 'large');
@@ -98,7 +101,7 @@ async function openingScroll(p, cdp, dialog, port, opener) {
   return result;
 }
 
-async function run(browser, source) {
+async function run(browser, source, file) {
   const p = await browser.newPage({
     viewport,
     deviceScaleFactor,
@@ -136,7 +139,7 @@ async function run(browser, source) {
     await p.waitForTimeout(450);
     const cdp = await p.context().newCDPSession(p);
     if (overlap) {
-      const result = await openingScroll(p, cdp, dialog, port, opener);
+      const result = await openingScroll(p, cdp, dialog, port, opener, file);
       assert.deepEqual(errors, []);
       return [{ source, ...result }];
     }
@@ -186,7 +189,7 @@ async function run(browser, source) {
       preventFling: true,
     });
     await mark('scroll-end');
-    const events = await finishTrace(cdp);
+    const events = await finishTrace(cdp, file);
     const moved = (await port.evaluate((el) => el.scrollTop)) - before;
     assert(Math.abs(moved - 2400) < 3, 'Incomplete scroll: ' + moved);
     assert.match(await dialog.evaluate((el) => getComputedStyle(el).backdropFilter), /url\(/);
@@ -203,18 +206,27 @@ async function run(browser, source) {
 
 try {
   await browsers(
-    async (browser) => {
+    async (browser, key) => {
       const { gpu } = await (await browser.newBrowserCDPSession()).send('SystemInfo.getInfo');
       console.log(gpu.devices[0].deviceString, viewport, { deviceScaleFactor, native, overlap, rounds });
       const order = base ? [base, 'working'] : ['working'];
       const rows = [];
+      const trial = (source, i) => {
+        const phase = overlap ? 'overlap' : 'settled';
+        const file = series && `.test-output/${key}-sheet-${phase}-${series}-${source}-${i}.json.gz`;
+        if (file) console.log(file);
+        return run(browser, source, file);
+      };
+      // Round only after computing the median. A single frame in the
+      // 600 ms overlap window changes the rate by a recurring fraction.
+      const format = (result) => JSON.stringify(result, (k, v) => (k === 'fps' ? round(v) : v));
       // A second open can still trigger cold GPU work. Exercise the entire
       // sequence once before measuring either revision, in a separate page.
-      console.log('Warm-up', JSON.stringify(await run(browser, 'working')));
+      console.log('Warm-up', format(await trial('working', 'warm')));
       for (let i = 0; i < rounds; i++) {
         for (const source of order) {
-          const result = await run(browser, source);
-          console.log(JSON.stringify(result));
+          const result = await trial(source, i + 1);
+          console.log(format(result));
           rows.push(...result);
         }
         order.reverse();
