@@ -160,8 +160,16 @@ try {
     const color = (el) => el.evaluate((field) => getComputedStyle(field).caretColor);
     const transparent = 'rgba(0, 0, 0, 0)';
     let maxError = 0;
-    async function compare(field, name) {
+    async function waitForCaret() {
       await visible.waitFor();
+      // An already visible caret can still show the previous index. Allow
+      // selectionchange and its queued frame to paint before either capture.
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      );
+    }
+    async function compare(field, name) {
+      await waitForCaret();
       assert.equal(await color(field), transparent, name + ': double caret');
       const point = await position(page, name);
       const reference = await position(page, name, true);
@@ -195,7 +203,7 @@ try {
     await compare(search, 'IME commit');
     await search.fill('AB玻璃'.repeat(20));
     await search.press('End');
-    await visible.waitFor();
+    await waitForCaret();
     await position(page, 'end of scroll');
     // At the right edge Chromium sometimes clips its own one-pixel caret.
     await search.press('ArrowLeft');
