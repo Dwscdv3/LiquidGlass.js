@@ -5,7 +5,8 @@
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
 import { compareSources } from './benchmark-source.mjs';
-import { startTrace, finishTrace } from './compositor-trace.mjs';
+import { benchmarkPrewarm, warmEnabled } from './benchmark-prewarm.mjs';
+import { startTrace, finishTrace, summarizeLoadingTrace } from './compositor-trace.mjs';
 import { summarizeMenuTrace } from './menu-trace.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -21,48 +22,100 @@ const deviceScaleFactor = Number(process.env.GLASS_BENCH_DPR ?? 2);
 assert(Number.isFinite(deviceScaleFactor) && deviceScaleFactor > 0);
 const base = process.env.GLASS_BENCH_BASE;
 assert(!base || profile, 'GLASS_BENCH_BASE requires GLASS_BENCH_TRACE=1 or display');
+const colorScheme = process.env.GLASS_BENCH_THEME ?? 'light';
+assert(['dark', 'light'].includes(colorScheme));
+const precompile = process.env.GLASS_BENCH_PRECOMPILE === '1';
+const catalog = process.env.GLASS_BENCH_CATALOG === '1';
+assert(!catalog || (warmEnabled && click), 'Catalogue trials require loading and click tracing');
+const abortMs =
+  process.env.GLASS_BENCH_ABORT_MS == null ? undefined : Number(process.env.GLASS_BENCH_ABORT_MS);
+assert(!warmEnabled || (profile && !base), 'GLASS_BENCH_WARM needs tracing and a single version');
+assert(!precompile || warmEnabled, 'Set GLASS_BENCH_WARM=1 to compare browser precompilation');
+assert(abortMs == null || (warmEnabled && Number.isFinite(abortMs) && abortMs >= 0));
 const compare = compareSources(base);
-const variants = compare
-  ? [base, 'working']
-  : profile
-    ? ['default']
-    : ['default', 'system', 'preloaded', 'full'];
+const variants = warmEnabled
+  ? ['control', 'prewarm', ...(precompile ? ['precompile'] : [])]
+  : compare
+    ? [base, 'working']
+    : profile
+      ? ['default']
+      : ['default', 'system', 'preloaded', 'full'];
 const rounds = Number(process.env.GLASS_BENCH_RUNS ?? 3);
 assert(Number.isInteger(rounds) && rounds > 0);
 const suffix =
   process.env.GLASS_BENCH_NAME?.replace(/[^a-z0-9-]/g, '') ||
-  (timing ? 'display-' : '') + (click ? 'click' : profile ? 'profile' : 'current');
+  (catalog ? 'catalog-' : warmEnabled ? 'loading-' : '') +
+    (timing ? 'display-' : '') +
+    (click ? 'click' : profile ? 'profile' : 'current');
 const { server, url } = await serve();
 async function measure(browser, variant, file) {
-  const p = await browser.newPage({ viewport: { width: 412, height: 812 }, deviceScaleFactor });
+  const p = await browser.newPage({
+    viewport: catalog ? { width: 1200, height: 810 } : { width: 412, height: 812 },
+    deviceScaleFactor,
+    colorScheme,
+  });
   try {
     const errors = [];
     if (compare) await compare(p, url, variant);
     p.on('pageerror', (e) => errors.push(e.message));
-    await p.goto(url + '/test/blank.html');
-    await p.addStyleTag({ url: url + '/src/liquid-glass.css' });
-    await p.addStyleTag({
-      content: `
+    if (!catalog) {
+      await p.goto(url + '/test/blank.html');
+      await p.addStyleTag({ url: url + '/src/liquid-glass.css' });
+      await p.addStyleTag({
+        content: `
       body{margin:0;height:100vh;background:repeating-linear-gradient(125deg,#9852d0,#d57883 80px,#8bcaa9 130px,#61a2e5 260px,#9852d0 400px)}
       #source{margin:44px 24px;border-radius:50%;border:none;width:52px;height:52px;background:#ffffff50}
       ${variant === 'system' ? ':root{--lg-font:sans-serif}' : variant === 'full' ? ':root{--lg-font:"LiquidGlass SC Extended",sans-serif}' : ''}`,
-    });
+      });
+    }
     const cdp = profile && (await p.context().newCDPSession(p));
+    let loading;
+    if (warmEnabled)
+      await p.exposeFunction('prepareMenu', async () => {
+        loading = await benchmarkPrewarm(p, {
+          enabled: variant === 'prewarm',
+          surfaces: catalog ? ['menu', 'sheet'] : ['menu'],
+          catalog,
+          abortMs,
+        });
+        if (abortMs == null) assert.equal(loading.prewarmed, variant === 'prewarm');
+      });
     if (click)
-      await p.exposeFunction('pressMenuSource', () => p.locator('#source').click({ delay: 62 }));
+      await p.exposeFunction('pressMenuSource', () =>
+        p.locator(catalog ? '#menu-more' : '#source').click({ delay: 62 })
+      );
+    if (catalog) {
+      // Only wrap the demo's loading hook. Its own modal, control tree,
+      // SVG icons and handlers remain mounted for the measured clicks.
+      await p.route(url + '/src/prewarm.js', (route) =>
+        route.fulfill({
+          contentType: 'text/javascript',
+          body: 'export const prewarmGlass = () => window.prepareMenu()',
+        })
+      );
+    }
     if (profile) await startTrace(cdp, { raster: !timing, timeline: !timing, skia });
+    if (catalog) {
+      await p.goto(url + '/?prewarm=1#components');
+      await p.waitForFunction(() => !document.querySelector('.loading-screen'));
+      assert(loading, 'Demo did not run the loading hook');
+    }
     const result = await p.evaluate(
-      async ({ variant, title, profile, click }) => {
-        const { GlassMenu } = await import('/src/liquid-glass.js');
+      async ({ variant, title, profile, click, catalog }) => {
+        const { GlassMenu, controlFor } = await import('/src/liquid-glass.js');
         const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
         const long = [];
         const observer = new PerformanceObserver((list) => long.push(...list.getEntries()));
         observer.observe({ entryTypes: ['longtask'] });
-        document.body.innerHTML =
-          '<button id="source">•••</button><div hidden id="panel"><button>复制</button><button>收藏</button><button>另存为</button><hr><button>删除</button></div>';
-        const menu = new GlassMenu(document.querySelector('#source'), document.querySelector('#panel'), {
-          width: 186,
-        });
+        let menu;
+        if (catalog) menu = controlFor(document.querySelector('#menu-more'));
+        else {
+          document.body.innerHTML =
+            '<button id="source">•••</button><div hidden id="panel"><button>复制</button><button>收藏</button><button>另存为</button><hr><button>删除</button></div>';
+          menu = new GlassMenu(document.querySelector('#source'), document.querySelector('#panel'), {
+            width: 186,
+          });
+        }
         const round = (n) => +n.toFixed(1);
         const events = {};
         if (variant === 'preloaded') {
@@ -73,6 +126,7 @@ async function measure(browser, variant, file) {
         await document.fonts.ready;
         for (let i = 0; i < 10; i++) await frame();
         if (profile) {
+          if (!catalog && window.prepareMenu) await window.prepareMenu();
           const draw = menu.surface.draw.bind(menu.surface);
           menu.surface.draw = (...args) => {
             performance.mark('glass-draw-begin');
@@ -161,7 +215,7 @@ async function measure(browser, variant, file) {
             .map((e) => [round(e.startTime - start), round(e.duration)]),
         };
       },
-      { variant, title, profile, click }
+      { variant, title, profile, click, catalog }
     );
     assert.deepEqual(errors, []);
     if (profile) {
@@ -169,7 +223,12 @@ async function measure(browser, variant, file) {
       const { gpu } = await (await browser.newBrowserCDPSession()).send('SystemInfo.getInfo');
       return {
         file,
-        source: compare ? variant : 'working',
+        source: compare || warmEnabled ? variant : 'working',
+        colorScheme,
+        catalog,
+        ...(loading && {
+          loading: { ...loading, abortMs, ...summarizeLoadingTrace(traceEvents, { timing }) },
+        }),
         input: click ? 'click' : 'open',
         trace: timing ? 'display' : 'full',
         skia,
@@ -201,7 +260,7 @@ try {
               key +
               '-menu-' +
               suffix +
-              (compare ? '-' + v : '') +
+              (compare || warmEnabled ? '-' + v : '') +
               '-' +
               (r + 1) +
               '.json.gz'
@@ -209,6 +268,7 @@ try {
           runs.push(row);
           if (profile) {
             console.log(row.file, row.device, row.backend);
+            if (row.loading) console.log('Loading', row.loading);
             console.table(row.passes.map(({ intervals, ...stats }) => stats));
             return;
           }
@@ -221,7 +281,10 @@ try {
             row.resources.map((r) => r.file)
           );
         },
-        native ? ['--force-device-scale-factor=' + deviceScaleFactor] : []
+        [
+          ...(native ? ['--force-device-scale-factor=' + deviceScaleFactor] : []),
+          ...(v === 'precompile' ? ['--enable-skia-graphite-precompilation'] : []),
+        ]
       );
     }
   for (const [key, result] of all)

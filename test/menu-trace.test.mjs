@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { summarizeMenuTrace, summarizeMenuRuns } from '../tools/menu-trace.mjs';
-import { displayWindow, finishTrace } from '../tools/compositor-trace.mjs';
+import { displayWindow, finishTrace, summarizeLoadingTrace } from '../tools/compositor-trace.mjs';
 
 test('archived compositor traces keep the original metadata and all stream chunks', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'lg-trace-'));
@@ -29,6 +29,12 @@ test('archived compositor traces keep the original metadata and all stream chunk
   };
   assert.deepEqual(await finishTrace(cdp, file), events);
   assert.equal(gunzipSync(await readFile(file)).toString(), raw);
+  chunks.push(raw);
+  const dropped = {
+    ...cdp,
+    once: (name, fn) => cdp.once(name, (e) => fn({ ...e, dataLossOccurred: true })),
+  };
+  await assert.rejects(finishTrace(dropped), /dropped trace data/);
 });
 
 test('display rate and maximum gap include stalls at either edge of the sample', () => {
@@ -52,6 +58,47 @@ test('display rate and maximum gap include stalls at either edge of the sample',
   const swaps = displayWindow(events, 100000, 700000, draw);
   assert.deepEqual([swaps.frames, swaps.p95ms, swaps.maxMs], [2, 100, 500]);
   assert.deepEqual(displayWindow(events, 100000, 700000), window);
+});
+
+test('loading traces split asynchronous compiler work at dispatch and clip concurrent tails', () => {
+  const mark = (name, ms) => ({ name, ts: ms * 1000, ph: 'I' });
+  const compile = (ms, dur, tid) => ({
+    ...mark('CompileShaderFXC', ms),
+    pid: 1,
+    tid,
+    dur: dur * 1000,
+    ph: 'X',
+  });
+  const events = [
+    mark('warm-begin', 20),
+    mark('warm-dispatch-end', 50),
+    mark('warm-finish', 140),
+    ...[30, 45, 125].map((ms) => mark('Display::FrameDisplayed', ms)),
+    compile(10, 60, 1),
+    compile(42, 48, 2),
+    compile(100, 60, 2),
+    compile(140, 10, 3),
+  ];
+  assert.deepEqual(summarizeLoadingTrace(events), {
+    frames: 3,
+    waitMs: 80,
+    fxc: 3,
+    sync: 0,
+    async: 0,
+    fxcMs: 110,
+    tailFXCms: 80,
+    waitFXCms: 70,
+  });
+  assert.deepEqual(summarizeLoadingTrace(events, { timing: true }), { frames: 3, waitMs: 80 });
+  const aborted = [...events, mark('warm-abort', 48)];
+  assert.equal(summarizeLoadingTrace(aborted).abortToPresentMs, null);
+  const attempts = summarizeLoadingTrace([...events, mark('Display::DrawAndSwap', 80)]);
+  assert.deepEqual([attempts.frames, attempts.draws, attempts.drawWaitMs], [3, 1, 60]);
+  assert.equal(
+    summarizeLoadingTrace([...aborted, mark('Display::FrameDisplayed', 150)]).abortToPresentMs,
+    102
+  );
+  assert.throws(() => summarizeLoadingTrace(events.slice(1)), /loading marks/);
 });
 
 test('first-menu summaries separate versions, preserve missing clocks and count shader hits by process', () => {
@@ -89,6 +136,14 @@ test('first-menu summaries separate versions, preserve missing clocks and count 
     drawCpuMs: null,
   });
   assert.equal(timings[3].waitMs, 40);
+  const vertex = summarizeMenuRuns(runs, { stage: 'vertex' });
+  assert.deepEqual(vertex.timings, timings);
+  assert.deepEqual(
+    vertex.shaders.map((row) => row.label),
+    ['other']
+  );
+  assert.throws(() => summarizeMenuRuns(runs, { stage: 'compute' }), /shader stage/);
+  assert.throws(() => summarizeMenuRuns([...runs, { ...runs[0], catalog: true }]), /Mixed recordings/);
   assert.deepEqual(shaders, [
     {
       source: 'base',
@@ -103,6 +158,32 @@ test('first-menu summaries separate versions, preserve missing clocks and count 
   const light = summarizeMenuRuns([display]);
   assert(!('waitFXCms' in light.timings[0]));
   assert.deepEqual(light.shaders, []);
+  assert.deepEqual(light.loading, []);
+  const warmed = {
+    ...display,
+    loading: {
+      budgetMs: 1200,
+      readyMs: 1250,
+      prewarmed: true,
+      prewarmMs: 530,
+      waitMs: 240,
+      abortLagMs: null,
+    },
+  };
+  assert.deepEqual(summarizeMenuRuns([warmed]).loading, [
+    {
+      source: 'base',
+      n: 1,
+      completed: 1,
+      budgetMs: 1200,
+      readyMs: 1250,
+      prewarmMs: 530,
+      waitMs: 240,
+      abortLagMs: null,
+    },
+  ]);
+  assert.throws(() => summarizeMenuRuns([warmed, display]), /budgetMs/);
+  assert.throws(() => summarizeMenuRuns([warmed, { ...warmed, colorScheme: 'dark' }]), /colorScheme/);
 });
 
 test('menu trace separates presentation from callbacks and merges parallel shader intervals', () => {

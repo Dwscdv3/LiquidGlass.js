@@ -510,6 +510,67 @@ node tools/report-first-menu.mjs '--shader=$2DBlur28[LocalMatrix[Image(' .test-o
 node tools/report-first-menu.mjs .test-output/chrome-first-menu-display-click.json .test-output/edge-first-menu-display-click.json .test-output/chrome-first-menu-display-open.json .test-output/edge-first-menu-display-open.json
 ```
 
+#### 加载时预热与浏览器预编译
+
+[网页预热](src/prewarm.js)让 Chromium 提前看到会实际使用的滤镜、蒙版、裁切、透镜和按压光照。用短暂的小型表面覆盖不同姿态，避开业务事件和焦点切换。触点消失和文字重新变清晰时也会出现新的管线，只有一张静止截图或一个空白滤镜不够。程序不读写着色器二进制或浏览器缓存。
+
+Chrome 和 Edge 的实验对照只给该次测试的独立进程传入 `--enable-skia-graphite-precompilation`。可查 [Chromium 的开关](https://github.com/chromium/chromium/blob/main/gpu/config/gpu_finch_features.cc#L656-L669)和 [GPU 进程调度](https://github.com/chromium/chromium/blob/main/gpu/command_buffer/service/shared_context_state.cc#L123-L140)。页面没有选择 Skia 合成管线的接口。[WebGPU 的异步管线创建](https://www.w3.org/TR/webgpu/#dom-gpudevice-createrenderpipelineasync)适用于应用自己提交给 `GPUDevice` 的渲染管线。
+
+在 412 × 812 的浅色菜单测试页上，浏览器进程和页面都用 150% 缩放。其余环境同[菜单着色器跟踪](#菜单着色器跟踪)。每次启动新进程，等页面就绪，盖上不透明的[加载层](tools/benchmark-prewarm.mjs)，给三组相同的 5500 ms 窗口。关闭加载层后按住 62 ms，连续展开同一菜单三次。各条件四轮交替，完整 GPU 跟踪，每列取中位数，单位 ms。加载层每帧重绘 14 × 16 CSS px 的色块，用于区分画面静止和合成停顿。此轮为加入 SVG 描边前的纯文字预热。
+
+| 浏览器与策略 | 预热函数用时 | 加载中最长间隔 | 首次按下后最长间隔 | 其中 FXC 并集 | 按下到停稳 | 第二 / 三次最长间隔 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chrome 等待 | — | 49.7 | 379.2 | 331.2 | 1102.9 | 141.4 / 141.5 |
+| Chrome 浏览器预编译 | — | 66.6 | 387.7 | 345.7 | 1025.3 | 158.4 / 83.3 |
+| Chrome 网页预热 | 1809.2 | 533.5 | 50.2 | 30.3 | 642.5 | 33.5 / 41.4 |
+| Edge 等待 | — | 49.9 | 396.1 | 350.0 | 1134.4 | 149.9 / 50.0 |
+| Edge 浏览器预编译 | — | 66.4 | 388.3 | 346.2 | 995.3 | 141.7 / 91.4 |
+| Edge 网页预热 | 1908.9 | 533.2 | 49.8 | 25.1 | 649.9 | 33.5 / 33.3 |
+
+八个启用浏览器预编译的加载窗口共识别出 595 次同步管线创建中的 FXC 调用。窗口内所有 FXC 对应的管线名均未匹配 `Blur`、`RadialGradient` 或 `AnalyticClip`。这说明本次通用预编译覆盖的组合与目标交互有差异，不能据此推断其他浏览器版本、后端或页面一定如此。
+
+网页预热期间，Chrome 和 Edge 的 FXC 并集分别为 1398.6 和 1383.6 ms。首次按下到末帧后五次回调内的像素着色器编译数从 30.5 和 31 降至 3 和 3。预热阶段的最长显示间隔反而大于对照组首次点击的最长间隔。只建议挂在已有的加载界面上，避开需要连续运动的加载动画。网页不能保证编译全部结束，不能把测试窗口当作产品延时。调用和取消见[指南](GUIDE.md#加载时预热菜单和面板)。
+
+两项短窗口补测各做两轮。去掉固定等候预算，仅保留撤下加载层前后各两次动画回调，Chrome 和 Edge 分别在 1800 和 1817 ms 撤下加载层，首击最长间隔为 58.2 和 50.3 ms。将预算和取消时间都设成 230 ms，取消时立即请求移除加载层，四次从发出信号到函数返回为 1.2–3.8 ms，至移除后首个呈现事件为 188.9–235.6 ms。呈现的可能是已排队的旧帧，后者只能作为显示新内容耗时的下限。此时预热不完整，首击最长间隔中位数仍有 166.7 和 183.3 ms。
+
+#### 完整组件页的首次点击
+
+在 1200 × 810 的浅色组件页上，预热菜单和面板，点击「更多操作」。此页有带 SVG 描边的菜单项。最初只预热文字，四次首击最长间隔仍有 99.9–133.5 ms，全部与 `TessellateStrokesRenderStep[Fill] + SolidColor SrcOver AnalyticClip` 的顶点编译重叠 69.6–72.4 ms，同一条管线的像素编译只占 9.5–14.3 ms。为此在预热的首行加入库里已有的[对勾](src/symbols.js)。
+
+在 `255b1ab` 上用相同的 5500 ms 预算交替启动 12 个新进程。页面按实际入口创建模态加载框，测试只在加载钩子中加入对照、帧标志和等候预算。等遮罩撤下，等字体就绪并再过十次动画回调后开始三次真实点击。各项取三次中位数，单位 ms。FXC 列是首次按下后最长呈现间隔内的编译时间并集。进程数统计连续三次点击窗口内出现过上述描边顶点编译的进程。
+
+| 浏览器与策略 | 预热函数用时 | 加载中最长间隔 | 首次按下后最长间隔 | 其中 FXC 并集 | 按下到停稳 | 第二 / 三次最长间隔 | 描边顶点编译 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chrome 等待 | — | 416.0 | 278.2 | 224.2 | 757.0 | 100.5 / 99.8 | 3/3 |
+| Chrome 网页预热 | 2626.8 | 533.1 | 46.4 | 0 | 645.5 | 33.8 / 45.3 | 0/3 |
+| Edge 等待 | — | 433.2 | 296.7 | 232.8 | 790.1 | 133.6 / 133.2 | 3/3 |
+| Edge 网页预热 | 2117.1 | 515.9 | 66.6 | 35.5 | 644.1 | 33.7 / 33.9 | 0/3 |
+
+以上为含完整跟踪的冷进程结果，普通启动不强制加载等待。计时窗口内仍可能有较短的 `HardwareImage` 变体或其他编译。没有测量用户从打开网站到完成任务的总耗时。
+
+在新的 PowerShell 会话中运行。去掉 `GLASS_BENCH_PRECOMPILE` 只比较网页预热与等时等待。将 `GLASS_BENCH_WARM_MS` 设为 0 可去掉额外的等候预算，`GLASS_BENCH_ABORT_MS` 可在指定毫秒后请求取消。改变主题时给 `GLASS_BENCH_THEME` 传 `dark` 或 `light`，每个配置用不同的 `GLASS_BENCH_NAME`。
+
+```powershell
+$env:GLASS_BENCH_DPR='1.5'
+$env:GLASS_BENCH_NATIVE='1'
+$env:GLASS_BENCH_TRACE='1'
+$env:GLASS_BENCH_RUNS='4'
+$env:GLASS_BENCH_INPUT='click'
+$env:GLASS_BENCH_WARM='1'
+$env:GLASS_BENCH_WARM_MS='5500'
+$env:GLASS_BENCH_PRECOMPILE='1'
+$env:GLASS_BENCH_NAME='loading'
+node tools/benchmark-first-menu.mjs chrome edge
+node tools/report-first-menu.mjs .test-output/chrome-first-menu-loading.json .test-output/edge-first-menu-loading.json
+
+$env:GLASS_BENCH_PRECOMPILE=$null
+$env:GLASS_BENCH_CATALOG='1'
+$env:GLASS_BENCH_RUNS='3'
+$env:GLASS_BENCH_NAME='catalogicon'
+node tools/benchmark-first-menu.mjs chrome edge
+node tools/report-first-menu.mjs --stage=vertex --shader=TessellateStrokesRenderStep .test-output/chrome-first-menu-catalogicon.json .test-output/edge-first-menu-catalogicon.json
+```
+
 ### 从按压到菜单收回
 
 [触摸回放基准](tools/benchmark-phone.mjs)打开实机对照页，切换到「直接操作」。从触摸省略号的 `pointerdown` 开始计算，等菜单稳定后按 Escape 收回，连续运行三轮。它包含触发按钮先亮起、抬升和回落的时间。这里使用离线页面和全新浏览器进程。下面列出各阶段最大的动画回调间隔，单位为毫秒。

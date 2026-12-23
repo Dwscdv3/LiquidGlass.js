@@ -253,6 +253,14 @@
 
 **预编译的跟踪口径**　Dawn 的按需管线常见于 `CreatePipelineAsyncEvent::InitializeImpl`，浏览器主动预编译也会用同步的 `DeviceBase::APICreateRenderPipeline`。只找前者会漏掉后一组的管线名与着色阶段。用[合成事件测试](test/menu-trace.test.mjs)检查两条路径，再核对真实跟踪。仅凭一个同步创建事件不能判定它是主动预编译，更不能从没匹配到标签推断缓存命中率。
 
+**加载层遮住后预热失效 · 有条件规避**　把临时组件设成 `opacity: 0`，或放在不透明加载层后面，Chromium 可能剔除绘制。[预热序列](src/prewarm.js)在可见的加载容器上方使用带全透明遮罩的独立 Shadow DOM，复用真实按压和展开路径。不要调用业务菜单的 `open()`，也不要发送模拟指针事件。子树被框架替换时取消，成功结束后才登记本页已完成的步骤。用[生命周期和画面对照](tools/verify-prewarm.mjs)检查连续调用、移除、取消、重试、滚动、焦点、真实点击与已打开的菜单。
+
+在 Windows 上首次加入 SVG 背景滤镜会影响同一画面其他文字的抗锯齿。曾在字形边缘看到 RGB 次像素覆盖变成灰度，最大通道差 120，按键位置和其他图案未动。示例的加载层从首次绘制起使用 `will-change: transform`，不改变应用中的其他元素。斜条纹的边界可能因光栅化取整而变化，做遮罩泄漏测试时将黑白边界对齐到物理像素。
+
+两次 `requestAnimationFrame` 后 FXC 仍可能尚未启动。用[加载对照](tools/benchmark-prewarm.mjs)的真实显示间隔和编译并集分开观察预热期间、返回之后与第一次操作。静止遮罩会让浏览器跳过交换。大视口下 Edge 曾对右下角的动画色块发起 256 次 `Display::DrawAndSwap`，但只记录到 2 次 `Display::FrameDisplayed`。色块改放在预热层右侧靠上位置后，同一对照已有 242 次绘制尝试和 243 次呈现。窗口边界可跨帧，帧数相差一帧正常。用两个计数核对，避免把大面积跳过交换误判成长帧。
+
+纯文字菜单遗漏了描边图标进入圆角裁切区时触发的顶点着色器。汇总中若像素编译的重叠时间远小于 FXC 并集，给[汇总脚本](tools/report-first-menu.mjs)加 `--stage=vertex`，对照[组件页的首次点击](RESULTS.md#完整组件页的首次点击)。页面和实验均不应依赖浏览器管线名运行。
+
 在 GraphiteDawnD3D11 下，短菜单的缩放文字即使只剩不到 1 px 的模糊，仍可能为 `$2DBlur28[LocalMatrix[Image(0)+Passthrough]]` 编译一次很慢的像素着色器。只在已经判定无需滚动的滑选菜单开合期间暂设 `overflow-y: hidden`，保持原模糊和剪裁。不要禁用长菜单和静止菜单的滚动，也不要统计所有含 `2DBlur28` 的管线来代替该变体。用[收焦截图](tools/verify-menu-focus.mjs)和[着色器跟踪](RESULTS.md#菜单着色器跟踪)复测。慢帧可让浏览器跳过某些姿态，第二、三次展开仍可能遇到新编译。
 
 点击时还会经过[光斑](src/contact-field.js)、[投射遮罩](src/contact-light.js)和[触发按钮底色](src/menu-handoff.js)。白色光斑用八个色标保留半亮位置，投射遮罩的两个共线色标让两处共用同一档径向渐变。只对交接期间短暂存在的底色图层提示透明度合成。普通文字直接换成两色标 sRGB 渐变，蓝色曾偏移 29 个色阶。现在在 Oklab 路径上取八个色标，靠近原字色处分布更密。宽色域、HDR 载体和蓝色强调样式保留原路径。用[整条颜色曲线](tools/verify-ink.mjs)、[按压与交接对照](tools/compare-contact.mjs)和真实点击组复测。

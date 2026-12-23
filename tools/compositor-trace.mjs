@@ -1,5 +1,6 @@
 // Chromium compositor timings use microseconds on the same clock as
 // performance.mark. Do not substitute animation callbacks for display events.
+import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';
 
@@ -17,7 +18,7 @@ export function startTrace(cdp, { raster = false, timeline = false, skia = false
 export async function finishTrace(cdp, file) {
   const ready = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
   await cdp.send('Tracing.end');
-  const { stream: handle } = await ready;
+  const { stream: handle, dataLossOccurred } = await ready;
   const chunks = [];
   for (;;) {
     const { data, eof } = await cdp.send('IO.read', { handle });
@@ -29,6 +30,7 @@ export async function finishTrace(cdp, file) {
   // Archive the original stream after tracing stops. Preserve metadata
   // for Perfetto and avoid serializing the parsed GPU events a second time.
   if (file) await writeFile(file, gzipSync(json, { level: 1 }));
+  assert(!dataLossOccurred, 'Chromium dropped trace data');
   return JSON.parse(json).traceEvents;
 }
 
@@ -132,4 +134,39 @@ export function shaderCompiles(events, start, end) {
       stage: stages.get(next?.name) ?? null,
     };
   });
+}
+
+// A resolved warm-up means the poses have been submitted. FXC work can
+// continue well past that point. Account for the tail inside the loader.
+export function summarizeLoadingTrace(events, { timing = false } = {}) {
+  const mark = (name) => events.find((e) => e.name === 'warm-' + name)?.ts;
+  const start = mark('begin'),
+    dispatch = mark('dispatch-end'),
+    end = mark('finish');
+  assert(start <= dispatch && dispatch <= end && start < end, 'Missing or inverted loading marks');
+  const { frames, maxMs, gapStart, gapEnd } = displayWindow(events, start, end);
+  const result = { frames, waitMs: +maxMs.toFixed(2) };
+  const draws = displayWindow(events, start, end, 'Display::DrawAndSwap');
+  if (draws.frames) {
+    result.draws = draws.frames;
+    result.drawWaitMs = +draws.maxMs.toFixed(2);
+  }
+  const aborted = mark('abort');
+  if (aborted != null) {
+    // The next display can still be a buffered frame of the loading UI.
+    // This interval is a lower bound, not confirmation of visible content.
+    const [next] = frameTimes(events, 'Display::FrameDisplayed', end, Infinity);
+    result.abortToPresentMs = next == null ? null : +((next - aborted) / 1000).toFixed(2);
+  }
+  if (timing) return result;
+  const shaders = shaderCompiles(events, start, end);
+  return {
+    ...result,
+    fxc: shaders.length,
+    sync: shaders.filter((s) => s.creation === 'sync').length,
+    async: shaders.filter((s) => s.creation === 'async').length,
+    fxcMs: coveredMs(shaders, start, end),
+    tailFXCms: coveredMs(shaders, dispatch, end),
+    waitFXCms: coveredMs(shaders, gapStart, gapEnd),
+  };
 }

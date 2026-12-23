@@ -12,18 +12,38 @@ function longestGap(times) {
   return [a, b];
 }
 
+function median(rows, key) {
+  const values = rows.map((p) => p[key]).sort((a, b) => a - b);
+  if (!values.every(Number.isFinite)) return null;
+  const n = rows.length;
+  return +((values[(n - 1) >> 1] + values[n >> 1]) / 2).toFixed(1);
+}
+
 // Each recording is one fresh process. A pipeline may be compiled during
 // any of the three opens. Count processes once and retain a specific
 // example, without attributing a complete wait to a single worker.
-export function summarizeMenuRuns(runs) {
+export function summarizeMenuRuns(runs, { stage = 'pixel' } = {}) {
   assert(runs?.length, 'Expected a first-menu trace summary');
+  assert(['pixel', 'vertex'].includes(stage), 'Expected a pixel or vertex shader stage');
   const { trace } = runs[0];
   assert(['full', 'display'].includes(trace), 'Run with GLASS_BENCH_TRACE=1 or display');
   const passes = ['cold', 'second', 'third'];
   const sources = new Map();
   for (const run of runs) {
-    for (const key of ['input', 'trace', 'skia', 'native', 'deviceScaleFactor', 'device', 'backend'])
+    for (const key of [
+      'input',
+      'trace',
+      'skia',
+      'native',
+      'deviceScaleFactor',
+      'device',
+      'backend',
+      'colorScheme',
+      'catalog',
+    ])
       assert.equal(run[key], runs[0][key], 'Mixed recordings: ' + key);
+    for (const key of ['budgetMs', 'abortMs'])
+      assert.equal(run.loading?.[key], runs[0].loading?.[key], 'Mixed recordings: ' + key);
     assert.deepEqual(
       run.passes.map((p) => p.pass),
       passes
@@ -32,27 +52,37 @@ export function summarizeMenuRuns(runs) {
     sources.get(run.source).push(run);
   }
   const timings = [],
+    loading = [],
     shaders = [];
   for (const [source, samples] of sources) {
     const n = samples.length;
+    if (samples[0].loading) {
+      const rows = samples.map((r) => r.loading);
+      const fields = ['readyMs', 'prewarmMs', 'waitMs', 'abortLagMs'];
+      if (rows.some((r) => r.draws != null)) fields.push('frames', 'draws', 'drawWaitMs');
+      if (rows.some((r) => r.abortToPresentMs != null)) fields.push('abortToPresentMs');
+      if (trace === 'full') fields.push('fxc', 'sync', 'async', 'fxcMs', 'tailFXCms', 'waitFXCms');
+      loading.push({
+        source,
+        n,
+        completed: rows.filter((r) => r.prewarmed).length,
+        budgetMs: rows[0].budgetMs,
+        ...Object.fromEntries(fields.map((key) => [key, median(rows, key)])),
+      });
+    }
     for (const [i, pass] of passes.entries()) {
       const rows = samples.map((r) => r.passes[i]);
-      const median = (key) => {
-        const values = rows.map((p) => p[key]).sort((a, b) => a - b);
-        if (!values.every(Number.isFinite)) return null;
-        return +((values[(n - 1) >> 1] + values[n >> 1]) / 2).toFixed(1);
-      };
       assert(rows.every((p) => Number.isFinite(p.waitMs) && Number.isFinite(p.inputToRestMs)));
       timings.push({
         source,
         n,
         pass,
-        inputToRestMs: median('inputToRestMs'),
-        waitMs: median('waitMs'),
+        inputToRestMs: median(rows, 'inputToRestMs'),
+        waitMs: median(rows, 'waitMs'),
         worstWaitMs: Math.max(...rows.map((p) => p.waitMs)),
-        ...(trace === 'full' && { waitFXCms: median('waitFXCms') }),
-        drawMs: median('drawMs'),
-        drawCpuMs: median('drawCpuMs'),
+        ...(trace === 'full' && { waitFXCms: median(rows, 'waitFXCms') }),
+        drawMs: median(rows, 'drawMs'),
+        drawCpuMs: median(rows, 'drawCpuMs'),
       });
     }
     if (trace !== 'full') continue;
@@ -65,7 +95,7 @@ export function summarizeMenuRuns(runs) {
           inputGap: [a, b],
         } = intervals;
         for (const c of compiles) {
-          if (c.stage !== 'pixel' || !c.label) continue;
+          if (c.stage !== stage || !c.label) continue;
           const label = c.label;
           if (!byLabel.has(label)) byLabel.set(label, { source, n, label, count: 0 });
           const row = byLabel.get(label);
@@ -82,7 +112,7 @@ export function summarizeMenuRuns(runs) {
     }
     shaders.push(...[...byLabel.values()].sort((a, b) => b.peak.overlapMs - a.peak.overlapMs));
   }
-  return { timings, shaders };
+  return { timings, shaders, loading };
 }
 
 // Trace timestamps and task durations are in microseconds. GPU-process CPU
