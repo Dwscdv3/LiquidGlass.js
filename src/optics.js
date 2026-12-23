@@ -342,6 +342,7 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
   // The canvas is never presented. Keep these writes and PNG reads on the
   // CPU to avoid a synchronous GPU readback during the first animation.
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw Error('Cannot create a 2D canvas for the glass maps');
   const displacement = ctx.createImageData(vw, vh);
   // The lens uses a single rim for all three colour channels and all
   // poses. Only encode a mask for the pose that actually displays it.

@@ -31,7 +31,12 @@ export class GlassButton extends Enhancement {
         if (this.label.parentNode === host) this.label.replaceWith(...this.label.childNodes);
       });
     }
-    this.glass = this.ensureGlass(host, { ...buttonMaterial, ...options });
+    try {
+      this.glass = this.ensureGlass(host, { ...buttonMaterial, ...options });
+    } catch (error) {
+      super.destroy();
+      throw error;
+    }
     this.light = host.querySelector(':scope > [data-glass-light]');
     this.observer = new MutationObserver(() => this.refresh());
     this.observer.observe(host, { childList: true });

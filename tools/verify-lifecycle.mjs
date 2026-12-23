@@ -11,6 +11,44 @@ try {
     p.on('pageerror', (e) => errors.push(e.message));
     try {
       await p.goto(url + '/test/blank.html');
+      const rollback = await p.evaluate(async () => {
+        const { GlassButton, glassFor } = await import('/src/liquid-glass.js');
+        const el = document.createElement('button');
+        el.style.cssText = 'width:173px;height:59px';
+        el.textContent = 'Retry';
+        const label = el.firstChild;
+        document.body.append(el);
+        const before = el.cloneNode(true);
+        const canvas = HTMLCanvasElement.prototype;
+        const original = canvas.getContext;
+        let signal, failure;
+        canvas.getContext = function (type, ...args) {
+          if (type !== '2d') return original.call(this, type, ...args);
+          signal = glassFor(el)?.events.signal;
+          return null;
+        };
+        try {
+          new GlassButton(el);
+        } catch (error) {
+          failure = error.message;
+        } finally {
+          canvas.getContext = original;
+        }
+        const result = {
+          failure,
+          released: signal?.aborted && !glassFor(el),
+          restored: el.isEqualNode(before) && el.firstChild === label,
+        };
+        const retry = new GlassButton(el);
+        retry.destroy();
+        el.remove();
+        return result;
+      });
+      assert.deepEqual(rollback, {
+        failure: 'Cannot create a 2D canvas for the glass maps',
+        released: true,
+        restored: true,
+      });
       await p.evaluate(async () => {
         const { enhance, setTheme, controlFor } = await import('/src/liquid-glass.js');
         window.setTheme = setTheme;

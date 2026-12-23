@@ -145,9 +145,17 @@ export class LiquidGlass {
     });
     this.observer.observe(root, painted ? { box: 'device-pixel-content-box' } : undefined);
     window.addEventListener('resize', () => this.refresh(), { signal });
-    this.syncAdaptation();
-    this.refresh();
-    this.syncLight();
+    // A failed first raster leaves no instance for the caller to destroy.
+    // Release the theme subscription, window listeners and mount as well
+    // as the DOM nodes, including when a loading surface is temporary.
+    try {
+      this.syncAdaptation();
+      this.refresh();
+      this.syncLight();
+    } catch (error) {
+      this.destroy();
+      throw error;
+    }
   }
 
   set(options) {
