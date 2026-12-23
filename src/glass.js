@@ -117,7 +117,11 @@ export class LiquidGlass {
     this.observer = new ResizeObserver((entries) => {
       // The blur probe can resize independently of the glass. Only the
       // root's device box may change the SVG sampling extent.
-      const device = entries.find((e) => e.target === root)?.devicePixelContentBoxSize?.[0];
+      const box = entries.find((e) => e.target === root);
+      // Crossing a blur boundary need not change the raster. On a probe-only
+      // notification avoid rerunning adaptation, lighting and press feedback.
+      if (!box && (!this.sampleBlur || !this.size || this.sampleDensity() === this.vectorScale)) return;
+      const device = box?.devicePixelContentBoxSize?.[0];
       if (device) {
         const { inlineSize, blockSize } = device;
         const vertical = getComputedStyle(root).writingMode !== 'horizontal-tb';
@@ -141,7 +145,6 @@ export class LiquidGlass {
     if (this.dead) throw Error('Glass has been destroyed');
     const old = this.options;
     this.options = settings(old, options);
-    if (this.options.blur !== old.blur) this.sampling?.set(this.options.blur);
     this.root.toggleAttribute('data-glass-interactive', this.options.interactive);
     this.syncTheme();
     this.syncAdaptation();
@@ -340,32 +343,40 @@ export class LiquidGlass {
         : `0 9px 28px -7px ${cast('#0c0e2f47')},0 2px 5px ${cast('#0c0e2f14')}`;
   }
 
+  sampleDensity() {
+    const dpr = devicePixelRatio;
+    if (!this.sampleBlur || this.minimumDensity >= dpr) return dpr;
+    return Math.min(dpr, Math.max(this.minimumDensity, this.sampling.limit()));
+  }
+
   refresh() {
     if (this.dead) return;
     this.environment?.refresh();
     const { lens, refraction, bezel, blur, saturation } = this.options;
     const active = lens === 'auto' ? autoLens() : lens;
-    if (active === 'svg' && blur && !this.sampling)
-      this.sampling = observeBlur(this.backdrop.pane, this.observer, blur);
+    // Park the probe at a constant width while the SVG lens is inactive.
+    // Restoring its expression picks up any CSS changes made in the meantime.
+    const sampleBlur = active === 'svg' ? blur : 0;
+    if (this.sampleBlur !== sampleBlur) {
+      this.sampleBlur = sampleBlur;
+      if (this.sampling) this.sampling.set(sampleBlur);
+      else if (sampleBlur) this.sampling = observeBlur(this.backdrop.pane, this.observer, sampleBlur);
+    }
     const w = this.root.clientWidth,
       h = this.root.clientHeight;
     if (!w || !h) return;
-    const limit = active === 'svg' && blur ? this.sampling.limit() : Infinity;
+    // Preserve sharp lenses and small controls. Keep at least 80² texels
+    // and ten samples across the bevel. Read the probe before style writes.
+    const width = clamp(bezel, 1, Math.min(w, h) / 2);
+    this.minimumDensity = Math.max(10 / width, Math.sqrt(6400 / (w * h)));
+    const vectorScale = (this.vectorScale = this.sampleDensity());
     const scale = scaleOf(this.host);
     this.contour = cssContour(w, h, radiusOf(this.host, w, h), this.options.cornerSmoothing);
     const { span: r, power } = this.contour;
     applyContour(this.root, this.contour);
     applyContour(this.feedback.light, this.contour);
-    const width = clamp(bezel, 1, Math.min(w, h) / 2);
     this.size = [w, h, r];
     this.dark = (this.state.appearance ?? this.state.theme) === 'dark';
-    // Preserve sharp lenses and small controls. Keep at least 80² texels
-    // and ten samples across the bevel. Weak blur still needs one sample
-    // per CSS pixel on high-contrast edges; frosted plates tolerate less.
-    const vectorScale = Math.min(
-      devicePixelRatio,
-      Math.max(limit, 10 / width, Math.sqrt(6400 / (w * h)))
-    );
     const key = [w, h, r, width, power, devicePixelRatio, this.neutralRim, scale, vectorScale].join('/');
     if (this.mapKey !== key) {
       this.mapKey = key;

@@ -9,7 +9,7 @@ import { browsers } from './browsers.mjs';
 async function checkLiveScale(p) {
   // The inherited CSS factor changes without calling the library. Include
   // the 49/50/51 slider positions used by the gallery and a local override.
-  const rows = await p.evaluate(async () => {
+  const { rows, probes } = await p.evaluate(async () => {
     const g = glasses[0],
       root = document.documentElement;
     const wait = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -80,12 +80,40 @@ async function checkLiveScale(p) {
     sheet.show();
     await read('reopened');
     sheet.close('', true);
+
+    // Counting encodes alone misses redundant refreshes on a cache hit.
+    // The 12px bevel sets the same density floor at both 7px and 14px.
+    const refresh = g.refresh.bind(g);
+    let refreshes = 0;
+    g.refresh = () => {
+      refreshes++;
+      refresh();
+    };
+    const change = async (value) => {
+      await wait();
+      refreshes = 0;
+      factor(g.host, value);
+      await wait();
+      return [refreshes, await width(g.maps.vector)];
+    };
+    g.set({ blur: 7 });
+    const probes = { capped: await change('2') };
+    g.set({ lens: 'css' });
+    probes.css = await change('0');
+    g.set({ lens: 'svg' });
+    probes.sharp = await width(g.maps.vector);
+    probes.live = await change('1');
+    g.set({ lens: 'external' });
+    probes.external = await change('calc(1 / 2)');
+    g.set({ lens: 'auto' });
+    probes.restored = await width(g.maps.vector);
+    probes.liveAgain = await change('2');
     sheet.destroy();
     for (const item of glasses) item.destroy();
     await wait();
     if (document.querySelector('dialog').children.length || g.host.children.length)
       throw Error('Sampling nodes survived destroy');
-    return data;
+    return { rows: data, probes };
   });
   const [base, below, at, above, half, off, local, clear, reopen] = rows;
   assert.deepEqual(
@@ -103,6 +131,15 @@ async function checkLiveScale(p) {
   assert.ok(base.sheet < half.sheet && half.sheet < off.sheet);
   assert.equal(local.sheet, off.sheet);
   assert.equal(reopen.sheet, base.sheet);
+  assert.deepEqual(probes, {
+    capped: [0, local.button],
+    css: [0, off.button],
+    sharp: off.button,
+    live: [1, local.button],
+    external: [0, off.button],
+    restored: base.button,
+    liveAgain: [1, local.button],
+  });
   for (const r of rows) {
     assert.ok(r.mask, r.name + ' changed the reflection');
     assert.deepEqual(r.extent, base.extent);
