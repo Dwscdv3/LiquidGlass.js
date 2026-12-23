@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { summarizeMenuTrace } from '../tools/menu-trace.mjs';
+import { summarizeMenuTrace, summarizeMenuRuns } from '../tools/menu-trace.mjs';
 import { displayWindow, finishTrace } from '../tools/compositor-trace.mjs';
 
 test('archived compositor traces keep the original metadata and all stream chunks', async (t) => {
@@ -52,6 +52,57 @@ test('display rate and maximum gap include stalls at either edge of the sample',
   const swaps = displayWindow(events, 100000, 700000, draw);
   assert.deepEqual([swaps.frames, swaps.p95ms, swaps.maxMs], [2, 100, 500]);
   assert.deepEqual(displayWindow(events, 100000, 700000), window);
+});
+
+test('first-menu summaries separate versions, preserve missing clocks and count shader hits by process', () => {
+  const sample = (source, waitMs) => ({
+    source,
+    file: source + '-' + waitMs,
+    trace: 'full',
+    input: 'click',
+    passes: ['cold', 'second', 'third'].map((pass) => ({
+      pass,
+      waitMs,
+      waitFXCms: 10,
+      inputToRestMs: waitMs + 20,
+      drawMs: 4,
+      drawCpuMs: 1,
+      intervals: { inputGap: [-10, waitMs - 10], compiles: [] },
+    })),
+  });
+  const runs = [sample('base', 30), sample('working', 40), sample('base', 70)];
+  const c = { stage: 'pixel', label: 'blur', startMs: -30, endMs: 0, wallMs: 30, overlapMs: 0 };
+  runs[0].passes[0].intervals.compiles.push(c, { ...c, stage: 'vertex', label: 'other' });
+  runs[0].passes[2].intervals.compiles.push({ ...c, endMs: -5, wallMs: 25 });
+  runs[2].passes[0].drawCpuMs = null;
+  const { timings, shaders } = summarizeMenuRuns(runs);
+  assert.equal(timings.length, 6);
+  assert.deepEqual(timings[0], {
+    source: 'base',
+    n: 2,
+    pass: 'cold',
+    inputToRestMs: 70,
+    waitMs: 50,
+    worstWaitMs: 70,
+    waitFXCms: 10,
+    drawMs: 4,
+    drawCpuMs: null,
+  });
+  assert.equal(timings[3].waitMs, 40);
+  assert.deepEqual(shaders, [
+    {
+      source: 'base',
+      n: 2,
+      label: 'blur',
+      count: 1,
+      peak: { file: 'base-30', pass: 'cold', overlapMs: 10, wallMs: 30 },
+    },
+  ]);
+  const display = { ...runs[0], trace: 'display' };
+  assert.throws(() => summarizeMenuRuns([...runs, display]), /Mixed recordings/);
+  const light = summarizeMenuRuns([display]);
+  assert(!('waitFXCms' in light.timings[0]));
+  assert.deepEqual(light.shaders, []);
 });
 
 test('menu trace separates presentation from callbacks and merges parallel shader intervals', () => {

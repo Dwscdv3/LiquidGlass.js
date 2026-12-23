@@ -436,6 +436,30 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_BASE="34aab95"; node tools/compare-co
 
 交接前还可能首次绘制带 `MatrixColorFilter` 的按钮图层。只让底色、边缘、光斑、光照层、亮边这五层中的任一层使用 `filter: opacity()`，各自都能复现其中一条编译。用暂停的 Web Animation 调整各层透明度能避开这两条管线，但第 16 ms 的截图最大差升至 9/255，首次最长等待也没有稳定缩短。保留原滤镜。
 
+#### 从按下起复测首次展开
+
+以 `a1cc5bd` 与 `1e5d092` 为一组，交替启动全新进程，分别测鼠标点击和直接调用。完整跟踪取五轮，页面 DPR 2，不强制浏览器进程缩放。轻量跟踪只记录呈现和页面标记，浏览器和页面都用 150% 缩放，取四轮。两组的缩放和跟踪开销都不同，分别比较组内的改动前后。环境与[菜单着色器跟踪](#菜单着色器跟踪)相同。各列分别取中位数，单位 ms。
+
+| 浏览器和操作 | 首次输入至 JS 停稳 | 首次最长等待 | 其中 FXC 覆盖 | 第二次最长等待 | 第三次最长等待 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chrome 完整点击 | 2139.2 → 1297.6 | 599.9 → 429.3 | 554.9 → 380.6 | 433.0 → 149.5 | 133.8 → 100.2 |
+| Edge 完整点击 | 1976.5 → 1411.4 | 650.0 → 412.5 | 586.2 → 368.2 | 383.5 → 117.0 | 150.3 → 33.7 |
+| Chrome 轻量点击 | 1866.9 → 1073.6 | 724.8 → 394.0 | 未采集 | 150.1 → 149.9 | 133.6 → 150.1 |
+| Edge 轻量点击 | 1684.3 → 1083.9 | 558.2 → 404.0 | 未采集 | 258.5 → 149.9 | 141.6 → 149.8 |
+| Chrome 轻量直接调用 | 1207.3 → 911.7 | 499.5 → 516.2 | 未采集 | 166.2 → 166.0 | 74.9 → 33.7 |
+| Edge 轻量直接调用 | 1189.9 → 903.6 | 524.4 → 524.4 | 未采集 | 174.5 → 166.1 | 33.7 → 33.5 |
+
+按一个进程内三次打开合计，完整跟踪中两款浏览器原版各 5 个进程均编译了 `$2DBlur28[LocalMatrix[Image(0)+Passthrough]]` 像素着色器。新版各 5 个进程均未观测到，`ConicalGradient4` 和 `RadialGradientBuffer` 也一并消失。新版首次点击最长一次等待仍达到 Chrome 633.47、Edge 428.80 ms。轻量组直接调用的首次最长等待没有缩短，两款浏览器第三次点击的中位等待也略有上升。总停稳时间、最慢一帧和各着色器的编译时间不能相互替代。
+
+以下命令依次采集三个独立批次并[离线汇总](tools/report-first-menu.mjs)。分析器按输入文件分组，`worstWaitMs` 单列各轮的最大值。完整跟踪默认按与最长等待重叠最多的单次编译列出前五个像素着色器，显示触发进程数和可回查的原始文件。`--shader` 对管线名做子串筛选。某条管线的重叠时间只用于定位，同一时刻的并行编译在 `waitFXCms` 里只计一次。
+
+```powershell
+pwsh -NoProfile -Command '$env:GLASS_BENCH_BASE="a1cc5bd"; $env:GLASS_BENCH_INPUT="click"; $env:GLASS_BENCH_TRACE="1"; $env:GLASS_BENCH_RUNS="5"; $env:GLASS_BENCH_NAME="settled-click"; node tools/benchmark-first-menu.mjs chrome edge'
+pwsh -NoProfile -Command '$env:GLASS_BENCH_BASE="a1cc5bd"; $env:GLASS_BENCH_NATIVE="1"; $env:GLASS_BENCH_DPR="1.5"; $env:GLASS_BENCH_TRACE="display"; $env:GLASS_BENCH_RUNS="4"; foreach ($mode in "click","open") { $env:GLASS_BENCH_INPUT=$mode; $env:GLASS_BENCH_NAME="display-$mode"; node tools/benchmark-first-menu.mjs chrome edge }'
+node tools/report-first-menu.mjs '--shader=$2DBlur28[LocalMatrix[Image(' .test-output/chrome-first-menu-settled-click.json .test-output/edge-first-menu-settled-click.json
+node tools/report-first-menu.mjs .test-output/chrome-first-menu-display-click.json .test-output/edge-first-menu-display-click.json .test-output/chrome-first-menu-display-open.json .test-output/edge-first-menu-display-open.json
+```
+
 ### 从按压到菜单收回
 
 [触摸回放基准](tools/benchmark-phone.mjs)打开实机对照页，切换到「直接操作」。从触摸省略号的 `pointerdown` 开始计算，等菜单稳定后按 Escape 收回，连续运行三轮。它包含触发按钮先亮起、抬升和回落的时间。这里使用离线页面和全新浏览器进程。下面列出各阶段最大的动画回调间隔，单位为毫秒。

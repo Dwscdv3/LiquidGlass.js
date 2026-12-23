@@ -12,6 +12,79 @@ function longestGap(times) {
   return [a, b];
 }
 
+// Each recording is one fresh process. A pipeline may be compiled during
+// any of the three opens. Count processes once and retain a specific
+// example, without attributing a complete wait to a single worker.
+export function summarizeMenuRuns(runs) {
+  assert(runs?.length, 'Expected a first-menu trace summary');
+  const { trace } = runs[0];
+  assert(['full', 'display'].includes(trace), 'Run with GLASS_BENCH_TRACE=1 or display');
+  const passes = ['cold', 'second', 'third'];
+  const sources = new Map();
+  for (const run of runs) {
+    for (const key of ['input', 'trace', 'skia', 'native', 'deviceScaleFactor', 'device', 'backend'])
+      assert.equal(run[key], runs[0][key], 'Mixed recordings: ' + key);
+    assert.deepEqual(
+      run.passes.map((p) => p.pass),
+      passes
+    );
+    if (!sources.has(run.source)) sources.set(run.source, []);
+    sources.get(run.source).push(run);
+  }
+  const timings = [],
+    shaders = [];
+  for (const [source, samples] of sources) {
+    const n = samples.length;
+    for (const [i, pass] of passes.entries()) {
+      const rows = samples.map((r) => r.passes[i]);
+      const median = (key) => {
+        const values = rows.map((p) => p[key]).sort((a, b) => a - b);
+        if (!values.every(Number.isFinite)) return null;
+        return +((values[(n - 1) >> 1] + values[n >> 1]) / 2).toFixed(1);
+      };
+      assert(rows.every((p) => Number.isFinite(p.waitMs) && Number.isFinite(p.inputToRestMs)));
+      timings.push({
+        source,
+        n,
+        pass,
+        inputToRestMs: median('inputToRestMs'),
+        waitMs: median('waitMs'),
+        worstWaitMs: Math.max(...rows.map((p) => p.waitMs)),
+        ...(trace === 'full' && { waitFXCms: median('waitFXCms') }),
+        drawMs: median('drawMs'),
+        drawCpuMs: median('drawCpuMs'),
+      });
+    }
+    if (trace !== 'full') continue;
+    const byLabel = new Map();
+    for (const run of samples) {
+      const seen = new Set();
+      for (const { pass, intervals } of run.passes) {
+        const {
+          compiles,
+          inputGap: [a, b],
+        } = intervals;
+        for (const c of compiles) {
+          if (c.stage !== 'pixel' || !c.label) continue;
+          const label = c.label;
+          if (!byLabel.has(label)) byLabel.set(label, { source, n, label, count: 0 });
+          const row = byLabel.get(label);
+          if (!seen.has(label)) row.count++;
+          seen.add(label);
+          // The stored overlapMs uses the post-open display gap. Use
+          // the input gap here so a compile spanning open() is included.
+          // Endpoints and durations are each rounded to 0.01 ms.
+          const overlap = Math.min(c.wallMs, Math.max(0, Math.min(b, c.endMs) - Math.max(a, c.startMs)));
+          if (!row.peak || overlap > row.peak.overlapMs)
+            row.peak = { file: run.file, pass, overlapMs: +overlap.toFixed(2), wallMs: c.wallMs };
+        }
+      }
+    }
+    shaders.push(...[...byLabel.values()].sort((a, b) => b.peak.overlapMs - a.peak.overlapMs));
+  }
+  return { timings, shaders };
+}
+
 // Trace timestamps and task durations are in microseconds. GPU-process CPU
 // time (tdur) is optional and is not the execution time of GPU commands.
 export function summarizeMenuTrace(events, pass, { timing = false } = {}) {
