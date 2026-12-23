@@ -14,10 +14,12 @@ const veil = 'linear-gradient(transparent, transparent)';
 
 // The three gradient header bands near 30px of scroll exercise different
 // separable kernels. Use raster pixels, including a partially blended band.
-function header(root, density) {
+function header(root, density, mask) {
   const port = element('div');
   port.style.cssText =
     'position:absolute;inset:0;overflow:hidden;will-change:opacity;background:#31415b';
+  // This small gradient also covers a rounded radial fill on first open.
+  // Removing it brought the compile back despite different target formats.
   const mark = element('div');
   mark.style.cssText =
     'position:absolute;inset:6px 47% 6px 6px;border-radius:18px;background:radial-gradient(circle at 20% 30%, #fff8, #fff1 65%, transparent)';
@@ -32,6 +34,15 @@ function header(root, density) {
   const icon = glyph('M1 1Q21 5 4 22L24 10Q1 23 22 1L0 10Z');
   icon.style.cssText = 'position:absolute;left:-2px;top:-1px;width:57px;height:48px;fill:#fff8';
   clip.append(thumb, icon);
+  if (density >= 2 && mask) {
+    // Reuse the button's PNG. High-density touch input can rasterize
+    // an image at a non-aligned edge under the same round clip.
+    const image = element('img');
+    image.style.cssText =
+      'position:absolute;left:-2px;top:-1px;width:57.5px;height:48px;transform:rotate(3deg)';
+    image.src = mask;
+    clip.append(image);
+  }
   const bar = element('div');
   bar.style.cssText = 'position:relative;z-index:0;width:160px;height:102px';
   for (const [sigma, height] of [
@@ -128,11 +139,6 @@ function* transition(root, glass, theme, menu) {
 }
 
 function* sample(root, theme, menu, sheet) {
-  if (sheet) {
-    const port = header(root, devicePixelRatio * (root.host.currentCSSZoom || 1));
-    yield;
-    port.remove();
-  }
   const half = element('div');
   half.style.cssText = 'position:absolute;inset:0 0 0 47%;background:#e7bd8a';
   const target = action('•••');
@@ -149,6 +155,15 @@ function* sample(root, theme, menu, sheet) {
   });
   try {
     const { glass } = button;
+    if (sheet) {
+      const density = devicePixelRatio * (root.host.currentCSSZoom || 1);
+      const port = header(root, density, glass.maps?.mask);
+      // A sliding sheet also composites a solid quad between device pixels.
+      half.style.willChange = 'transform';
+      half.style.transform = 'translateX(' + 0.5 / density + 'px)';
+      yield;
+      port.remove();
+    }
     const unit = scaleOf(target);
     const rect = target.getBoundingClientRect();
     const press = new PressMotion(buttonResponse);

@@ -8,10 +8,10 @@ import { difference } from './rgb-difference.mjs';
 
 await mkdir('.test-output', { recursive: true });
 const { server, url } = await serve();
-async function verify(browser, key, bundle) {
+async function verify(browser, key, bundle, deviceScaleFactor) {
   const p = await browser.newPage({
     viewport: { width: 384, height: 620 },
-    deviceScaleFactor: bundle ? 1.5 : 1,
+    deviceScaleFactor,
     colorScheme: bundle ? 'dark' : 'light',
   });
   const errors = [];
@@ -30,7 +30,7 @@ async function verify(browser, key, bundle) {
     const loader = (window.loader = document.createElement('div'));
     // Keep this loader on its own layer. On Windows a first SVG backdrop
     // can switch unrelated text between subpixel and grayscale antialiasing.
-    // Align the stripe boundaries to pixels at both tested densities.
+    // Align the stripe boundaries to pixels at all tested densities.
     loader.style.cssText =
       'position:fixed;inset:0;z-index:999999;will-change:transform;transform:translateZ(0);background:repeating-linear-gradient(90deg,black 0 8px,white 8px 16px)';
     loader.innerHTML =
@@ -225,6 +225,7 @@ async function verify(browser, key, bundle) {
   console.log(
     key,
     bundle ? 'global' : 'modules',
+    deviceScaleFactor + 'x',
     'loading pixels, cancellation, retry and menu ownership OK'
   );
   await p.close();
@@ -297,9 +298,11 @@ async function demo(browser, key, skip) {
 
 try {
   await browsers(async (browser, key) => {
-    await verify(browser, key, false);
-    await verify(browser, key, true);
+    await verify(browser, key, false, 1);
+    await verify(browser, key, true, 1.5);
     if (!['webkit', 'firefox'].includes(key)) {
+      // The dense sheet sample also draws a clipped image at the rim.
+      await verify(browser, key, false, 3);
       for (const skip of ['mouse', 'tap', 'Escape', false]) await demo(browser, key, skip);
     }
   });

@@ -316,6 +316,8 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_NATIVE="1"; $env:GLASS_BENCH_OVERLAP=
 | Edge 等待 | — | 1089.1 | 458.1 | 246.2 | 5.8 | — | 405.0 |
 | Edge 网页预热 | 2083.3 | 488.9 | 141.7 | 0 | 30.8 | 49.9 | 50.1 |
 
+尝试精简预热时，单独移除顶栏样本里一个圆角径向渐变，各跑一个新进程。两款浏览器首开时重新编译了 `AnalyticRRectRenderStep + LocalMatrix[RadialGradient4+PreAlpha]`，与最长等待重叠 163.8 和 180.7 ms。保留该渐变时同一位置为 0 ms。两次创建的管线标签里目标格式不同，不能只凭完整标签是否相等判断一段预热能否省掉。
+
 在新的 PowerShell 会话运行以下命令。保存原始跟踪需要设置 `GLASS_BENCH_NAME`。若另设 `GLASS_BENCH_BASE`，则基线和工作区都会进行预热，基线也需要支持这个接口。设置 `GLASS_BENCH_TIMELINE=1` 可另采集主线程、布局和栅格细节，会增加采集成本。
 
 ```powershell
@@ -357,6 +359,19 @@ $env:GLASS_BENCH_RUNS='3'
 $env:GLASS_BENCH_NAME='touchhold'
 node tools/benchmark-sheet-scroll.mjs chrome edge
 ```
+
+#### 触摸时的纯色图层和圆角图片
+
+继续拆分首个触点之前的编译，看到 `PerEdgeAAQuadRenderStep` 的两种组合。纯色矩形由 Viz 合成时提交，带圆角裁切的图片在已有图层上重新栅格化。跟踪不能直接把图层对应到 DOM 元素。根据 [Skia 的矩形分支](https://github.com/google/skia/blob/main/src/gpu/graphite/Device.cpp#L2101-L2117)，绘制边界对齐设备像素时可能绕过该路径。给[加载样本](src/prewarm.js)内的纯色背景平移半个设备像素，并在高密度的顶栏样本中用按钮已有的反光图旋转 3° 穿过圆角。没有增加姿态数或外部图片。
+
+在 `dcf5194` 的基础上只改预热，沿用先按住 100 ms 再滑的对照，改用 `GLASS_BENCH_BASE='dcf5194'`，每款浏览器各四对新进程。按下到滑入和起滚均完成期间，纯色矩形管线从 8/8 降至 0/8，`HardwareImage` 加 `AnalyticClip` 从 7/8 降至 0/8。新组的八次加载阶段都记录到了这两条管线的编译。另有两次遇到不同的带遮罩图片管线。
+
+| 浏览器 | 预热用时 | 按下后 FXC 并集 | 按下到首次滚动 | 滑入中 FPS | 滑入中 P95 | 正文滚动 P95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chrome | 1831.7 → 1636.0 | 118.6 → 13.2 | 553.3 → 460.4 | 27.5 → 37.5 | 58.2 → 42.0 | 58.5 → 42.0 |
+| Edge | 1601.4 → 1573.4 | 151.1 → 6.0 | 517.3 → 462.3 | 33.3 → 37.5 | 75.3 → 41.7 | 41.9 → 42.0 |
+
+表内时间为 ms，每列独立取中位数。预热用时随系统负载波动，不能据此认为额外的绘制能缩短加载。Edge 正文开始滚动后的 P95 几乎没变。Chrome 从正文收到触摸到首次滚动由 182.1 变为 203.3 ms，Edge 从 220.1 变为 202.1 ms。这里的受益阶段主要在正文接到手指之前。
 
 #### 预热后的主线程成本
 
