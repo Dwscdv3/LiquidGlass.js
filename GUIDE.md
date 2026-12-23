@@ -391,7 +391,9 @@ try {
 }
 ```
 
-也可以在 `try` 中写 `await Promise.all([loadContent(), warm])`，让进入应用的时机取决于两者中较晚的一项。没有固定等待时间。可在「跳过」操作中调用 `controller.abort()`。示例见[演示入口](demo/main.js)和[预热测试](tools/verify-prewarm.mjs)。
+也可以在 `try` 中写 `await Promise.all([loadContent(), warm])`，让进入应用的时机取决于两者中较晚的一项。没有固定等待时间。可在「跳过」操作中调用 `controller.abort()`。
+
+预热会在手指按下时停止。如果此时应用已就绪，先让加载层接完这次点击再移除，否则松手时可能点到底下的按钮。[演示入口](demo/main.js)在 `pointerdown` 时记录这次操作，等点击或取消后才关闭模态框。[预热测试](tools/verify-prewarm.mjs)覆盖触摸、鼠标和 Esc。
 
 - `surfaces` 默认包含 `menu` 和 `sheet`。只用菜单可传 `['menu']`。只用底部面板可传 `['sheet']`，覆盖触点、面板采样和渐变顶栏。不会打开实际的菜单或对话框。
 - `container` 默认为 `document.body`。预热需要一个已经挂载、可见且位于视口内的容器。用原生模态加载框时，先调用 `showModal()` 再传入这个框。可以给加载层设置 `will-change: transform`，减少 Windows 文字抗锯齿切换。不要将容器设为透明或移到屏幕外。

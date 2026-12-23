@@ -233,7 +233,9 @@ async function verify(browser, key, bundle) {
 // dialog. Test normal completion offline and early entry over HTTP.
 async function demo(browser, key, skip) {
   const p = await browser.newPage({
-    viewport: skip ? { width: 1100, height: 720 } : { width: 372, height: 734 },
+    viewport: skip === 'mouse' ? { width: 1100, height: 720 } : { width: 372, height: 734 },
+    isMobile: skip === 'tap',
+    hasTouch: skip === 'tap',
     colorScheme: skip ? 'dark' : 'light',
     offline: !skip,
   });
@@ -254,9 +256,9 @@ async function demo(browser, key, skip) {
   const box = await dialog.locator('button').boundingBox();
   assert(box && box.y >= 0 && box.y + box.height <= p.viewportSize().height);
   await p.screenshot({
-    path: '.test-output/' + key + '-loading-' + (skip ? 'desktop' : 'mobile') + '.png',
+    path: '.test-output/' + key + '-loading-' + (skip || 'mobile') + '.png',
   });
-  if (skip) {
+  if (skip === 'mouse') {
     await p.setViewportSize({ width: 544, height: 228 });
     const label = await dialog.locator('#loading-label').boundingBox();
     const compact = await dialog.locator('button').boundingBox();
@@ -265,6 +267,23 @@ async function demo(browser, key, skip) {
     await p.screenshot({ path: '.test-output/' + key + '-loading-compact.png' });
     await p.mouse.click(compact.x + 10, compact.y + 15);
     await p.setViewportSize({ width: 1100, height: 720 });
+  } else if (skip === 'tap') {
+    // A modal removed on pointerdown used to deliver the compatibility
+    // click to the control underneath, even though warm-up was cancelled.
+    await p.evaluate(() => {
+      window.targets = [];
+      for (const name of ['pointerdown', 'pointerup', 'click'])
+        document.addEventListener(
+          name,
+          (e) => targets.push(e.target.closest('.loading-screen') ? name : 'leaked ' + name),
+          { capture: true, once: true }
+        );
+    });
+    await p.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    assert.deepEqual(await p.evaluate(() => targets), ['pointerdown', 'pointerup', 'click']);
+  } else if (skip === 'Escape') {
+    await dialog.locator('button').focus();
+    await p.keyboard.press('Escape');
   }
   await p.clock.runFor(skip ? 32 : 960);
   assert.equal(await p.locator('.loading-screen').count(), 0);
@@ -281,8 +300,7 @@ try {
     await verify(browser, key, false);
     await verify(browser, key, true);
     if (!['webkit', 'firefox'].includes(key)) {
-      await demo(browser, key, true);
-      await demo(browser, key, false);
+      for (const skip of ['mouse', 'tap', 'Escape', false]) await demo(browser, key, skip);
     }
   });
 } finally {

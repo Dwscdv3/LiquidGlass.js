@@ -497,12 +497,38 @@ async function showLoader() {
   screen.addEventListener('cancel', skip);
   screen.querySelector('button').addEventListener('click', skip);
   document.body.append(screen);
+  let released;
   try {
     screen.showModal();
+    // prewarmGlass stops on pointerdown. Keep the modal in the top layer
+    // through pointerup and the compatibility click, or a touch can land
+    // on a newly revealed control. Listen before the warm-up handler.
+    const { signal } = controller;
+    window.addEventListener(
+      'pointerdown',
+      ({ pointerId }) => {
+        released = new Promise((resolve) => {
+          const finish = (event) => {
+            if (event.pointerId !== pointerId) return;
+            if (event.type === 'pointercancel') resolve();
+            else requestAnimationFrame(resolve);
+          };
+          window.addEventListener('pointerup', finish, { capture: true, signal });
+          window.addEventListener('pointercancel', finish, { capture: true, signal });
+          window.addEventListener('blur', resolve, { signal });
+          window.addEventListener('pagehide', resolve, { signal });
+          document.addEventListener('visibilitychange', resolve, { signal });
+          signal.addEventListener('abort', resolve, { once: true });
+        });
+      },
+      { capture: true, once: true, signal }
+    );
     await kit.prewarmGlass({ container: screen, signal: controller.signal });
   } catch (error) {
     console.warn('Glass warm-up skipped', error);
   } finally {
+    if (released) await released;
+    controller.abort();
     screen.close();
     screen.remove();
   }
