@@ -50,6 +50,16 @@ export function wrap(instance, cls) {
 const switchGloss = 'linear-gradient(160deg,#17273e0f,transparent 48%,#ffffff0b 68%,#ffffff38)';
 const switchBacking = '#ffffff0f';
 
+// Opening a sheet reveals several tracks at once. Installing one SVG lens
+// dirties style and layout for the next measurement. Read the whole delivery
+// first, then paint all the thumbs before this same frame is presented.
+const trackObservers = new WeakMap();
+const trackOwners = new WeakMap();
+function resizeTracks(entries) {
+  const sizes = entries.map(({ target }) => trackOwners.get(target)?.measure());
+  for (const size of sizes) if (size) size.track.applyLayout(size);
+}
+
 // Keep the browser's value model, keyboard, label and form submission.
 // The overlaid thumb changes from an opaque pill into a refracting lens.
 class GlassTrack extends Enhancement {
@@ -209,9 +219,23 @@ class GlassTrack extends Enhancement {
     this.on(input, 'keyup', release);
     this.on(input, 'blur', release);
     this.on(window, 'blur', release);
-    this.observer = new ResizeObserver(() => this.layout());
-    this.observer.observe(this.shell);
+    this.observeSize();
     this.layout();
+  }
+  observeSize() {
+    const { shell } = this;
+    const doc = shell.ownerDocument;
+    let observer = trackObservers.get(doc);
+    if (!observer) {
+      observer = new ResizeObserver(resizeTracks);
+      trackObservers.set(doc, observer);
+    }
+    trackOwners.set(shell, this);
+    observer.observe(shell);
+    this.undo.push(() => {
+      observer.unobserve(shell);
+      trackOwners.delete(shell);
+    });
   }
   fraction() {
     const input = this.host;
@@ -226,21 +250,35 @@ class GlassTrack extends Enhancement {
     this.wake();
   }
   layout() {
-    if (this.dead || !this.shell.clientWidth) return;
-    this.direction = getComputedStyle(this.host).direction === 'rtl' ? -1 : 1;
+    const size = this.measure();
+    if (size) this.applyLayout(size);
+  }
+  measure() {
+    if (this.dead) return;
+    const clientWidth = this.shell.clientWidth;
+    if (!clientWidth) return;
+    const direction = getComputedStyle(this.host).direction === 'rtl' ? -1 : 1;
     const style = getComputedStyle(this.thumb);
     const w = pressLength(this.thumb.clientWidth, parseFloat(style.width));
     const h = pressLength(this.thumb.clientHeight, parseFloat(style.height));
     if (!w || !h) return;
-    this.unit = scaleOf(this.shell);
-    const width = pressLength(this.shell.clientWidth, parseFloat(getComputedStyle(this.shell).width));
+    const unit = scaleOf(this.shell);
+    const width = pressLength(clientWidth, parseFloat(getComputedStyle(this.shell).width));
+    // Computed styles are live, including custom properties on colour sliders.
+    const enclosedWidth = style.getPropertyValue('--lg-contain-thumb').trim() === '1' ? w : 0;
+    return { track: this, direction, w, h, unit, width, enclosedWidth };
+  }
+  applyLayout({ direction, w, h, unit, width, enclosedWidth }) {
+    if (this.dead) return;
+    this.direction = direction;
+    this.unit = unit;
     this.distance = Math.max(0, width - (this.isSwitch ? 42 : 36) * this.unit);
     if (!this.isSwitch) {
       this.cap = Math.max(0, (w - h) / 2);
       this.shell.style.setProperty('--lg-range-cap', this.cap + 'px');
       this.track.style.direction = this.direction < 0 ? 'rtl' : 'ltr';
     }
-    this.enclosedWidth = style.getPropertyValue('--lg-contain-thumb').trim() === '1' ? w : 0;
+    this.enclosedWidth = enclosedWidth;
     this.restSize = (36 * this.unit) / w;
     this.restY = (24 * this.unit) / h;
     // ResizeObserver may echo the initial layout after the shared map
@@ -376,7 +414,6 @@ class GlassTrack extends Enhancement {
     cancelAnimationFrame(this.raf);
     clearTimeout(this.ignoreTimer);
     this.pull?.clear();
-    this.observer.disconnect();
     super.destroy();
   }
 }
