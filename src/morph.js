@@ -381,7 +381,18 @@ export class MorphSurface {
       f.y +
       'px)' +
       (scaleX === 1 && scaleY === 1 ? '' : ' scale(' + scaleX + ',' + scaleY + ')');
-    applyContour(frame, cssContour(w, h, f.r, this.smoothing));
+    const contour = cssContour(w, h, f.r, this.smoothing);
+    applyContour(frame, contour);
+    if (this.to.tip === undefined) {
+      // During lift the capsule lasts only a frame between two continuous
+      // clips. Stay on that clip path for the rows and projected contact
+      // to avoid compiling a new analytic clip shader on a faster reopen.
+      // Changing the frame itself also changes antialiasing of the glass.
+      this.viewport.style.cornerShape =
+        this.smoothing > 0 && this.motion.goal && f.linger > 0 && contour.power === 2
+          ? 'superellipse(1.0001)'
+          : '';
+    }
     const dark = this.container.dataset.theme === 'dark';
     const custom = f.drop > 0.012 || !!f.tip;
     // The closing shape reaches button size well before the DOM handoff.

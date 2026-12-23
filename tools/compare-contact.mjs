@@ -68,7 +68,7 @@ async function capture(browser, key, source, dpr, theme) {
       await shot(id, clip);
       if (id === 'trigger') {
         await page.evaluate(() => menu.open());
-        for (const t of [16, 32, 64, 112]) {
+        for (const t of [16, 19, 23, 32, 35, 43, 64, 112]) {
           await page.evaluate((t) => {
             const s = menu.surface;
             cancelAnimationFrame(s.raf);

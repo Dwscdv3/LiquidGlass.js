@@ -35,6 +35,23 @@ try {
         surface.raf = 0;
         await document.fonts.ready;
       });
+      // The row clip used to switch back to a circle just for the
+      // capsule-shaped poses on a fast open. Leave the actual glass and
+      // maps circular. A reversal must immediately release the override.
+      const poses = await page.evaluate(() => {
+        const pose = (open, ms) => {
+          surface.motion.seek(open, ms / 1000);
+          surface.draw();
+          return [surface.frame.style.cornerShape, surface.viewport.style.cornerShape];
+        };
+        return [pose(true, 23), pose(false, 192), pose(true, 32), pose(true, 112)];
+      });
+      for (const i of [0, 2]) {
+        assert.equal(poses[i][0], 'round');
+        assert.match(poses[i][1], /^superellipse\(/);
+      }
+      assert.equal(poses[1][1], '');
+      assert.equal(poses[3][1], '');
       for (const t of [143, 200, 216]) {
         const pose = await page.evaluate((t) => {
           panel.style.overflowY = '';

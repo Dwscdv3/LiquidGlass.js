@@ -387,7 +387,9 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_TRACE="1"; $env:GLASS_BENCH_INPUT="cl
 
 按压的白色渐变将 25%、37.5%、50% 三个接近共线的色标合并为两个。调整两端透明度后，半亮处仍在 46.25%，整条折线的最大覆盖率差小于 1/255。常用色标只序列化一次。九个色标在这台机器上会编译 `RadialGradientBuffer`。八个色标使用 `RadialGradient8`。投射遮罩把恒定的中心显式延长到半径零，避开 `ConicalGradient4`。在原斜坡的 80% 和 20% 透明度处补两个共线色标，与白色光斑共用八色标管线。只保留三个色标时会额外编译 `AnalyticRRectRenderStep + LocalMatrix[RadialGradient4+PreAlpha]`。带色彩转换的文字渐变另算。
 
-在项目根目录运行下面的[截图对照](tools/compare-contact.mjs)，两侧都用固定动画时钟。对普通和蓝色文字各取按下 96 ms、松手后 80 ms，再检查圆钮按下和菜单展开第 16、32、64、112 ms。Chrome 和 Edge 各测浅色 1×、2× 和深色 1.5×、3×。72 组中每组最大 RGB 通道差的均值不超过 0.054，P99 不超过 1，最大差 3。曾尝试把字形颜色插值改成 sRGB，蓝色文字最大差 29，已撤回。
+早期停顿会跳过短暂的胶囊形态，后续复开才在这帧遇到新的着色器。Edge 第三次打开的 15.7、32.3、49.3 ms，外框超椭圆的幂次依次是 2.03181、2、2.00517。中间这帧观察到外框的 `SolidColor SrcOver AnalyticClip` 和内层的两种图像混合管线。尝试把两个关键帧的圆度从 1 降至 0.9995，实测按钮的半径变化不到 0.01 CSS px，但外框抗锯齿变化带来最高 44 个色阶的偏差。最终保留外框，只在启用平滑、没有气泡箭头的起步阶段，把文字与余光的圆形裁切换成 `superellipse(1.0001)`。外框仍可能编译自己的纯色管线。
+
+在项目根目录运行下面的[截图对照](tools/compare-contact.mjs)，两侧都用固定动画时钟。对普通和蓝色文字各取按下 96 ms、松手后 80 ms，再检查圆钮按下和菜单展开第 16、19、23、32、35、43、64、112 ms。Chrome 和 Edge 各测浅色 1×、2× 和深色 1.5×、3×。104 组中每组最大 RGB 通道差的均值不超过 0.054，P99 不超过 1，最大差 5。曾尝试把字形颜色插值改成 sRGB，蓝色文字最大差 29，已撤回。
 
 ```powershell
 pwsh -NoProfile -Command '$env:GLASS_BENCH_BASE="34aab95"; node tools/compare-contact.mjs chrome edge'
