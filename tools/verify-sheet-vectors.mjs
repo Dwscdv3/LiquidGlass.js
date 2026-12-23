@@ -108,6 +108,34 @@ async function checkLiveScale(p) {
     g.set({ lens: 'auto' });
     probes.restored = await width(g.maps.vector);
     probes.liveAgain = await change('2');
+
+    // A flat light lens drops SVG entirely. Its dark counterpart needs
+    // both feImages, with the old non-zero displacement scale cleared.
+    const filter = () => getComputedStyle(g.backdrop.pane).backdropFilter.includes('url(');
+    const offset = () => +g.root.querySelector('feDisplacementMap').getAttribute('scale');
+    g.set({ theme: 'light', light: 'sdr', refraction: 0 });
+    probes.flat = [await change('0'), filter()];
+    g.set({ theme: 'dark' });
+    probes.dark = [
+      await change('1'),
+      filter(),
+      offset(),
+      g.root.querySelector('feImage[result="vector"]').getAttribute('href') === g.maps.vector,
+      g.root.querySelector('feImage[result="crest"]').getAttribute('href') === g.maps.mask,
+    ];
+    g.set({ theme: 'light' });
+    probes.flatAgain = await change('calc(1 / 2)');
+    g.set({ refraction: 20 });
+    probes.refracting = [await width(g.maps.vector), filter(), offset()];
+
+    // The area cap keeps this raster below 1x even on the sharp side
+    // of 2px. On the smaller button the two targets round to one size.
+    Object.assign(g.host.style, { width: '1200px', height: '800px' });
+    factor(g.host, '0.98');
+    g.set({ blur: 2, bezel: 22 });
+    probes.budget = await change('1');
+    Object.assign(g.host.style, { width: '131px', height: '49px' });
+    probes.rounding = await change('3.5');
     sheet.destroy();
     for (const item of glasses) item.destroy();
     await wait();
@@ -139,6 +167,12 @@ async function checkLiveScale(p) {
     external: [0, off.button],
     restored: base.button,
     liveAgain: [1, local.button],
+    flat: [[0, off.button], false],
+    dark: [[1, local.button], true, 0, true, true],
+    flatAgain: [0, off.button],
+    refracting: [base.button, true, 40],
+    budget: [0, 949],
+    rounding: [0, 131],
   });
   for (const r of rows) {
     assert.ok(r.mask, r.name + ' changed the reflection');

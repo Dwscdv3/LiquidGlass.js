@@ -1,7 +1,7 @@
 import { scaleOf, rimMetrics } from './metrics.js';
 import { bindMotion } from './motion.js';
-import { makeMaps, clamp } from './optics.js';
-import { autoLens, makeBackdrop, observeBlur } from './backdrop.js';
+import { makeMaps, clamp, mapDensity, mapLength } from './optics.js';
+import { autoLens, makeBackdrop, observeBlur, usesSvgFilter } from './backdrop.js';
 import { clearWash, defaults, settings } from './settings.js';
 import { gpuShine } from './shine.js';
 import { white4x } from './white.js';
@@ -120,7 +120,16 @@ export class LiquidGlass {
       const box = entries.find((e) => e.target === root);
       // Crossing a blur boundary need not change the raster. On a probe-only
       // notification avoid rerunning adaptation, lighting and press feedback.
-      if (!box && (!this.sampleBlur || !this.size || this.sampleDensity() === this.vectorScale)) return;
+      if (!box) {
+        if (!this.sampleBlur || !this.size) return;
+        const [w, h] = this.size;
+        const next = this.sampleDensity(w, h);
+        if (
+          mapLength(w, next) === mapLength(w, this.vectorScale) &&
+          mapLength(h, next) === mapLength(h, this.vectorScale)
+        )
+          return;
+      }
       const device = box?.devicePixelContentBoxSize?.[0];
       if (device) {
         const { inlineSize, blockSize } = device;
@@ -343,10 +352,10 @@ export class LiquidGlass {
         : `0 9px 28px -7px ${cast('#0c0e2f47')},0 2px 5px ${cast('#0c0e2f14')}`;
   }
 
-  sampleDensity() {
-    const dpr = devicePixelRatio;
-    if (!this.sampleBlur || this.minimumDensity >= dpr) return dpr;
-    return Math.min(dpr, Math.max(this.minimumDensity, this.sampling.limit()));
+  sampleDensity(w, h) {
+    const max = mapDensity(w, h, devicePixelRatio, this.neutralRim);
+    if (!this.sampleBlur || this.minimumDensity >= max) return max;
+    return Math.min(max, Math.max(this.minimumDensity, this.sampling.limit()));
   }
 
   refresh() {
@@ -354,9 +363,10 @@ export class LiquidGlass {
     this.environment?.refresh();
     const { lens, refraction, bezel, blur, saturation } = this.options;
     const active = lens === 'auto' ? autoLens() : lens;
+    this.dark = (this.state.appearance ?? this.state.theme) === 'dark';
     // Park the probe at a constant width while the SVG lens is inactive.
     // Restoring its expression picks up any CSS changes made in the meantime.
-    const sampleBlur = active === 'svg' ? blur : 0;
+    const sampleBlur = usesSvgFilter(active, refraction, this.dark) ? blur : 0;
     if (this.sampleBlur !== sampleBlur) {
       this.sampleBlur = sampleBlur;
       if (this.sampling) this.sampling.set(sampleBlur);
@@ -369,14 +379,13 @@ export class LiquidGlass {
     // and ten samples across the bevel. Read the probe before style writes.
     const width = clamp(bezel, 1, Math.min(w, h) / 2);
     this.minimumDensity = Math.max(10 / width, Math.sqrt(6400 / (w * h)));
-    const vectorScale = (this.vectorScale = this.sampleDensity());
+    const vectorScale = (this.vectorScale = this.sampleDensity(w, h));
     const scale = scaleOf(this.host);
     this.contour = cssContour(w, h, radiusOf(this.host, w, h), this.options.cornerSmoothing);
     const { span: r, power } = this.contour;
     applyContour(this.root, this.contour);
     applyContour(this.feedback.light, this.contour);
     this.size = [w, h, r];
-    this.dark = (this.state.appearance ?? this.state.theme) === 'dark';
     const key = [w, h, r, width, power, devicePixelRatio, this.neutralRim, scale, vectorScale].join('/');
     if (this.mapKey !== key) {
       this.mapKey = key;

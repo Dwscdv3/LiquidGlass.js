@@ -272,12 +272,17 @@ export function paintMaps(
 // exactly to whole texels at quarter-step display scales.
 export const dropletGuard = 4;
 
+// Keep the blur observer and the rasterizer on the same pixel budget.
+export const mapDensity = (w, h, ratio, neutral) =>
+  Math.min(ratio, neutral ? 3 : 2, Math.sqrt(600000 / (w * h)), 4096 / w, 4096 / h);
+export const mapLength = (size, density) => Math.max(1, Math.round(size * density));
+
 export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted = false, style = {}) {
   // Keep the allocation bounded even for large panels and high DPR screens.
   const neutral = style.neutralRim ?? style.dark;
-  const scale = Math.min(ratio, neutral ? 3 : 2, Math.sqrt(600000 / (w * h)), 4096 / w, 4096 / h);
-  const width = Math.max(1, Math.round(w * scale)),
-    height = Math.max(1, Math.round(h * scale));
+  const scale = mapDensity(w, h, ratio, neutral);
+  const width = mapLength(w, scale),
+    height = mapLength(h, scale);
   // Large feImages cost compositor time even on cache hits. Sample the
   // smooth displacement separately; downsampling an encoded PNG instead
   // would interpolate premultiplied displacement channels. Keep the
@@ -286,8 +291,8 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
     held || frosted || style.field || style.ray || style.vectorOnly
       ? scale
       : Math.min(scale, style.vectorScale ?? scale);
-  const vw = Math.max(1, Math.round(w * vectorScale)),
-    vh = Math.max(1, Math.round(h * vectorScale));
+  const vw = mapLength(w, vectorScale),
+    vh = mapLength(h, vectorScale);
   const split = vw !== width || vh !== height;
   const pad = style.ray ? Math.round(scale * dropletGuard) : 0;
   const shape = [

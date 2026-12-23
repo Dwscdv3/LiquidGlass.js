@@ -79,6 +79,10 @@ export function autoLens() {
   return chromium && CSS.supports('backdrop-filter', 'url(#lg)') ? 'svg' : 'css';
 }
 
+// Dark glass still composites its tone curve and reflection through the
+// SVG filter when displacement is zero.
+export const usesSvgFilter = (lens, refraction, dark) => lens === 'svg' && (refraction > 0 || dark);
+
 export function makeBackdrop(root, dispersion = false, attachPane = true) {
   const id = 'liquid-optics-' + ++serial;
   const defs = svg('svg', {
@@ -200,7 +204,10 @@ export function makeBackdrop(root, dispersion = false, attachPane = true) {
     if (clipped && !composite.parentNode) filter.append(composite);
     const previous = amount;
     amount = lens === 'svg' ? refraction : 0;
-    const warp = lens === 'svg' && (refraction > 0 || dark);
+    const warp = usesSvgFilter(lens, refraction, dark);
+    // Clear the old scale even while the filter is detached. A later
+    // switch to dark glass can reactivate it with the same zero amount.
+    if (previous !== amount) displace();
     if (warp) {
       if (lastVector !== vector) {
         // Percentages here resolve against the zero-size SVG on Chromium.
@@ -214,7 +221,6 @@ export function makeBackdrop(root, dispersion = false, attachPane = true) {
       } else if (width && height) {
         apply.resize(width, height);
       }
-      if (previous !== amount) displace();
     }
     const effects =
       [
