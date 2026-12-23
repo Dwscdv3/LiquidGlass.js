@@ -352,12 +352,20 @@ export class LiquidGlass {
     this.size = [w, h, r];
     this.dark = (this.state.appearance ?? this.state.theme) === 'dark';
     const scale = scaleOf(this.host);
-    const key = [w, h, r, width, power, devicePixelRatio, this.neutralRim, scale].join('/');
+    // Preserve sharp lenses and small controls. Keep at least 80² texels
+    // and ten samples across the bevel. Weak blur still needs one sample
+    // per CSS pixel on high-contrast edges; frosted plates tolerate less.
+    const vectorScale =
+      blur >= 2
+        ? Math.max(blur >= 7 ? 0.625 : 1, 10 / width, Math.sqrt(6400 / (w * h)))
+        : devicePixelRatio;
+    const key = [w, h, r, width, power, devicePixelRatio, this.neutralRim, scale, vectorScale].join('/');
     if (this.mapKey !== key) {
       this.mapKey = key;
       this.rimStyle = rimMetrics(scale);
       this.maps = makeMaps(w, h, r, width, devicePixelRatio, false, power, false, {
         neutralRim: this.neutralRim,
+        vectorScale,
         ...this.rimStyle,
       });
       this.rim.style.maskImage = 'url("' + this.maps.mask + '")';

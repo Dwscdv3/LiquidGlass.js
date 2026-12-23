@@ -186,6 +186,21 @@ try {
             else inside++;
           }
         assert(inside > 800 && edge < 12, JSON.stringify({ theme, inside, edge }));
+        // Only the first wheel step expands the sheet. The next one must
+        // reach the native scrollport, even after collapsing and reopening.
+        const port = p.locator('.lg-sheet-scroll');
+        await port.evaluate((s) => {
+          s.scrollTop = 0;
+        });
+        await p.mouse.move(b.x + 26, b.y + b.height - 58);
+        await p.mouse.wheel(0, 100);
+        await p.waitForSelector('dialog[data-detent=large]');
+        await rest();
+        assert.equal(await port.evaluate((s) => s.scrollTop), 0);
+        await p.mouse.wheel(0, 100);
+        await p.waitForFunction(() => sheet.sheet.content.scrollTop > 0);
+        await p.evaluate(() => sheet.detent('medium'));
+        await rest();
         await p.locator('#extra').evaluate((e) => e.remove());
         await p.locator('.lg-sheet-scroll').evaluate((s) => {
           s.scrollTop = 0;
@@ -196,6 +211,12 @@ try {
       await move(-123);
       assert((await height()) > medium + 104 && (await height()) < medium + 140);
       await shot('pull');
+      assert(
+        await d.evaluate(
+          (el) =>
+            Number(el.querySelector(':scope > svg feImage').getAttribute('height')) === el.clientHeight
+        )
+      );
       await p.mouse.up();
       await rest();
       assert.equal(await d.getAttribute('data-detent'), 'large');

@@ -134,7 +134,7 @@ export function paintMaps(
   const span = style.ray ? Math.max(w, h) : Math.max(r, bezel, 14, pull ? (style.depth ?? 16.25) : 0);
   const cols = field ? width : Math.min(Math.ceil(width / 2), Math.ceil((span * width) / w) + 1);
   const rows = field ? height : Math.min(Math.ceil(height / 2), Math.ceil((span * height) / h) + 1);
-  const vector32 = new Uint32Array(map.buffer, map.byteOffset, width * height);
+  const vector32 = map && new Uint32Array(map.buffer, map.byteOffset, width * height);
   const mask32 = mask && new Uint32Array(mask.buffer, mask.byteOffset, width * height);
   const frost32 = frost && new Uint32Array(frost.buffer, frost.byteOffset, width * height);
   const out = { d: 0, nx: 0, ny: 0 };
@@ -144,7 +144,7 @@ export function paintMaps(
   const ramp = style.coreStart == null ? Math.max(7, bezel * 0.46) : 0.18 * bezel;
   function put(index, dx, dy, gloss, blur) {
     const i = index * 4;
-    writeVector(map, i, dx, dy);
+    if (map) writeVector(map, i, dx, dy);
     if (mask) mask[i + 3] = gloss;
     if (frost) frost[i + 3] = blur;
   }
@@ -167,7 +167,7 @@ export function paintMaps(
   function fillRow(row) {
     const start = row + cols,
       end = row + width - cols;
-    vector32.fill(vector32[start - 1], start, end);
+    vector32?.fill(vector32[start - 1], start, end);
     mask32?.fill(mask32[start - 1], start, end);
     if (frost32) frost32.fill(frost32[start - 1], start, end);
   }
@@ -181,7 +181,12 @@ export function paintMaps(
       const alpha = coverage ? clamp(0.5 + (d * width) / w, 0, 1) : 1;
       if (coverage) coverage[(row + x) * 4 + 3] = Math.round(255 * alpha);
       let dx, dy;
-      if (style.ray) {
+      if (!map) {
+        // Only the high-resolution reflection is needed on this pass.
+        // ImageData starts clear, including the flat interior.
+        if (d >= 14 * rimScale) continue;
+        dx = dy = 0;
+      } else if (style.ray) {
         style.ray(out, px, py, d, nx, ny);
         dx = out.dx;
         dy = out.dy;
@@ -221,7 +226,7 @@ export function paintMaps(
   }
   for (let y = rows; y < height - rows; y++) {
     const row = y * width;
-    vector32.copyWithin(row, row - width, row);
+    vector32?.copyWithin(row, row - width, row);
     mask32?.copyWithin(row, row - width, row);
     frost32?.copyWithin(row, row - width, row);
   }
@@ -239,6 +244,17 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
   const scale = Math.min(ratio, neutral ? 3 : 2, Math.sqrt(600000 / (w * h)), 4096 / w, 4096 / h);
   const width = Math.max(1, Math.round(w * scale)),
     height = Math.max(1, Math.round(h * scale));
+  // Large feImages cost compositor time even on cache hits. Sample the
+  // smooth displacement separately; downsampling an encoded PNG instead
+  // would interpolate premultiplied displacement channels. Keep the
+  // subpixel rim, freeform masks and dispersive lenses at native density.
+  const vectorScale =
+    held || frosted || style.field || style.ray || style.vectorOnly
+      ? scale
+      : Math.min(scale, style.vectorScale ?? scale);
+  const vw = Math.max(1, Math.round(w * vectorScale)),
+    vh = Math.max(1, Math.round(h * vectorScale));
+  const split = vw !== width || vh !== height;
   const pad = style.ray ? Math.round(scale * dropletGuard) : 0;
   const key = [
     pad,
@@ -248,6 +264,8 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
     bezel,
     width,
     height,
+    vw,
+    vh,
     held,
     power,
     frosted,
@@ -269,12 +287,12 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
     return cached;
   }
   const canvas = document.createElement('canvas');
-  canvas.width = width + 2 * pad;
-  canvas.height = height + 2 * pad;
+  canvas.width = vw + 2 * pad;
+  canvas.height = vh + 2 * pad;
   // The canvas is never presented. Keep these writes and PNG reads on the
   // CPU to avoid a synchronous GPU readback during the first animation.
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const displacement = ctx.createImageData(width, height);
+  const displacement = ctx.createImageData(vw, vh);
   // The lens uses a single rim for all three colour channels and all
   // poses. Only encode a mask for the pose that actually displays it.
   const highlight = style.vectorOnly ? null : ctx.createImageData(width, height);
@@ -282,9 +300,9 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
   const coverage = style.field ? ctx.createImageData(width, height) : null;
   paintMaps(
     displacement.data,
-    highlight?.data,
-    width,
-    height,
+    split ? null : highlight?.data,
+    vw,
+    vh,
     w,
     h,
     r,
@@ -303,10 +321,11 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
   }
   ctx.putImageData(displacement, pad, pad);
   const vector = canvas.toDataURL();
-  if (pad && (highlight || frost || coverage)) {
+  if (split || (pad && (highlight || frost || coverage))) {
     canvas.width = width;
     canvas.height = height;
   }
+  if (split) paintMaps(null, highlight.data, width, height, w, h, r, bezel, held, power, null, style);
   if (highlight) ctx.putImageData(highlight, 0, 0);
   const maps = { vector, mask: highlight ? canvas.toDataURL() : '' };
   if (frost) {

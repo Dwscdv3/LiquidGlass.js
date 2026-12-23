@@ -1,9 +1,50 @@
 import { test } from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
-import { fieldAt, bend, rim, clamp, selectorOffset, paintMaps } from '../src/optics.js';
+import { fieldAt, bend, rim, clamp, selectorOffset, paintMaps, makeMaps } from '../src/optics.js';
 import { cornerGeometry } from '../src/contour.js';
 import { fusionContour, fusionField, paintFusion, join } from '../src/fusion.js';
 import { deformation, pullVector } from '../src/motion.js';
+
+test('split rasters preserve the original rim and sample vectors directly at the requested size', (t) => {
+  // Capture the exact pixels given to the PNG encoder, before colour
+  // management or premultiplication can obscure a channel mismatch.
+  globalThis.document = {
+    createElement() {
+      let pixels;
+      return {
+        getContext: () => ({
+          createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+          putImageData: ({ data }) => (pixels = data),
+        }),
+        toDataURL() {
+          assert.equal(pixels.length, this.width * this.height * 4);
+          return createHash('sha256').update(pixels).digest('hex');
+        },
+      };
+    },
+  };
+  t.after(() => delete globalThis.document);
+  for (const [w, h, bezel, ratio, vectorScale, pull] of [
+    [223, 60, 12, 1.5, 0.84, false],
+    [406, 432, 24, 1.25, 0.5, true],
+    [754, 546, 33, 1.5, 0.4, true],
+    [312, 47, 14, 2, 0.72, false],
+  ]) {
+    const { span, power } = cornerGeometry(w, h, 36);
+    const style = { neutralRim: true, pull, rimAA: 0.5, rimScale: 1.375 };
+    const draw = (density, cap, frost = false) =>
+      makeMaps(w, h, span, bezel, density, false, power, frost, { ...style, vectorScale: cap });
+    const full = draw(ratio);
+    const split = draw(ratio, vectorScale);
+    assert.equal(split.mask, full.mask);
+    assert.notEqual(split.vector, full.vector);
+    assert.equal(split.vector, draw(vectorScale).vector);
+    assert.equal(split, draw(ratio, vectorScale));
+    assert.equal(full, draw(ratio, ratio + 1));
+    assert.equal(draw(ratio, vectorScale, true), draw(ratio, undefined, true));
+  }
+});
 
 test('Mirrored corners and straight sides match the full vector, rim and frost raster', () => {
   const lut = Float32Array.from({ length: 1025 }, (_, i) => bend(i / 1024));

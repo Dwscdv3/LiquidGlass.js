@@ -802,6 +802,29 @@ button.lg-clear.lg-clear-field {
 .lg-control [hidden] {
   display: none !important;
 }
+/* Dragging changes these every frame. Keep them out of the entire form
+   subtree. Only the two fixed pseudo-elements need the wash and rim.
+   Universal syntax preserves var() fallbacks on content-sized sheets. */
+@property --lg-sheet-height {
+  syntax: '*';
+  inherits: false;
+}
+@property --lg-sheet-down {
+  syntax: '*';
+  inherits: false;
+}
+@property --lg-sheet-depth {
+  syntax: '*';
+  inherits: false;
+}
+@property --lg-panel-wash {
+  syntax: '*';
+  inherits: false;
+}
+@property --lg-panel-mask {
+  syntax: '*';
+  inherits: false;
+}
 /* Native dialogs sample the page directly. As a sheet approaches the upper
    detent it becomes more opaque, keeping long text legible. */
 .lg-overlay {
@@ -830,6 +853,8 @@ button.lg-clear.lg-clear-field {
   scrollbar-width: thin;
 }
 .lg-overlay::after {
+  --lg-sheet-depth: inherit;
+  --lg-panel-mask: inherit;
   content: '';
   position: absolute;
   inset: 0;
@@ -1932,6 +1957,10 @@ button.lg-clear.lg-clear-field {
 .lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge),
 .lg-colors:has(> .lg-color-heading > .lg-scroll-edge) {
   will-change: opacity;
+}
+.lg-sheet-scroll,
+.lg-sheet-scroll::after {
+  --lg-panel-wash: inherit;
 }
 .lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge)::after {
   content: '';

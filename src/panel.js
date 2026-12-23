@@ -108,10 +108,15 @@ export class PanelOptics {
     // Match the edge depth of the larger default sheet. A fixed 18 px
     // displacement almost disappears under the blurred translucent fill.
     const unit = this.sheet ? scale : 1;
-    const maps = makeMaps(w, mapHeight, span, Math.min(24 * unit, h / 4), ratio, false, power, false, {
+    const bevel = Math.min(24 * unit, h / 4);
+    const depth = 16.25 * unit;
+    const maps = makeMaps(w, mapHeight, span, bevel, ratio, false, power, false, {
       neutralRim: true,
       pull: dark && this.sheet,
-      depth: 16.25 * unit,
+      depth,
+      // The sheet samples an 18px blur. Keep at least eight samples
+      // across the bent edge without resizing the sharp reflection.
+      vectorScale: this.sheet && !moving ? Math.max(0.4, 8 / (dark ? depth : bevel)) : ratio,
       ...rimMetrics(scale),
     });
     this.field(autoLens(), maps.vector, 18 * unit, 18, 1.52, w, h);
