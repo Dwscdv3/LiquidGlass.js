@@ -9,7 +9,7 @@ import { browsers } from './browsers.mjs';
 async function checkLiveScale(p) {
   // The inherited CSS factor changes without calling the library. Include
   // the 49/50/51 slider positions used by the gallery and a local override.
-  const { rows, probes } = await p.evaluate(async () => {
+  const { rows, probes, relative } = await p.evaluate(async () => {
     const g = glasses[0],
       root = document.documentElement;
     const wait = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -128,6 +128,21 @@ async function checkLiveScale(p) {
     g.set({ refraction: 20 });
     probes.refracting = [await width(g.maps.vector), filter(), offset()];
 
+    // Unregistered factors with em resolve where the property is used.
+    // Only the font changes between these samples, not the element size.
+    const relative = [];
+    if (CSS.supports('width', 'calc(1px * (1em / 16px))')) {
+      g.set({ blur: 2 });
+      factor(g.host, 'calc(1em / 16px)');
+      for (const size of [8, 16]) {
+        g.host.style.fontSize = size + 'px';
+        await wait();
+        const style = getComputedStyle(g.backdrop.pane);
+        relative.push([style.backdropFilter.match(/blur\(([^)]+)\)/)?.[1], await width(g.maps.vector)]);
+      }
+      g.host.style.removeProperty('font-size');
+    }
+
     // The area cap keeps this raster below 1x even on the sharp side
     // of 2px. On the smaller button the two targets round to one size.
     Object.assign(g.host.style, { width: '1200px', height: '800px' });
@@ -141,7 +156,7 @@ async function checkLiveScale(p) {
     await wait();
     if (document.querySelector('dialog').children.length || g.host.children.length)
       throw Error('Sampling nodes survived destroy');
-    return { rows: data, probes };
+    return { rows: data, probes, relative };
   });
   const [base, below, at, above, half, off, local, clear, reopen] = rows;
   assert.deepEqual(
@@ -159,6 +174,11 @@ async function checkLiveScale(p) {
   assert.ok(base.sheet < half.sheet && half.sheet < off.sheet);
   assert.equal(local.sheet, off.sheet);
   assert.equal(reopen.sheet, base.sheet);
+  if (relative.length)
+    assert.deepEqual(relative, [
+      ['1px', off.button],
+      ['2px', base.button],
+    ]);
   assert.deepEqual(probes, {
     capped: [0, local.button],
     css: [0, off.button],

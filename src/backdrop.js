@@ -14,8 +14,10 @@ const samplesPerPixel = [Infinity, 1, 0.625, 0.4];
 export function observeBlur(parent, observer, blur) {
   const probe = document.createElement('span');
   probe.setAttribute('aria-hidden', 'true');
+  // An unregistered CSS factor can divide two lengths. Resolve em, ch
+  // and lh against the same font as the actual backdrop-filter.
   probe.style.cssText =
-    'all:initial;position:absolute;top:0;left:0;height:0;contain:strict;visibility:hidden;pointer-events:none';
+    'all:initial;font:inherit;position:absolute;top:0;left:0;height:0;contain:strict;visibility:hidden;pointer-events:none';
   function set(px) {
     const steps = blurSteps.map(
       (t) => 'clamp(0px,round(down,' + scaledBlur(px) + ' / ' + t + ',1px),1px)'
