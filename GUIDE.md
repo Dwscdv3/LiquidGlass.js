@@ -85,6 +85,24 @@ const ui = enhance(document.querySelector('.lg-ui'))
 
 调用 `enhance(document.body)` 或 `new GlassSearch(input, { theme: "dark" })`。保留原输入框，自动加入放大镜和清除键。可用 `data-lg="tokens"` 或 `{ tokens: true }` 启用标签。自动完成面板放在输入框的外层，使建议列表在按下时保持原位。直接改值后调用 `refresh()` 同步清除键。
 
+### 可选的圆头光标
+
+在搜索框、标签搜索框或编辑菜单的输入元素上加 `data-lg-caret`。普通文本框和多行输入框可以单独标记 `data-lg="caret"`。对所在区域调用 `enhance()` 即可。
+
+```html
+<section class="lg-ui" style="--lg-caret-color: #007aff; --lg-caret-width: 3px">
+  <input type="search" data-lg="search" data-lg-caret aria-label="搜索">
+  <textarea data-lg="caret" aria-label="备注"></textarea>
+</section>
+```
+
+直接构造时可用 `new GlassSearch(input, { caret: true })`、`new GlassEditMenu(field, { caret: true })` 或 `new GlassCaret(field)`。同一输入框只挂载一次。用脚本改值后，可调用光标实例的 `refresh()`。外层负责挂载时，销毁外层会一并移除光标。
+
+- 默认跟随主题强调色，宽度为两个设计单位，随 `--lg-scale` 取整。上例的颜色与宽度覆盖写在父容器上，省略即可使用默认值。
+- 输入和方向键立即定位。在同一行点按新位置时，光标短距离滑到落点。停止输入后渐隐渐现。系统要求减少动态效果时保持静止。
+- 文本、选区、输入法和撤销都由原生表单控件处理。选中文字时隐藏圆头光标，输入法组词、强制颜色模式或无法可靠定位时交由浏览器绘制。密码框保持原生。当前只增强横排的文本、搜索、电话、网址输入框及 `textarea`，需要 `createValueRange()` 和 CSS 锚点定位，缺少支持时自动回退。
+- 在[搜索框和编辑菜单示例](demo/examples.js)中试试中英混排、点击插入、拖选和连续换行。定位与截图复测见[输入框排障](PITFALLS.md#ink)。
+
 ## 同排工具栏与自动融合
 
 ```html
@@ -177,7 +195,7 @@ feed.edge.setGradient({ blur: 8, dim: 0.3 });
 - 菜单和对话框使用局部柔光。`highlightRadius` 和 `dragHighlightRadius` 分别控制按下与移动后的核心半径，默认 80 和 128 CSS px。可在 `GlassMenu` 的 `highlightLabels` 传入选择器，为指定的简单标签启用局部提亮。松手时光斑向整片玻璃扩散并同时淡出，约 300 ms 结束。轻点的余光较弱，拖动后松手会沿用已经散开的光斑。
 - 超出可见区的菜单、对话框、底部面板和折叠导航保留 DOM 原生滚动。浮动滚动条避开圆角与标题，出现或消失时不会挤窄内容。系统开启强制颜色时改用原生滚动条。
 
-[组件目录](COMPONENTS.md)展示 23 个可交互的玻璃示例。24 个公共构造器的参数、返回值与事件以 [类型声明](src/liquid-glass.d.ts)为准。可参考[示例标记](demo/examples.js)、[相册](demo/album.js)和 [TypeScript 接入](test/usage.ts)。输入法由浏览器和操作系统提供。
+[组件目录](COMPONENTS.md)展示 23 个可交互的玻璃示例。公共构造器的参数、返回值与事件以 [类型声明](src/liquid-glass.d.ts)为准。可参考[示例标记](demo/examples.js)、[相册](demo/album.js)和 [TypeScript 接入](test/usage.ts)。输入法由浏览器和操作系统提供。
 
 ## 滑块、开关和滑动选择
 

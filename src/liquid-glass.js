@@ -22,6 +22,7 @@ export { setTheme, resolveTheme } from './theme.js';
 export { GlassButton } from './button.js';
 export { cornerGeometry } from './contour.js';
 export { GlassCalendar } from './calendar.js';
+export { GlassCaret } from './caret.js';
 export { GlassColorWell } from './color-well.js';
 export { GlassNavigation, GlassEditMenu, GlassCollapse } from './navigation.js';
 export { GlassWheel, GlassList } from './selection.js';

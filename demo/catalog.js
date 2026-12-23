@@ -238,7 +238,7 @@ export function catalog(root, icon) {
         <option value="1.5">150%</option>
        </select>
      </div>
-     <input data-lg="search" type="search" placeholder="搜索控件、菜单、Picker…" id="catalog-query" aria-label="搜索组件">
+     <input data-lg="search" data-lg-caret type="search" placeholder="搜索控件、菜单、Picker…" id="catalog-query" aria-label="搜索组件">
    </div>
    <div id="catalog-filters" role="group" aria-label="组件类别">
      ${filters.map(([key, title]) => `<button data-lg="button" data-category="${key}" type="button">${title}</button>`).join('')}

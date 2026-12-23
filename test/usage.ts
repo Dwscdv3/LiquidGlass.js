@@ -1,5 +1,6 @@
 import {
   GlassButton,
+  GlassCaret,
   buttonMaterial,
   GlassGroup,
   GlassCalendar,
@@ -88,6 +89,7 @@ menu.open({ keyboard: true });
 menu.close({ immediate: true });
 new GlassButton(button, { styled: false });
 new GlassSlider(input).refresh();
+new GlassCaret(document.createElement('textarea')).refresh();
 new GlassCalendar(input, { firstDay: 1 }).refresh();
 new GlassDialog(document.createElement('dialog'), { transition: 'zoom' }).show(button);
 new GlassPhotoViewer(view).open(button);
@@ -99,7 +101,8 @@ new GlassMenu(button, panel, { mode: 'popover', transition: 'callout' }).open();
 const ui = enhance(view, {
   observe: true,
   group: { orientation: 'horizontal', contactOnly: true },
-  search: buttonMaterial,
+  search: { ...buttonMaterial, caret: true },
+  edit: { caret: true },
   toolbar: { speed: 0.8 },
   sheet: { detent: 'medium' },
   menu: { onSelect: ({ item }) => item.focus() },

@@ -24,7 +24,7 @@ export function barControls(icon) {
       <button type="button">${icon('heart')}<span>收藏</span></button>
       <button type="button">${icon('folders')}<span>相册</span></button>
     </div>
-    <input type="search" placeholder="搜索相册" aria-label="搜索相册">
+    <input type="search" data-lg="caret" placeholder="搜索相册" aria-label="搜索相册">
   </div>`;
 }
 export function barMarkup(icon) {

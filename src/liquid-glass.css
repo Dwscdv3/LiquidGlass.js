@@ -600,6 +600,61 @@
   translate: var(--lg-caret-x, none);
   user-select: text;
 }
+/* A focused editor and the overlay share an anchor. The empty overlay is
+   out of flow and cannot intercept drags, change selection or receive focus. */
+.lg-caret-layer {
+  display: none;
+  position: absolute;
+  position-anchor: --lg-editor;
+  left: anchor(left);
+  top: anchor(top);
+  width: anchor-size(width);
+  height: anchor-size(height);
+  pointer-events: none;
+  user-select: none;
+  overflow: clip;
+  /* At column zero, keep both rounded ends and the outer half of the stem. */
+  overflow-clip-margin: 4px;
+  contain: strict;
+  z-index: 1;
+}
+@media (forced-colors: none) {
+  :where(input, textarea):read-write:focus:has(+ .lg-caret-layer) {
+    anchor-name: --lg-editor;
+  }
+  :is(input:not([type='password']), textarea):read-write:focus:has(+ .lg-caret-layer:not([hidden])) {
+    caret-color: transparent;
+  }
+  :is(input:not([type='password']), textarea):read-write:focus + .lg-caret-layer:not([hidden]) {
+    display: block;
+  }
+}
+.lg-tab-search .lg-caret-layer {
+  opacity: var(--lg-lookup);
+}
+.lg-caret {
+  position: absolute;
+  width: var(--lg-caret-width, round(nearest, 2px * var(--lg-scale, var(--lg-base-scale)), 1px));
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: var(--lg-caret-color, var(--lg-accent, light-dark(#007aff, #0a84ff)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lg-caret {
+    animation: lg-caret-blink 1.08s ease-in-out infinite;
+  }
+}
+@keyframes lg-caret-blink {
+  0%,
+  39%,
+  100% {
+    opacity: 1;
+  }
+  52%,
+  86% {
+    opacity: 0;
+  }
+}
 .lg-search > .lg-search-content {
   padding: calc(7px * var(--lg-scale, var(--lg-base-scale)))
     calc(12px * var(--lg-scale, var(--lg-base-scale)));

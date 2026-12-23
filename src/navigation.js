@@ -2,6 +2,7 @@ import { headerEdge } from './edge.js';
 import { overlayScrollbar } from './scrollbar.js';
 import { Enhancement, element, emit, restoreAttr, action, activeIn } from './dom.js';
 import { GlassMenu } from './menu.js';
+import { GlassCaret } from './caret.js';
 export { GlassNavigation } from './nav-stack.js';
 
 // Collapse a bar when scrolling away and expand it on the next upward gesture.
@@ -62,7 +63,7 @@ export class GlassCollapse extends Enhancement {
 // A selection menu based on the author's native textarea/text input. Text
 // never leaves the browser unless the user explicitly chooses Copy.
 export class GlassEditMenu extends Enhancement {
-  constructor(input, options = {}) {
+  constructor(input, { caret = input.hasAttribute('data-lg-caret'), ...options } = {}) {
     super(input);
     if (!input.matches('textarea,input[type=text],input[type=search]'))
       throw TypeError('Select a plain text field');
@@ -118,6 +119,10 @@ export class GlassEditMenu extends Enhancement {
       },
       { width: 236, radius: 24 }
     );
+    if (caret) {
+      this.caret = new GlassCaret(input);
+      this.undo.push(() => this.caret.destroy());
+    }
     this.on(input, 'glassbeforeopen', () => {
       this.start = input.selectionStart;
       this.end = input.selectionEnd;

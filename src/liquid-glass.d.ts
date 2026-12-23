@@ -278,11 +278,14 @@ export class GlassCalendar extends FormControl {
   readonly menu: GlassMenu;
   readonly button: HTMLButtonElement;
 }
+export class GlassCaret extends FormControl<HTMLInputElement | HTMLTextAreaElement> {}
 export interface SearchOptions extends GlassOptions {
+  caret?: boolean;
   tokens?: boolean;
 }
 export class GlassSearch extends FormControl {
   constructor(input: HTMLInputElement, options?: SearchOptions);
+  readonly caret?: GlassCaret;
   readonly glass: LiquidGlass;
   readonly tokens: string[] | null;
   setTokens(values: Iterable<string>): void;
@@ -340,8 +343,12 @@ export class GlassNavigation extends Component {
   push(name: string): void;
   pop(): void;
 }
+export interface EditOptions extends PickerOptions {
+  caret?: boolean;
+}
 export class GlassEditMenu extends Component<HTMLInputElement | HTMLTextAreaElement> {
-  constructor(input: HTMLInputElement | HTMLTextAreaElement, options?: PickerOptions);
+  constructor(input: HTMLInputElement | HTMLTextAreaElement, options?: EditOptions);
+  readonly caret?: GlassCaret;
   readonly menu: GlassMenu;
   show(x?: number, y?: number): void;
 }
@@ -408,6 +415,7 @@ export type GlassControl =
   | GlassCalendar
   | GlassColorWell
   | GlassSearch
+  | GlassCaret
   | GlassWheel
   | GlassDialog
   | GlassList
@@ -434,6 +442,7 @@ export interface ControlOptions {
   picker: PickerOptions;
   date: CalendarOptions;
   color: ColorWellOptions;
+  caret: Record<string, never>;
   search: SearchOptions;
   tokens: SearchOptions;
   wheel: { rowHeight?: number };
@@ -442,7 +451,7 @@ export interface ControlOptions {
   toolbar: ToolbarOptions;
   sidebar: SidebarOptions;
   collapse: { bar?: HTMLElement; distance?: number; edge?: HeaderEdge };
-  edit: PickerOptions;
+  edit: EditOptions;
 }
 type OptionsByControl = ControlOptions & Record<DialogKind, DialogOptions>;
 export type EnhanceOptions = Partial<OptionsByControl> & {

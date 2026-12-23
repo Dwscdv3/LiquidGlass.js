@@ -7,7 +7,7 @@ const buttons = (names, attrs = '') =>
 const action = (label, attrs = '') =>
   `<button type="button" class="lg-action" ${attrs}>${label}</button>`;
 const text = (label, attrs = '') =>
-  `<input class="lg-text" aria-label="${label}" placeholder="${label}" ${attrs}>`;
+  `<input data-lg="caret" class="lg-text" aria-label="${label}" placeholder="${label}" ${attrs}>`;
 const reply = (msg = '') => `<output class="case-report" aria-live="polite">${msg}</output>`;
 const row = (...items) => `<div class="case-row">${items.join('')}</div>`;
 const select = (values, attrs) =>
@@ -81,7 +81,7 @@ export function examples(icon) {
       `<div hidden id="case-preview">${shore}</div>` +
       reply('右键、长按或按 Shift + F10 预览。'),
     'edit-menus':
-      '<textarea data-lg="edit" rows="3" aria-label="编辑日记">湖面映着今夜的月光。</textarea>' +
+      '<textarea data-lg="edit" data-lg-caret rows="3" aria-label="编辑日记">湖面映着今夜的月光。</textarea>' +
       reply('选中文字，或右键打开编辑菜单。'),
     menus:
       menu(
@@ -117,7 +117,7 @@ export function examples(icon) {
       reply('拖到两端后继续拉伸，松开回弹。'),
     toggles: sw('自动播放', 'checked') + sw('按日期分组') + reply('轻点或拖到另一端，松开切换。'),
     'search-fields':
-      '<input data-lg="search" type="search" placeholder="搜索相册" aria-label="搜索相册">' +
+      '<input data-lg="search" data-lg-caret type="search" placeholder="搜索相册" aria-label="搜索相册">' +
       `<ul class="lg-rows">${albumRows()}</ul>` +
       reply('4 个相册'),
     'tab-bars': tabs + reply('切换标签，或拖动水滴经过图标。'),
@@ -150,7 +150,7 @@ export function examples(icon) {
     </div>
     <fieldset><legend>封面</legend><div class="case-covers">${dateTitles.map((title, i) => `<label><input type="radio" name="cover" value="${title}" ${i === 2 ? 'checked' : ''} aria-label="${title}">${thumb(i)}</label>`).join('')}</div></fieldset>
     <label>相册名称${text('相册名', 'required value="山间小路"')}</label>
-    <label>备注<textarea rows="3" placeholder="补充说明"></textarea></label>
+    <label>备注<textarea data-lg="caret" rows="3" placeholder="补充说明"></textarea></label>
     <h3>显示选项</h3>
     ${sw('显示拍摄地点', 'checked')}${sw('自动播放视频')}${sw('显示日期', 'checked')}
     <p>上拉手柄展开面板，向下拖动收起。</p>

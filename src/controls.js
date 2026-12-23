@@ -8,6 +8,7 @@ import { dropletLens } from './droplet-optics.js';
 import { clamp } from './optics.js';
 import { makeBackdrop } from './backdrop.js';
 import { GlassMenu } from './menu.js';
+import { GlassCaret } from './caret.js';
 import { GlassTabs } from './tabs.js';
 import { white4x } from './white.js';
 
@@ -507,7 +508,7 @@ export class GlassPicker extends Enhancement {
 }
 
 export class GlassSearch extends Enhancement {
-  constructor(input, { tokens = false, ...options } = {}) {
+  constructor(input, { tokens = false, caret = input.hasAttribute('data-lg-caret'), ...options } = {}) {
     super(input);
     this.shell = wrap(this, 'lg-search');
     this.tokens = tokens ? [] : null;
@@ -530,6 +531,10 @@ export class GlassSearch extends Enhancement {
     } catch (error) {
       this.destroy();
       throw error;
+    }
+    if (caret) {
+      this.caret = new GlassCaret(input);
+      this.undo.push(() => this.caret.destroy());
     }
     this.on(row, 'click', (e) => {
       if (e.target === row && !input.matches(':disabled')) input.focus();
@@ -576,6 +581,7 @@ export class GlassSearch extends Enhancement {
   }
   refresh() {
     this.clear.hidden = !this.host.value && !this.tokens?.length;
+    this.caret?.refresh();
     const disabled = this.host.matches(':disabled');
     if (disabled) this.glass.feedback.reset();
     this.clear.disabled = disabled || this.host.readOnly;

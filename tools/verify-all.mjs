@@ -29,6 +29,7 @@ const names = [
   'verify-continuity',
   'verify-gestures',
   'verify-dom',
+  'verify-caret',
   'verify-lifecycle',
   'verify-contact',
   'verify-lenses',

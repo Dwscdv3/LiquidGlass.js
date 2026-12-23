@@ -20,6 +20,7 @@ import { GlassDialog } from './presentation.js';
 import { GlassWheel, GlassList } from './selection.js';
 import { LiquidGlass } from './glass.js';
 import { GlassCalendar } from './calendar.js';
+import { GlassCaret } from './caret.js';
 import { GlassColorWell } from './color-well.js';
 import { GlassNavigation, GlassEditMenu, GlassCollapse } from './navigation.js';
 
@@ -45,6 +46,7 @@ const constructors = {
   segment: GlassSegment,
   picker: GlassPicker,
   search: GlassSearch,
+  caret: GlassCaret,
   wheel: GlassWheel,
   list: GlassList,
   date: GlassCalendar,
