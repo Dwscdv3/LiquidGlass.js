@@ -2,7 +2,40 @@ import { dropletGuard } from './optics.js';
 let serial = 0;
 // A CSS factor keeps the user's local material preference live during
 // a press or a menu transition. It never blurs the label or the HDR crest.
-export const backdropBlur = (px) => 'blur(calc(' + px + 'px * var(--lg-blur-scale, 1)))';
+const scaledBlur = (px) => px + 'px * var(--lg-blur-scale, 1)';
+export const backdropBlur = (px) => 'blur(calc(' + scaledBlur(px) + '))';
+
+// Match CSS inheritance, calc() and media queries without polling styles or
+// watching the entire document. The invisible box is 1..4 CSS px wide. Its
+// width only changes at a sampling boundary, even during a CSS transition.
+// Do not resize the zero-sized SVG that defines the backdrop filters.
+const blurSteps = [2, 7, 14];
+const samplesPerPixel = [Infinity, 1, 0.625, 0.4];
+export function observeBlur(parent, observer, blur) {
+  const probe = document.createElement('span');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText =
+    'all:initial;position:absolute;top:0;left:0;height:0;contain:strict;visibility:hidden;pointer-events:none';
+  function set(px) {
+    const steps = blurSteps.map(
+      (t) => 'clamp(0px,round(down,' + scaledBlur(px) + ' / ' + t + ',1px),1px)'
+    );
+    probe.style.width = 'calc(1px + ' + steps.join(' + ') + ')';
+  }
+  set(blur);
+  parent.append(probe);
+  observer.observe(probe);
+  return {
+    set,
+    // Read alongside the owner's existing layout measurements. A hidden
+    // dialog prepared at idle has no offsetWidth, but has a computed width.
+    limit() {
+      const band = Math.round(parseFloat(getComputedStyle(probe).width)) - 1;
+      return samplesPerPixel[band] ?? Infinity;
+    },
+    remove: () => probe.remove(),
+  };
+}
 const ns = 'http://www.w3.org/2000/svg';
 // A pull-down transitions between this curve and identity. A contrast()
 // approximation also lifts reds and dulls the brightest blue samples.

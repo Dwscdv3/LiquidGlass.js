@@ -1,7 +1,7 @@
 import { scaleOf, rimMetrics } from './metrics.js';
 import { bindMotion } from './motion.js';
 import { makeMaps, clamp } from './optics.js';
-import { autoLens, makeBackdrop } from './backdrop.js';
+import { autoLens, makeBackdrop, observeBlur } from './backdrop.js';
 import { clearWash, defaults, settings } from './settings.js';
 import { gpuShine } from './shine.js';
 import { white4x } from './white.js';
@@ -114,8 +114,10 @@ export class LiquidGlass {
     // A fractional offset can change the painted width by a pixel without
     // changing clientWidth. Observe the painted box before any press transform.
     const painted = 'devicePixelContentBoxSize' in ResizeObserverEntry.prototype;
-    this.observer = new ResizeObserver(([entry]) => {
-      const device = entry.devicePixelContentBoxSize?.[0];
+    this.observer = new ResizeObserver((entries) => {
+      // The blur probe can resize independently of the glass. Only the
+      // root's device box may change the SVG sampling extent.
+      const device = entries.find((e) => e.target === root)?.devicePixelContentBoxSize?.[0];
       if (device) {
         const { inlineSize, blockSize } = device;
         const vertical = getComputedStyle(root).writingMode !== 'horizontal-tb';
@@ -139,6 +141,7 @@ export class LiquidGlass {
     if (this.dead) throw Error('Glass has been destroyed');
     const old = this.options;
     this.options = settings(old, options);
+    if (this.options.blur !== old.blur) this.sampling?.set(this.options.blur);
     this.root.toggleAttribute('data-glass-interactive', this.options.interactive);
     this.syncTheme();
     this.syncAdaptation();
@@ -341,9 +344,14 @@ export class LiquidGlass {
     if (this.dead) return;
     this.environment?.refresh();
     const { lens, refraction, bezel, blur, saturation } = this.options;
+    const active = lens === 'auto' ? autoLens() : lens;
+    if (active === 'svg' && blur && !this.sampling)
+      this.sampling = observeBlur(this.backdrop.pane, this.observer, blur);
     const w = this.root.clientWidth,
       h = this.root.clientHeight;
     if (!w || !h) return;
+    const limit = active === 'svg' && blur ? this.sampling.limit() : Infinity;
+    const scale = scaleOf(this.host);
     this.contour = cssContour(w, h, radiusOf(this.host, w, h), this.options.cornerSmoothing);
     const { span: r, power } = this.contour;
     applyContour(this.root, this.contour);
@@ -351,14 +359,13 @@ export class LiquidGlass {
     const width = clamp(bezel, 1, Math.min(w, h) / 2);
     this.size = [w, h, r];
     this.dark = (this.state.appearance ?? this.state.theme) === 'dark';
-    const scale = scaleOf(this.host);
     // Preserve sharp lenses and small controls. Keep at least 80² texels
     // and ten samples across the bevel. Weak blur still needs one sample
     // per CSS pixel on high-contrast edges; frosted plates tolerate less.
-    const vectorScale =
-      blur >= 2
-        ? Math.max(blur >= 7 ? 0.625 : 1, 10 / width, Math.sqrt(6400 / (w * h)))
-        : devicePixelRatio;
+    const vectorScale = Math.min(
+      devicePixelRatio,
+      Math.max(limit, 10 / width, Math.sqrt(6400 / (w * h)))
+    );
     const key = [w, h, r, width, power, devicePixelRatio, this.neutralRim, scale, vectorScale].join('/');
     if (this.mapKey !== key) {
       this.mapKey = key;
@@ -371,7 +378,7 @@ export class LiquidGlass {
       this.rim.style.maskImage = 'url("' + this.maps.mask + '")';
       this.rim.style.maskSize = '100% 100%';
     }
-    this.state.lens = lens === 'auto' ? autoLens() : lens;
+    this.state.lens = active;
     // Size both the filter's sampling plane and its feImages to the same
     // raster. Keep hit testing, refraction strength and the face in CSS px.
     const pixels = this.painted;

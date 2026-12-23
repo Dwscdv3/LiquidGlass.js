@@ -9,6 +9,7 @@ import { deformation, pullVector } from '../src/motion.js';
 test('split rasters preserve the original rim and sample vectors directly at the requested size', (t) => {
   // Capture the exact pixels given to the PNG encoder, before colour
   // management or premultiplication can obscure a channel mismatch.
+  let encodes = 0;
   globalThis.document = {
     createElement() {
       let pixels;
@@ -18,6 +19,7 @@ test('split rasters preserve the original rim and sample vectors directly at the
           putImageData: ({ data }) => (pixels = data),
         }),
         toDataURL() {
+          encodes++;
           assert.equal(pixels.length, this.width * this.height * 4);
           return createHash('sha256').update(pixels).digest('hex');
         },
@@ -35,13 +37,23 @@ test('split rasters preserve the original rim and sample vectors directly at the
     const style = { neutralRim: true, pull, rimAA: 0.5, rimScale: 1.375 };
     const draw = (density, cap, frost = false) =>
       makeMaps(w, h, span, bezel, density, false, power, frost, { ...style, vectorScale: cap });
-    const full = draw(ratio);
     const split = draw(ratio, vectorScale);
+    const before = encodes;
+    const full = draw(ratio);
+    assert.equal(encodes, before + 2);
     assert.equal(split.mask, full.mask);
     assert.notEqual(split.vector, full.vector);
     assert.equal(split.vector, draw(vectorScale).vector);
     assert.equal(split, draw(ratio, vectorScale));
     assert.equal(full, draw(ratio, ratio + 1));
+    const cached = encodes;
+    const medium = draw(ratio, (ratio + vectorScale) / 2);
+    assert.equal(encodes, cached + 1, 'changing blur should only encode a new vector');
+    assert.equal(medium.mask, full.mask);
+    assert.notEqual(medium.vector, full.vector);
+    assert.notEqual(medium.vector, split.vector);
+    assert.equal(draw(ratio, vectorScale), split);
+    assert.equal(encodes, cached + 1);
     assert.equal(draw(ratio, vectorScale, true), draw(ratio, undefined, true));
   }
 });

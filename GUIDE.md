@@ -121,6 +121,7 @@ const ui = enhance(document.querySelector('.lg-ui'))
 - `data-lg="group"` 遇到里面已有增强标记的控件时，自动在相邻镜片靠近时融合。手动挂载可用 `GlassGroup.connect(row, { contactOnly: true })`，销毁时调用返回对象的 `destroy()`。按压和回位期间，组件用 `data-lg-lifted` 提高叠放顺序。如果页面为祖先设置了独立的层叠上下文，也需要让该祖先跟随提升。
 - 同组小按钮用一个 `GlassGroup` 绘制时，组件会跟随 CSS 的 `gap` 过渡更新玻璃轮廓。对于只改位置、没有改变尺寸的自定义布局，可以在位置更新后调用 `group.refresh()`。
 - 在共同祖先加 `data-lg-tint`，可用 `--lg-tint` 在 0 到 1 间调整色调，默认 0.5。用 `--lg-blur-scale` 单独调节背景模糊倍率，1 为默认，0 关闭模糊。自定义融合区填色可用 `--lg-fusion-fill`。
+- 普通 SVG 玻璃与停稳的底部面板会根据 `blur × --lg-blur-scale` 自动调节位移图精度。可以直接更新祖先上的倍率，支持 `calc()`，无需逐个调用 `refresh()`。模糊连续变化，只有跨档才可能重建位移图。原有贴图像素上限仍然有效。详见[模糊与采样](RESULTS.md#模糊与采样)。
 - 拖动控件、菜单命令与工具栏时不选择文字。文章、表单输入和可编辑内容保留原生选区。在控件内确实需要复制的值上标记 `data-lg-selectable`。对同时绑定点击操作的标题，松手时检查文字选区，避免误开链接。
 
 ### 多个操作共用一块玻璃

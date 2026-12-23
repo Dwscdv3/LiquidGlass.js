@@ -36,6 +36,7 @@ test('moving sheets reuse both maps across reversals and keep the live SVG exten
   const panel = Object.assign(Object.create(PanelOptics.prototype), {
     host: { dataset: { theme: 'dark' } },
     sheet: true,
+    sampling: { limit: () => 0.4 },
     field,
     set(name, value) {
       if (name === '--lg-panel-mask') mask = value;
@@ -55,9 +56,19 @@ test('moving sheets reuse both maps across reversals and keep the live SVG exten
   assert.deepEqual(draw(650), upper);
   assert.equal(encodes, 4);
 
-  // Settled detents require full-resolution maps. Keep the first actual
+  // Settled detents require exact geometry. Keep the first actual
   // height in a short band where the corners can depend on the height.
   assert.notDeepEqual(draw(558, false), lower);
+  const settled = draw(558, false);
+  panel.sampling.limit = () => Infinity;
+  const sharp = draw(558, false);
+  assert.notEqual(sharp[0], settled[0]);
+  assert.equal(sharp[1], settled[1]);
+  assert.equal(encodes, 7);
+  assert.deepEqual(draw(558), lower);
+  panel.sampling.limit = () => 0.4;
+  assert.deepEqual(draw(558, false), settled);
+  assert.equal(encodes, 7);
   assert.notDeepEqual(draw(546, false), draw(547, false));
   const short = draw(115);
   draw(350);

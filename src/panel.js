@@ -1,5 +1,5 @@
 import { scaleOf, rimMetrics } from './metrics.js';
-import { makeBackdrop, autoLens } from './backdrop.js';
+import { makeBackdrop, autoLens, observeBlur } from './backdrop.js';
 import { cssContour } from './contour.js';
 import { clamp, makeMaps } from './optics.js';
 import { white4x } from './white.js';
@@ -7,6 +7,7 @@ import { action, element } from './dom.js';
 import { Spring, bindSurface } from './motion.js';
 
 const sheetMapStep = 62;
+const panelBlur = 18;
 
 function scopedProperties(owner, names) {
   const style = owner.host.style;
@@ -68,8 +69,10 @@ export class PanelOptics {
     }
     this.observer = new ResizeObserver(() => this.refresh());
     this.observer.observe(host);
+    if (this.sheet && autoLens() === 'svg') this.sampling = observeBlur(host, this.observer, panelBlur);
     owner.undo.push(() => {
       this.observer.disconnect();
+      this.sampling?.remove();
       this.field.dispose();
     });
   }
@@ -85,7 +88,10 @@ export class PanelOptics {
     const moving = this.moving;
     const dark = (this.alert || this.sheet) && this.host.dataset.theme === 'dark';
     const band = moving ? Math.round(h / sheetMapStep) * sheetMapStep : h;
-    const key = [w, scale, band, devicePixelRatio, !!moving, dark].join('/');
+    // Dragging already has a tight raster budget. Read the inherited blur
+    // when returning to a resting detent, including changes during the drag.
+    const limit = moving ? Infinity : (this.sampling?.limit() ?? Infinity);
+    const key = [w, scale, band, devicePixelRatio, !!moving, dark, limit].join('/');
     this.field.resize(w, h);
     if (this.key === key) return;
     this.key = key;
@@ -114,12 +120,12 @@ export class PanelOptics {
       neutralRim: true,
       pull: dark && this.sheet,
       depth,
-      // The sheet samples an 18px blur. Keep at least eight samples
-      // across the bent edge without resizing the sharp reflection.
-      vectorScale: this.sheet && !moving ? Math.max(0.4, 8 / (dark ? depth : bevel)) : ratio,
+      // Keep at least eight samples across the bent edge without resizing
+      // the sharp reflection, even at the strongest blur.
+      vectorScale: Math.max(limit, 8 / (dark ? depth : bevel)),
       ...rimMetrics(scale),
     });
-    this.field(autoLens(), maps.vector, 18 * unit, 18, 1.52, w, h);
+    this.field(autoLens(), maps.vector, 18 * unit, panelBlur, 1.52, w, h);
     this.set('--lg-panel-field', this.field.pane.style.backdropFilter);
     this.set('--lg-panel-mask', 'url("' + maps.mask + '")');
   }

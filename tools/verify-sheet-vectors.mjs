@@ -6,6 +6,113 @@ import { PNG } from 'pngjs';
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
 
+async function checkLiveScale(p) {
+  // The inherited CSS factor changes without calling the library. Include
+  // the 49/50/51 slider positions used by the gallery and a local override.
+  const rows = await p.evaluate(async () => {
+    const g = glasses[0],
+      root = document.documentElement;
+    const wait = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const width = async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      return img.naturalWidth;
+    };
+    const factor = (el, value) => el.style.setProperty('--lg-blur-scale', value);
+    const rules = document.createElement('style');
+    rules.textContent = '.sharp {--lg-blur-scale:0}';
+    document.head.append(rules);
+    let count = 0;
+    const original = HTMLCanvasElement.prototype.toDataURL;
+    HTMLCanvasElement.prototype.toDataURL = function (...args) {
+      count++;
+      return original.apply(this, args);
+    };
+    const data = [];
+    const read = async (name) => {
+      await wait();
+      const d = sheet.host,
+        f = d.querySelector(':scope > svg feImage');
+      const pane = g.backdrop.pane;
+      data.push({
+        name,
+        button: await width(g.maps.vector),
+        sheet: await width(f.getAttribute('href')),
+        blur: getComputedStyle(pane).backdropFilter.match(/blur\(([^)]+)\)/)?.[1],
+        panelBlur: getComputedStyle(d).backdropFilter.match(/blur\(([^)]+)\)/)?.[1],
+        mask: g.maps.mask === rim && d.style.getPropertyValue('--lg-panel-mask') === reflection,
+        extent: [
+          pane.style.width,
+          pane.style.height,
+          f.getAttribute('width'),
+          f.getAttribute('height'),
+          d.scrollWidth,
+          d.scrollHeight,
+        ],
+        count,
+      });
+    };
+    sheet.show();
+    await wait();
+    const rim = g.maps.mask,
+      reflection = sheet.host.style.getPropertyValue('--lg-panel-mask');
+    await read('default');
+    factor(root, '0.98');
+    await read('49');
+    factor(root, '1');
+    await read('50');
+    factor(root, '1.02');
+    await read('51');
+    factor(root, 'calc(1 / 2)');
+    await read('half');
+    factor(root, '');
+    document.body.classList.add('sharp');
+    await read('off');
+    factor(g.host, '1');
+    g.set({ blur: 7, bezel: 12 });
+    await read('local');
+    g.set({ blur: 0 });
+    await read('clear');
+    sheet.close('', true);
+    document.body.classList.remove('sharp');
+    await wait();
+    sheet.show();
+    await read('reopened');
+    sheet.close('', true);
+    sheet.destroy();
+    for (const item of glasses) item.destroy();
+    await wait();
+    if (document.querySelector('dialog').children.length || g.host.children.length)
+      throw Error('Sampling nodes survived destroy');
+    return data;
+  });
+  const [base, below, at, above, half, off, local, clear, reopen] = rows;
+  assert.deepEqual(
+    rows.map((r) => r.blur),
+    ['2px', '1.96px', '2px', '2.04px', '1px', '0px', '7px', undefined, undefined]
+  );
+  assert.equal(half.panelBlur, '9px');
+  assert.equal(off.panelBlur, '0px');
+  assert.equal(above.count, at.count);
+  assert.equal(at.button, base.button);
+  assert.equal(above.button, base.button);
+  assert.equal(below.button, off.button);
+  assert.equal(clear.button, off.button);
+  assert.ok(local.button < base.button && base.button < off.button);
+  assert.ok(base.sheet < half.sheet && half.sheet < off.sheet);
+  assert.equal(local.sheet, off.sheet);
+  assert.equal(reopen.sheet, base.sheet);
+  for (const r of rows) {
+    assert.ok(r.mask, r.name + ' changed the reflection');
+    assert.deepEqual(r.extent, base.extent);
+  }
+  console.log(
+    'Live CSS and JS blur',
+    rows.map((r) => [r.name, r.button, r.sheet, r.count])
+  );
+}
+
 function difference([a, b], boxes, dpr) {
   const histogram = new Uint32Array(256);
   let count = 0,
@@ -43,6 +150,8 @@ async function check(browser, width, height, dpr) {
     reducedMotion: 'reduce',
   });
   try {
+    const errors = [];
+    p.on('pageerror', (e) => errors.push(e.message));
     // Intercept this page's module only. Both sides use the production
     // rasterizer and cache. No extra switch in the public library.
     await p.route(url + '/src/optics.js', (route) =>
@@ -122,6 +231,8 @@ async function check(browser, width, height, dpr) {
         if (panel) await p.evaluate(() => sheet.close('', true));
       }
     }
+    if (dpr > 1) await checkLiveScale(p);
+    assert.deepEqual(errors, []);
   } finally {
     await p.close();
   }
@@ -132,6 +243,7 @@ try {
   await browsers(async (browser) => {
     for (const [w, h, dpr] of [
       [424, 830, 1],
+      [424, 830, 1.25],
       [960, 860, 1.5],
       [412, 812, 2],
       [424, 830, 3],

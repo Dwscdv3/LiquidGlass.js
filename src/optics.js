@@ -290,7 +290,7 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
     vh = Math.max(1, Math.round(h * vectorScale));
   const split = vw !== width || vh !== height;
   const pad = style.ray ? Math.round(scale * dropletGuard) : 0;
-  const key = [
+  const shape = [
     pad,
     w,
     h,
@@ -298,8 +298,6 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
     bezel,
     width,
     height,
-    vw,
-    vh,
     held,
     power,
     frosted,
@@ -314,11 +312,24 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
     style.coreStart,
     style.key,
   ].join('/');
+  const key = vw + '/' + vh + '/' + shape;
   const cached = cache.get(key);
   if (cached) {
     cache.delete(key);
     cache.set(key, cached);
-    return cached;
+    return cached.maps;
+  }
+  // A CSS blur change can select a new vector density without changing
+  // a single highlight texel. Look only in the existing bounded LRU,
+  // and leave the maps still in use by other controls immutable.
+  let mask;
+  if (style.vectorScale != null && !style.field) {
+    for (const item of cache.values()) {
+      if (item.shape === shape) {
+        mask = item.maps.mask;
+        break;
+      }
+    }
   }
   const canvas = document.createElement('canvas');
   canvas.width = vw + 2 * pad;
@@ -329,7 +340,7 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
   const displacement = ctx.createImageData(vw, vh);
   // The lens uses a single rim for all three colour channels and all
   // poses. Only encode a mask for the pose that actually displays it.
-  const highlight = style.vectorOnly ? null : ctx.createImageData(width, height);
+  const highlight = style.vectorOnly || mask ? null : ctx.createImageData(width, height);
   const frost = frosted ? ctx.createImageData(width, height) : null;
   const coverage = style.field ? ctx.createImageData(width, height) : null;
   paintMaps(
@@ -355,13 +366,14 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
   }
   ctx.putImageData(displacement, pad, pad);
   const vector = canvas.toDataURL();
-  if (split || (pad && (highlight || frost || coverage))) {
+  if ((split && highlight) || (pad && (highlight || frost || coverage))) {
     canvas.width = width;
     canvas.height = height;
   }
-  if (split) paintMaps(null, highlight.data, width, height, w, h, r, bezel, held, power, null, style);
+  if (split && highlight)
+    paintMaps(null, highlight.data, width, height, w, h, r, bezel, held, power, null, style);
   if (highlight) ctx.putImageData(highlight, 0, 0);
-  const maps = { vector, mask: highlight ? canvas.toDataURL() : '' };
+  const maps = { vector, mask: highlight ? canvas.toDataURL() : (mask ?? '') };
   if (frost) {
     ctx.putImageData(frost, 0, 0);
     maps.frost = canvas.toDataURL();
@@ -372,10 +384,10 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
     // Transitional non-circular outlines are short lived.
     return maps;
   }
-  cache.set(key, maps);
+  cache.set(key, { shape, maps });
   characters += maps.vector.length + maps.mask.length + (maps.frost?.length || 0);
   while (cache.size > 32 || characters > 4000000) {
-    const [id, item] = cache.entries().next().value;
+    const [id, { maps: item }] = cache.entries().next().value;
     cache.delete(id);
     characters -= item.vector.length + item.mask.length + (item.frost?.length || 0);
   }
