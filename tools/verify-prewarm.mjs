@@ -108,7 +108,12 @@ async function verify(browser, key, bundle) {
   assert.equal(await result(), false);
   await check();
   // A container may be attached but still culled while its page is entering.
-  for (const css of ['opacity: 0', 'display: none', 'transform: translateX(-200vw)']) {
+  for (const css of [
+    'opacity: 0',
+    'visibility: hidden',
+    'display: none',
+    'transform: translateX(-200vw)',
+  ]) {
     await p.evaluate((css) => {
       const el = document.createElement('div');
       el.style.cssText = css;
@@ -119,6 +124,30 @@ async function verify(browser, key, bundle) {
     assert.equal(await result(), false, css);
     await check();
   }
+  // A native dialog can close without being removed. Do not complete
+  // the remaining poses in its hidden subtree or suppress a later retry.
+  await p.evaluate(() => {
+    const d = (window.splash = document.createElement('dialog'));
+    d.open = true;
+    document.body.append(d);
+    window.pending = warm({ container: d, theme: 'light' });
+  });
+  await step(160);
+  assert.equal(await p.evaluate(() => !!splash.querySelector('[inert]')), true);
+  await p.evaluate(() => splash.close());
+  await step(80);
+  assert.equal(await result(), false);
+  assert.equal(await p.evaluate(() => splash.children.length), 0);
+  await p.evaluate(() => splash.remove());
+  await check();
+  // A material change while sampling must not mark the old profile complete.
+  await start();
+  await step(96);
+  await p.evaluate(() => loader.style.setProperty('--lg-blur-scale', '0.75'));
+  await step(832);
+  assert.equal(await result(), false);
+  await p.evaluate(() => loader.style.removeProperty('--lg-blur-scale'));
+  await check();
   // Removing the scratch host, e.g. in a renderer reconciliation, must
   // invalidate the attempt and allow an actual retry on the same profile.
   await start();

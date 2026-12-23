@@ -181,6 +181,34 @@ let active;
 const done = new Set();
 let profile;
 
+function profileKey(container, appearance) {
+  return [
+    appearance,
+    devicePixelRatio,
+    container.currentCSSZoom,
+    scaleOf(container),
+    getComputedStyle(container).getPropertyValue('--lg-blur-scale'),
+  ].join('/');
+}
+
+// Closing a dialog can leave it connected. Recheck between poses, before
+// measuring the transition or remembering work that Chromium could cull.
+function visible(node) {
+  const bounds = node.getBoundingClientRect();
+  const style = getComputedStyle(node);
+  return (
+    bounds.width > 0 &&
+    bounds.height > 0 &&
+    bounds.right > 0 &&
+    bounds.bottom > 0 &&
+    bounds.top < innerHeight &&
+    bounds.left < innerWidth &&
+    style.visibility === 'visible' &&
+    style.maskImage !== 'none' &&
+    node.checkVisibility?.({ opacityProperty: true, contentVisibilityAuto: true }) !== false
+  );
+}
+
 // Chromium culls opacity:0 and offscreen surfaces. A transparent mask lets
 // it draw an isolated, in-viewport backdrop even over an opaque loader.
 // This is only a hint. The compositor can skip frames or evict pipelines.
@@ -213,30 +241,26 @@ export async function prewarmGlass({
   for (const event of ['pagehide', 'pointerdown', 'keydown', 'wheel'])
     window.addEventListener(event, stop, listen);
   let finish, node;
-  const paint = () =>
-    Promise.race([
+  const paint = async () => {
+    const painted = await Promise.race([
       cancelled,
       new Promise((resolve) => {
         const next = () => {
-          raf = requestAnimationFrame(() =>
-            resolve(container.isConnected && (!node || node.parentNode === container))
-          );
+          raf = requestAnimationFrame(() => resolve(true));
         };
         raf = requestAnimationFrame(next);
       }),
     ]);
+    return (
+      painted && container.isConnected && (!node || (node.parentNode === container && visible(node)))
+    );
+  };
   try {
     // Share completed work and serialize simultaneous callers. Each caller
     // can still stop waiting immediately using its own signal.
     while (active) if (!(await Promise.race([cancelled, active]))) return false;
     const appearance = resolveTheme(container, theme);
-    const key = [
-      appearance,
-      devicePixelRatio,
-      container.currentCSSZoom,
-      scaleOf(container),
-      getComputedStyle(container).getPropertyValue('--lg-blur-scale'),
-    ].join('/');
+    const key = profileKey(container, appearance);
     const missing = wanted.filter((s) => key !== profile || !done.has(s));
     if (!missing.length) return true;
     active = new Promise((resolve) => (finish = () => resolve(true)));
@@ -246,30 +270,17 @@ export async function prewarmGlass({
     node.inert = true;
     node.setAttribute('aria-hidden', 'true');
     node.style.cssText =
-      'all:initial;direction:ltr;position:fixed;z-index:2147483647;left:0;top:0;width:288px;height:354px;contain:strict;isolation:isolate;pointer-events:none;overflow:hidden;background:#12345b';
+      'all:initial;visibility:inherit;direction:ltr;position:fixed;z-index:2147483647;left:0;top:0;width:288px;height:354px;contain:strict;isolation:isolate;pointer-events:none;overflow:hidden;background:#12345b';
     node.style.setProperty('mask-image', veil, 'important');
     const root = node.attachShadow({ mode: 'closed' });
     container.append(node);
-    const bounds = node.getBoundingClientRect();
-    const style = getComputedStyle(node);
-    if (
-      !bounds.width ||
-      !bounds.height ||
-      bounds.right <= 0 ||
-      bounds.bottom <= 0 ||
-      bounds.top >= innerHeight ||
-      bounds.left >= innerWidth ||
-      style.visibility !== 'visible' ||
-      style.maskImage === 'none' ||
-      node.checkVisibility?.({ opacityProperty: true, contentVisibilityAuto: true }) === false
-    )
-      return false;
+    if (!visible(node)) return false;
     for (const _ of sample(root, appearance, missing.includes('menu'), missing.includes('sheet'))) {
       if (!(await paint())) return false;
     }
     // Allow one more paint after teardown. In particular, the release
     // gradient can still be queued when its two callbacks have run.
-    if (!(await paint())) return false;
+    if (!(await paint()) || key !== profileKey(container, resolveTheme(container, theme))) return false;
     if (key !== profile) {
       profile = key;
       done.clear();
