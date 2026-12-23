@@ -51,6 +51,18 @@ test('menu trace separates presentation from callbacks and merges parallel shade
   const row = summarizeMenuTrace(events, 'cold');
   assert.deepEqual([row.firstMs, row.gapMs, row.rAFms, row.drawMs], [20, 60, 52, 2]);
   assert.deepEqual([row.inputToRestMs, row.waitMs, row.waitFXCms], [71, 60, 43]);
+  assert.equal(row.drawCpuMs, null);
+  assert.equal(row.drawFXCms, 2);
+  const cpu = summarizeMenuTrace(
+    [
+      ...events,
+      { ...mark('glass-draw-end', 150), tts: 18290 },
+      { ...mark('glass-draw-begin', 122), tts: 17000 },
+    ],
+    'cold'
+  );
+  assert.deepEqual(cpu.intervals.slowestDraw, [22, 50]);
+  assert.deepEqual([cpu.drawMs, cpu.drawCpuMs, cpu.drawFXCms], [28, 1.29, 14]);
   assert.deepEqual([row.mainMs, row.gpuMs, row.flushMs, row.renderMs], [12, 66, 63, null]);
   assert.deepEqual([row.fxc, row.firstFXCms, row.gapFXCms], [4, 16, 43]);
   assert.deepEqual(row.intervals.displayGap, [20, 80]);

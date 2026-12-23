@@ -362,6 +362,8 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_TRACE="1"; $env:GLASS_BENCH_INPUT="cl
 
 `waitMs` 从按下或直接调用开始，统计直到最后一次呈现的最长等待，计入首个呈现前的时间，保留跨越 `open()` 的间隔。停稳后额外等待的回调没有新呈现时不计入。`waitFXCms` 是这个间隔内 FXC 编译覆盖时间的并集。`inputToRestMs` 到 JS 动画停稳为止，包含自动点击时手动指定的按住时间，不能当成屏幕上最后一帧的时间。
 
+最长一次 `draw()` 同时记录墙钟 `drawMs`、同一线程前后标记的 CPU 时钟差 `drawCpuMs` 和编译覆盖时间 `drawFXCms`。没有线程时钟时保留空值。曾观察到 Chrome 一次绘制跨度为 279.273 ms，主线程实际 CPU 仅 6.558 ms。高并发编译期间调度或同步等待都可能扩大差值，这段跟踪没有证实 JS 计算、某个 Canvas 操作或某次提交独占了整段时间。
+
 下面是短菜单调整前的中位数。Chrome 159.0.8154.108，Edge 159.0.4402.78，Windows 无头，RTX 4060 Laptop，GraphiteDawnD3D11，时长单位 ms。每种操作独立测三轮，各列单独取中位数。
 
 | 首次展开 | 首个呈现 | 最长呈现间隔 | 此间 FXC 并集 | 主线程最长任务 | 到停稳 |

@@ -41,6 +41,14 @@ export function summarizeMenuTrace(events, pass, { timing = false } = {}) {
   const draws = frameTimes(events, 'glass-draw-begin', start, rest);
   const ends = frameTimes(events, 'glass-draw-end', start, rest);
   assert(draws.length && ends.length === draws.length, 'Missing draw marks');
+  const durations = draws.map((t, i) => ends[i] - t);
+  const draw = durations.indexOf(Math.max(...durations));
+  // tts is the CPU clock of the emitting thread. A draw that spans a
+  // compiler burst can have a large wall time but very little CPU time.
+  const threadTime = (name, ts) =>
+    events.find((e) => e.ts === ts && e.pid === pid && e.tid === tid && e.name === name)?.tts;
+  const beginCPU = threadTime('glass-draw-begin', draws[draw]);
+  const endCPU = threadTime('glass-draw-end', ends[draw]);
   const stats = {
     pass,
     ...(down != null && { pressMs: ms(start - down) }),
@@ -51,7 +59,8 @@ export function summarizeMenuTrace(events, pass, { timing = false } = {}) {
     firstMs: offset(displays[0]),
     gapMs: ms(b - a),
     rAFms: ms(d - c),
-    drawMs: ms(Math.max(...draws.map((v, i) => ends[i] - v))),
+    drawMs: ms(durations[draw]),
+    drawCpuMs: Number.isFinite(beginCPU) && endCPU >= beginCPU ? ms(endCPU - beginCPU) : null,
   };
   const intervals = {
     presented: displays.map(offset),
@@ -59,6 +68,7 @@ export function summarizeMenuTrace(events, pass, { timing = false } = {}) {
     displayGap: [offset(a), offset(b)],
     inputGap: [offset(gapStart), offset(gapEnd)],
     callbackGap: [offset(c), offset(d)],
+    slowestDraw: [offset(draws[draw]), offset(ends[draw])],
   };
   if (timing) return { ...stats, intervals };
   const threads = new Map(
@@ -115,6 +125,7 @@ export function summarizeMenuTrace(events, pass, { timing = false } = {}) {
     ...stats,
     ...(down != null && { pressFXCms: coveredMs(shader, down, start) }),
     waitFXCms: coveredMs(shader, gapStart, gapEnd),
+    drawFXCms: coveredMs(shader, draws[draw], ends[draw]),
     mainMs: main?.wallMs ?? null,
     gpuMs: gpu?.wallMs ?? null,
     flushMs: raster?.wallMs ?? null,
