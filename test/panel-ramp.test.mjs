@@ -54,16 +54,21 @@ function at(stops, x) {
   return left + ((right - left) * (x - a)) / (b - a);
 }
 
-test('SDR rails and fills keep eight stops and track the original press and release', () => {
+test('SDR panels and controls keep eight stops and track the original press and release', (t) => {
+  // For a square-cornered panel pressed at (12,18) the wave travels to
+  // (160,60). Controls use their own release law regardless of reach.
+  globalThis.getComputedStyle = () => ({ borderTopLeftRadius: '0px' });
+  t.after(() => delete globalThis.getComputedStyle);
   for (const dark of [false, true])
-    for (const kind of ['rail', 'fill', 'button']) {
+    for (const kind of ['panel', 'rail', 'fill', 'button']) {
       const { light, css } = fixture(kind, dark);
-      const gain = kind === 'rail' ? 1 : dark ? 0.15 : 0.32;
-      const opacity = kind === 'rail' ? (dark ? 0.087 : 0.32) : 1;
+      const fill = kind === 'fill' || kind === 'button';
+      const gain = fill ? (dark ? 0.15 : 0.32) : 1;
+      const opacity = fill ? 1 : dark ? 0.087 : 0.32;
       for (const spread of [0, 0.2, 0.5, 0.75, 0.903, 1])
         for (const ms of [0, 16, 80, 144, 192, 240, 288]) {
           light.paint(12, 18, spread, ms, 1);
-          const p = panelProfile(90, 180, spread, ms, 1, 0, true);
+          const p = panelProfile(90, 180, spread, ms, 1, Math.hypot(148, 42), kind !== 'panel');
           const actual = parse(css.get('--lg-spot-mask'), p.width, kind === 'button');
           const before = original.map((x) => [x, +(gain * p.at((x / 100) * p.width)).toFixed(4)]);
           assert.equal(actual.length, 8);
@@ -78,21 +83,21 @@ test('SDR rails and fills keep eight stops and track the original press and rele
     }
 });
 
-test('panels, HDR controls and extended ink retain the full gradient', () => {
-  for (const [kind, dark, hdr] of [
-    ['panel', false, false],
-    ['panel', true, true],
-    ['rail', false, true],
-    ['button', true, true],
+test('HDR panels, controls and extended ink retain the full gradient', () => {
+  for (const [kind, dark] of [
+    ['panel', false],
+    ['panel', true],
+    ['rail', false],
+    ['button', true],
   ]) {
-    const { light, css } = fixture(kind, dark, hdr);
+    const { light, css } = fixture(kind, dark, true);
     light.paint(12, 18, 0.5, 0, 1);
     const material = parse(css.get('--lg-spot-mask'), 135, kind === 'button');
     assert.deepEqual(
       material.map(([x]) => x),
       original
     );
-    if (dark && hdr) {
+    if (dark) {
       const ink = parse(css.get('--lg-ink-field'), 135);
       assert.deepEqual(
         ink.map(([x]) => x),

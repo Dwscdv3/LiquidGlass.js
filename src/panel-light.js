@@ -11,9 +11,10 @@ import { white4x } from './white.js';
 // or DPR term. The radius describes the bright core, not a cutoff.
 const fullStops = [0, 0.18, 0.36, 0.55, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.3, 2.65, 3.1, 3.6, 4.2];
 // Fit the 15-stop material over the full drag range. Release only scales
-// the radius and intensity. Include both the centre and transparent end
-// in Graphite's eight stops to avoid a separate buffer gradient.
-const controlStops = [0, 0.28, 0.64, 1.64, 2.08, 2.51, 3.22, 4.2];
+// the radius and intensity for both panels and controls. Include both
+// endpoints in Graphite's eight stops. A ninth can force a buffer-backed
+// shader compilation on the first touch of a large scrolling sheet.
+const sdrStops = [0, 0.28, 0.64, 1.64, 2.08, 2.51, 3.22, 4.2];
 const gaussian = (x) => Math.exp(-0.5 * x * x);
 const valid = (v, fallback) => (Number.isFinite(v) && v > 0 ? v : fallback);
 
@@ -222,7 +223,7 @@ export class PanelLight {
     const gain = this.control && node.dataset.lgPulse === 'fill' ? (dark ? 0.15 : 0.32) : 1;
     // Ordinary buttons darken on contact. Keep the release wave subtractive as well.
     const shade = this.control && node.dataset.lgPulse === 'fill' && node.matches('button');
-    const stops = this.control && !hdr ? controlStops : fullStops;
+    const stops = hdr ? fullStops : sdrStops;
     node.style.setProperty(
       '--lg-spot-mask',
       radial(px, py, profile.width, ramp(profile, stops, false, gain, shade))
