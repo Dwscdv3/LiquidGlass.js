@@ -32,6 +32,33 @@ export function frameTimes(events, event, start, end) {
     .sort((a, b) => a - b);
 }
 
+// Retain silence at both boundaries: a shader compile can occupy most
+// of a short window before the first two presentations even arrive.
+// Only complete intervals belong in the distribution of frame times.
+export function displayWindow(events, start, end) {
+  const times = frameTimes(events, 'Display::FrameDisplayed', start, end).filter((t) => t < end);
+  const gaps = [];
+  let gapStart = start,
+    gapEnd = times[0] ?? end;
+  for (let i = 0; i < times.length; i++) {
+    const next = times[i + 1] ?? end;
+    if (next - times[i] > gapEnd - gapStart) {
+      gapStart = times[i];
+      gapEnd = next;
+    }
+    if (i + 1 < times.length) gaps.push(next - times[i]);
+  }
+  gaps.sort((a, b) => a - b);
+  return {
+    frames: times.length,
+    fps: (times.length * 1e6) / (end - start),
+    p95ms: gaps.length ? gaps[Math.ceil(0.95 * gaps.length) - 1] / 1000 : null,
+    maxMs: (gapEnd - gapStart) / 1000,
+    gapStart,
+    gapEnd,
+  };
+}
+
 // Shader compiles often run on several workers in parallel. Intersect the
 // union with the window once, never sum workers to explain a display gap.
 export function coveredMs(sorted, start, end) {

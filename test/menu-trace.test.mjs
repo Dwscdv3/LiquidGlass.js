@@ -1,6 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { summarizeMenuTrace } from '../tools/menu-trace.mjs';
+import { displayWindow } from '../tools/compositor-trace.mjs';
+
+test('display rate and maximum gap include stalls at either edge of the sample', () => {
+  const events = [600, 700, 620, 580, 560, 640, 0].map((t) => ({
+    name: 'Display::FrameDisplayed',
+    ts: t * 1000,
+    ph: 'I',
+  }));
+  // [100, 700) ms has a 460 ms wait and then five presentations.
+  const window = displayWindow(events, 100000, 700000);
+  assert.equal(window.frames, 5);
+  assert.equal(window.fps, 5 / 0.6);
+  assert.equal(window.p95ms, 20);
+  assert.deepEqual([window.gapStart, window.gapEnd, window.maxMs], [100000, 560000, 460]);
+  const tail = displayWindow(events, 560000, 950000);
+  assert.deepEqual([tail.gapStart, tail.gapEnd, tail.maxMs, tail.p95ms], [700000, 950000, 250, 60]);
+  const empty = displayWindow(events, 100000, 500000);
+  assert.deepEqual([empty.fps, empty.maxMs, empty.p95ms], [0, 400, null]);
+});
 
 test('menu trace separates presentation from callbacks and merges parallel shader intervals', () => {
   const mark = (name, t) => ({ name, pid: 10, tid: 1, ts: t * 1000, ph: 'I' });

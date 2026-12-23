@@ -4,7 +4,13 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { browsers } from './browsers.mjs';
 import { serve } from './serve.mjs';
-import { startTrace, finishTrace, frameTimes, shaderCompiles, coveredMs } from './compositor-trace.mjs';
+import {
+  startTrace,
+  finishTrace,
+  displayWindow,
+  shaderCompiles,
+  coveredMs,
+} from './compositor-trace.mjs';
 
 const base = process.env.GLASS_BENCH_BASE;
 const rounds = Number(process.env.GLASS_BENCH_RUNS ?? 3);
@@ -31,30 +37,27 @@ function stats(events, phase) {
   const opening = phase === 'slide' || phase === 'overlap';
   const start = opening ? mark('slide') + (phase === 'overlap' ? 200000 : 0) : mark(phase) + 150000;
   const end = opening ? mark('slide') + 800000 : mark(phase + '-end') - 150000;
-  const times = frameTimes(events, 'Display::FrameDisplayed', start, end);
-  assert(times.length >= 3, 'Missing display events for ' + phase);
-  const gaps = times.slice(1).map((v, i) => (v - times[i]) / 1000);
+  const { frames, fps, p95ms, maxMs, gapStart, gapEnd } = displayWindow(events, start, end);
   if (profile) {
-    const index = gaps.indexOf(Math.max(...gaps));
-    const startGap = times[index],
-      endGap = times[index + 1];
     const shaders = shaderCompiles(events, start, end);
-    const within = shaders.filter((e) => e.ts < endGap && e.ts + e.dur > startGap);
+    const within = shaders.filter((e) => e.ts < gapEnd && e.ts + e.dur > gapStart);
     console.log('Longest gap', phase, {
-      startMs: round((startGap - start) / 1000),
-      durationMs: round((endGap - startGap) / 1000),
+      startMs: round((gapStart - start) / 1000),
+      durationMs: round(maxMs),
+      clipped: gapStart === start || gapEnd === end,
       phaseFXC: shaders.length,
-      gapFXCms: coveredMs(within, startGap, endGap),
+      phaseFXCms: coveredMs(shaders, start, end),
+      gapFXCms: coveredMs(within, gapStart, gapEnd),
       labels: [...new Set(within.map((e) => e.label))],
     });
   }
-  gaps.sort((a, b) => a - b);
+  assert(p95ms != null, 'Too few display events for ' + phase + ': ' + frames);
   return {
     phase,
-    frames: times.length,
-    fps: round(((times.length - 1) * 1e6) / (times.at(-1) - times[0])),
-    p95ms: round(gaps[Math.ceil(0.95 * gaps.length) - 1]),
-    maxMs: round(gaps.at(-1)),
+    frames,
+    fps: round(fps),
+    p95ms: round(p95ms),
+    maxMs: round(maxMs),
     ...(phase === 'overlap' && { firstScrollMs: round((mark('scrolled') - mark('slide')) / 1000) }),
   };
 }
