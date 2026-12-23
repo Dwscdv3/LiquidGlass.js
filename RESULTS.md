@@ -244,6 +244,14 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_BASE="a1cc5bd"; $env:GLASS_BENCH_RUNS
 pwsh -NoProfile -Command '$env:GLASS_BENCH_NATIVE="1"; $env:GLASS_BENCH_OVERLAP="1"; $env:GLASS_BENCH_TRACE="1"; $env:GLASS_BENCH_NAME="entry"; $env:GLASS_BENCH_RUNS="4"; node tools/benchmark-sheet-scroll.mjs chrome edge'
 ```
 
+#### 滚动露出的开关
+
+通过上面的跟踪发现，滚动后数百毫秒也可能遇到 `D24_S8 x4->1`、`AnalyticRRectRenderStep` 和 `AnalyticClip` 组合下的线性渐变。单独在同一份长表单中对 `#sheet-edit .lg-switch .lg-knob > svg + span` 改样式，强制浏览器进程和页面均为 150%，每个变体使用全新 Edge 进程，检查整次滚动。原四个色标触发的 `LinearGradient4` 像素着色器编译为 188 ms。改为六个色标后变成 `LinearGradient8`，编译 202 ms。仅清除背景图后，该渐变管线消失，`SolidColor` 仍在。编译发生在滚动内容重新栅格化时，时间不固定，可能晚于上面的 600 ms 统计窗口。
+
+静止时[开关](src/controls.js)的实心滑块盖住大部分透镜，保留内阴影并将其下方的渐变暂换为 `#ffffff0f`，开始抬起就恢复原渐变。Chrome 和 Edge 各一轮预热和三轮再次滑入的完整跟踪中，均未再看到上述圆角线性渐变。两边预热仍分别有 166.9 和 218.0 ms 的等待。这个调整可能把部分绘制工作移到首次实际操作开关时。
+
+[开关像素对照](tools/verify-lenses.mjs)保留同一帧内两份相同的落稳姿态，横向间隔 128 CSS px。DPR 1、1.25、1.5、1.75、2 下，Chrome、Edge 对照原渐变的单组平均差最高 0.109，P99 最高 4，最大 6，均按每像素三个通道中最大的绝对差计算。跨帧观察到过同一渐变自己与自己相差 50 的情况。移除整个光学层或去掉裁切都会改变轮廓，未采用。滑杆保留自己的底层渐变。
+
 ### 模糊与采样
 
 背景模糊和折射位移图各有一套采样过程。模糊由浏览器处理。位移图由库生成，屏幕上相邻两点的位移越接近，或背后的颜色变化越平缓，降低位移图精度的误差通常越小。仅凭面积无法区分一块清晰的放大镜与一块磨砂面板。

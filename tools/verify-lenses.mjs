@@ -3,6 +3,7 @@ import { browsers } from './browsers.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { PNG } from 'pngjs';
+import { difference as rgbDifference } from './rgb-difference.mjs';
 const { server, url } = await serve();
 await mkdir('.test-output', { recursive: true });
 function difference(a, b, clip = 0.5) {
@@ -144,6 +145,53 @@ async function checkOutline(page, key, dpr, name, screenshot) {
   }
   return { capError: +capError.toFixed(2), spill: +spill.toFixed(2), recess: +recess.toFixed(2) };
 }
+// At fractional DPR a later compositor tile can round even the identical
+// control differently. Put both copies in one frame, separated by an
+// integral number of device pixels at every tested scale.
+async function idleSwitch(p, prefix, dpr, gradient) {
+  const spacing = 128;
+  const clip = await p.evaluate(
+    ({ spacing, gradient }) => {
+      const { shell, thumb, lens } = lenses.switch;
+      const holder = document.createElement('div');
+      holder.id = 'idle-comparison';
+      holder.style.cssText = 'position:fixed;inset:0;z-index:10;pointer-events:none;background:white';
+      const { x, y } = shell.getBoundingClientRect();
+      const index = [...thumb.children].indexOf(lens.pane);
+      for (const dx of [0, spacing]) {
+        const item = shell.cloneNode(true);
+        Object.assign(item.style, { position: 'absolute', left: x + dx + 'px', top: y + 'px' });
+        const knob = item.querySelector('.lg-knob');
+        if (dx) knob.children[index].style.background = gradient;
+        item.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+        holder.append(item);
+      }
+      document.body.append(holder);
+      const [a, b] = [...holder.querySelectorAll('.lg-knob')].map((el) => el.getBoundingClientRect());
+      if (!a.width || b.x - a.x !== spacing || a.y !== b.y) throw Error('Unaligned switch comparison');
+      return {
+        x: Math.floor(a.x / 4) * 4 - 4,
+        y: Math.floor(a.y / 4) * 4 - 4,
+        width: spacing + Math.ceil(a.width / 4) * 4 + 12,
+        height: Math.ceil(a.height / 4) * 4 + 12,
+      };
+    },
+    { spacing, gradient }
+  );
+  const pair = PNG.sync.read(await p.screenshot({ clip, path: prefix + '-switch-idle.png' }));
+  await p.locator('#idle-comparison').evaluate((el) => el.remove());
+  const crop = (dx) => {
+    const out = new PNG({ width: pair.width - spacing * dpr, height: pair.height });
+    PNG.bitblt(pair, out, dx, 0, out.width, out.height, 0, 0);
+    return out.data;
+  };
+  const before = crop(spacing * dpr);
+  assert(
+    before.some((n) => n < 60),
+    'Missing switch track'
+  );
+  return rgbDifference(crop(0), before);
+}
 async function check(browser, key, dpr) {
   const p = await browser.newPage({
     viewport: { width: 560, height: 780 },
@@ -199,11 +247,16 @@ async function check(browser, key, dpr) {
     const restingFilter = () =>
       p.evaluate((id) => getComputedStyle(lenses[id].lens.pane).backdropFilter, name);
     if (thumb) assert.equal(await restingFilter(), 'none', name + ' idle');
+    const switchGloss = () =>
+      p.evaluate(() => getComputedStyle(lenses.switch.lens.pane).backgroundImage);
+    if (name === 'switch') assert.equal(await switchGloss(), 'none', 'idle switch gradient');
     const b = await p.locator(trigger).boundingBox();
     await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await p.mouse.down();
     await p.clock.runFor(1800);
     assert(await p.evaluate((name) => !lenses[name].frame && !lenses[name].raf, name));
+    const gloss = name === 'switch' && (await switchGloss());
+    if (name === 'switch') assert.match(gloss, /^linear-gradient/);
     const baseline = await screenshot(selector, name, 10);
     const pane = await p.evaluate((id) => {
       const lens = lenses[id];
@@ -287,6 +340,11 @@ async function check(browser, key, dpr) {
     if (thumb) {
       await p.clock.runFor(1000);
       assert.equal(await restingFilter(), 'none', name + ' after release');
+    }
+    if (name === 'switch') {
+      assert.equal(await switchGloss(), 'none', 'settled switch gradient');
+      diff.idle = await idleSwitch(p, prefix, dpr, gloss);
+      assert(diff.idle.max <= 6 && diff.idle.mean < 0.2, JSON.stringify(diff.idle));
     }
   }
   for (const name of ['segment', 'tabs']) {

@@ -47,6 +47,9 @@ export function wrap(instance, cls) {
   return shell;
 }
 
+const switchGloss = 'linear-gradient(160deg,#17273e0f,transparent 48%,#ffffff0b 68%,#ffffff38)';
+const switchBacking = '#ffffff0f';
+
 // Keep the browser's value model, keyboard, label and form submission.
 // The overlaid thumb changes from an opaque pill into a refracting lens.
 class GlassTrack extends Enhancement {
@@ -67,7 +70,7 @@ class GlassTrack extends Enhancement {
     this.lens = makeBackdrop(this.thumb, true);
     const pane = this.lens.pane.style;
     pane.background = isSwitch
-      ? 'linear-gradient(160deg,#17273e0f,transparent 48%,#ffffff0b 68%,#ffffff38)'
+      ? switchBacking
       : 'linear-gradient(165deg,#ffffff0d,#ffffff1a 55%,#ffffff14)';
     pane.boxShadow = isSwitch
       ? 'inset 1px 1px 1px #15305732,inset 1px 4px 9px #10234020,inset -1px -1px 1px #fff8'
@@ -81,6 +84,7 @@ class GlassTrack extends Enhancement {
     this.lift = new Spring();
     this.droplet = new Droplet();
     if (isSwitch) {
+      this.raised = false;
       this.tint = new SwitchTint(input.checked);
       this.pulse = element('span', 'lg-switch-pulse');
       this.track.append(this.pulse);
@@ -290,6 +294,13 @@ class GlassTrack extends Enhancement {
         : this.staticFilter;
     this.light.paint(this.isSwitch ? p * 0.6 : 0, this.media.matches, 1.8);
     if (this.isSwitch) {
+      // A newly exposed switch can compile an expensive clipped gradient
+      // during scrolling. Only the antialiased edge shows through at rest.
+      // Keep its inset shadows and restore the gradient as soon as it lifts.
+      if (this.raised !== !!p) {
+        this.raised = !!p;
+        this.lens.pane.style.background = p ? switchGloss : switchBacking;
+      }
       this.fill.style.opacity = clamp(this.tint.x, 0, 1);
       this.pulse.style.opacity = 0.21 * this.tint.pulse;
     } else this.fill.style.width = 100 * sliderFill(this.position.x, this.distance, this.cap) + '%';
