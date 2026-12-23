@@ -1,4 +1,4 @@
-import { sampleField, clamp, bend, rimSample, writeVector } from './optics.js';
+import { sampleField, clamp, bend, rimSample, neutralRimLimit, writeVector } from './optics.js';
 import { cornerGeometry } from './contour.js';
 
 // Signed distance is positive inside. At the midpoint of a gap g the
@@ -189,9 +189,7 @@ export function paintFusion(
       : 0;
   const neck = { width: spacing, slope: 0 };
   const rows = mirror ? Math.ceil(height / 2) : height;
-  // A dark button's Gaussian rounds to zero by d = 2 even at its
-  // brightest. Account for the deepest inward AA offset of rimSample.
-  const rimLimit = dark ? Math.min(13, 2 * rimScale + 0.81 * rimAA) : 13;
+  const rimLimit = dark ? Math.min(13, neutralRimLimit(rimScale, rimAA)) : 13;
   const span = flatSpan(contours, width, w, h, spacing);
   const bytes = span && [coverage, reflection, displacement];
   const planes =

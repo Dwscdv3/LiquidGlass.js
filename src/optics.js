@@ -75,6 +75,11 @@ export function rimSample(d, nx, ny, dark, panel, crest, scale, aa) {
   return 0.5 * (rim(a, nx, ny, dark, panel, crest) + rim(b, nx, ny, dark, panel, crest));
 }
 
+// Beyond d=2 both neutral Gaussians round to zero even at peak facing.
+// Include the innermost AA sample. The SDR halo and droplet use different
+// falloffs, so this bound only applies to the neutral button/panel rim.
+export const neutralRimLimit = (scale, aa) => 2 * scale + 0.81 * aa;
+
 // Keep every channel on the same side of the silhouette. Sampling outside
 // the outermost texel can mirror a switch's green track into a second line.
 // The positive slope of t - displacement keeps the image single valued.
@@ -134,6 +139,20 @@ export function paintMaps(
   const span = style.ray ? Math.max(w, h) : Math.max(r, bezel, 14, pull ? (style.depth ?? 16.25) : 0);
   const cols = field ? width : Math.min(Math.ceil(width / 2), Math.ceil((span * width) / w) + 1);
   const rows = field ? height : Math.min(Math.ceil(height / 2), Math.ceil((span * height) / h) + 1);
+  // On the upper-left quadrant a superellipse has gradient proportional
+  // to (-ax^(p-1), -ay^(p-1)). Cache the two x powers per column; the y
+  // powers are constant over a scanline. Straight edges and the medial
+  // axis still use sampleField's tie-breaks, as do freeform contours.
+  const terms =
+    !field && !style.ray && power > 2 && r <= Math.min(w, h) / 2 ? new Float64Array(cols * 2) : null;
+  if (terms) {
+    for (let x = 0; x < cols; x++) {
+      const px = ((x + 0.5) * w) / width;
+      const ax = Math.max(0, Math.abs(px - w / 2) - w / 2 + r);
+      terms[2 * x] = ax ** power;
+      terms[2 * x + 1] = ax ** (power - 1);
+    }
+  }
   const vector32 = map && new Uint32Array(map.buffer, map.byteOffset, width * height);
   const mask32 = mask && new Uint32Array(mask.buffer, mask.byteOffset, width * height);
   const frost32 = frost && new Uint32Array(frost.buffer, frost.byteOffset, width * height);
@@ -148,8 +167,10 @@ export function paintMaps(
     if (mask) mask[i + 3] = gloss;
     if (frost) frost[i + 3] = blur;
   }
+  const rimLimit =
+    neutralRim && !held && !style.droplet ? neutralRimLimit(rimScale, rimAA) : 14 * rimScale;
   function light(d, nx, ny, alpha) {
-    if (!mask || d >= 14 * rimScale) return 0;
+    if (!mask || d >= rimLimit) return 0;
     if (style.droplet) {
       // A continuous crest around the ends, with less light at the
       // shoulders. The original top/bottom-only mask lost the end caps.
@@ -173,18 +194,31 @@ export function paintMaps(
   }
   for (let y = 0; y < rows; y++) {
     const py = ((y + 0.5) * h) / height;
+    const ay = terms ? Math.max(0, Math.abs(py - h / 2) - h / 2 + r) : 0;
+    const yp = ay && ay ** power,
+      gy = ay && ay ** (power - 1);
     const row = y * width,
       other = (height - 1 - y) * width;
     for (let x = 0; x < cols; x++) {
       const px = ((x + 0.5) * w) / width;
-      const { d, nx, ny } = field ? field(px, py) : sampleField(out, px, py, w, h, r, power);
+      let d, nx, ny;
+      if (yp && terms[2 * x]) {
+        const sum = terms[2 * x] + yp,
+          norm = sum ** (1 / power);
+        const gx = terms[2 * x + 1],
+          inv = 1 / Math.sqrt(gx * gx + gy * gy);
+        // Restore norm^(p-1) for the distance; it cancels for unit normals.
+        d = (((r - norm) * sum) / norm) * inv;
+        nx = -gx * inv;
+        ny = -gy * inv;
+      } else ({ d, nx, ny } = field ? field(px, py) : sampleField(out, px, py, w, h, r, power));
       const alpha = coverage ? clamp(0.5 + (d * width) / w, 0, 1) : 1;
       if (coverage) coverage[(row + x) * 4 + 3] = Math.round(255 * alpha);
       let dx, dy;
       if (!map) {
         // Only the high-resolution reflection is needed on this pass.
         // ImageData starts clear, including the flat interior.
-        if (d >= 14 * rimScale) continue;
+        if (d >= rimLimit) continue;
         dx = dy = 0;
       } else if (style.ray) {
         style.ray(out, px, py, d, nx, ny);

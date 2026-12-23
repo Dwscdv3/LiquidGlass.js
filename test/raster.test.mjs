@@ -118,6 +118,40 @@ test('Mirrored corners and straight sides match the full vector, rim and frost r
       }
   }
 });
+test('axis powers match direct per-texel evaluation during a partial menu handoff', () => {
+  for (const [w, h, r, scale] of [
+    [165, 157, 30, 1],
+    [221.5, 104, 32.5, 1.25],
+    [186, 266, 34, 0.82],
+    [42, 39, 12.5, 2],
+  ]) {
+    const { span, power } = cornerGeometry(w, h, r);
+    const width = Math.round(w * scale),
+      height = Math.round(h * scale);
+    const draw = (field) => {
+      const plane = () => new Uint8ClampedArray(width * height * 4);
+      const vector = plane(),
+        mask = plane(),
+        frost = plane();
+      paintMaps(vector, mask, width, height, w, h, span, 17, false, power, frost, {
+        field,
+        neutralRim: true,
+        pull: 0.58,
+        rimScale: 1.375,
+        rimAA: 0.75,
+      });
+      return [vector, mask, frost];
+    };
+    const reference = draw((x, y) => fieldAt(x, y, w, h, span, power));
+    draw().forEach((plane, i) =>
+      assert(
+        plane.every((v, j) => v === reference[i][j]),
+        'Plane ' + i + ' at ' + scale
+      )
+    );
+  }
+});
+
 test('Diagonal pull transforms the boundary and keeps its gradient perpendicular', () => {
   const radius = 28;
   for (const [dx, dy] of [

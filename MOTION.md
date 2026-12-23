@@ -201,6 +201,8 @@ const scaleY = heldScale - delta;
 
 支持 [CSS corner-shape](https://developer.chrome.com/release-notes/139) 时，剪裁采用 `superellipse(log₂ n)`。位移、轮廓亮边、受光遮罩和可选 GPU 路径采用同一组跨度与指数。对隐式曲线取归一化梯度近似法向和边界距离。缺少此属性时轮廓与光学一起回退。半径取宿主左上角的单一名义值，非对称边角还原有限。材质实验室中选择“连续曲线”，再点“放大对照”可以查看圆弧叠图。
 
+[对称贴图](src/optics.js)计算左上象限时，按列复用横向坐标的 n 次幂和 n−1 次幂，纵向只需每行算一次。归一化法线时可约去两轴共同的因子，但换算边界距离时必须补回，否则斜角处的折射深度和亮边宽度都会变。直边、中轴、箭头与回收水滴沿用逐点求值。[栅格回归](test/raster.test.mjs)对比按钮向菜单过渡时的位移、高光和磨砂三个通道。[融合回归](test/fusion-raster.test.mjs)另查按压变形、竖向胶囊和斜切矩阵。
+
 [SwiftUI 分合演示](https://developer.apple.com/videos/play/wwdc2025/323/?time=1242)、[UIKit 融合距离](https://developer.apple.com/videos/play/wwdc2025/284/?time=1455)以及[自定义玻璃容器](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views)用于观察相邻镜片。“玻璃组合”对每个成员变形后的距离场做平滑并集，使用同一覆盖图、法线和背景折射。两块玻璃相接时降低连接处的反射亮线，保留其下的背景高光。拉远时连接处变细并断开。可用 `spacing` 调整进入融合区的距离。[像素级测试](tools/verify-motion.mjs)会核对连接部位的透明度。
 
 已有多个独立镜片时，`GlassGroup.connect` 在同一行内按距离形成局部分组，使用各自原有的点击区域。在交界处中断反射边，同时保留底光。按压时抬升当前控件，邻近未按下的镜片保留自己的亮边。

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fieldAt, bend, rim, selectorOffset } from '../src/optics.js';
+import { fieldAt, bend, rim, rimSample, neutralRimLimit, selectorOffset } from '../src/optics.js';
 import { cornerGeometry } from '../src/contour.js';
 import { relativeCurvature } from '../demo/corner-inspector.js';
 import { defaults, settings } from '../src/settings.js';
@@ -50,6 +50,17 @@ test('rim varies with orientation and distance', () => {
   assert.ok(rim(1, 0, -1) > rim(1, 1, 0));
   assert.ok(rim(1, 0, -1) > rim(1, 0, 1));
   assert.ok(rim(18, 0, -1) < 0.001);
+});
+test('the neutral cutoff rounds to zero even at peak facing during a button-to-panel blend', () => {
+  for (const scale of [0.75, 1, 1.375, 2]) {
+    for (const aa of [0, 0.25, 0.75, 1]) {
+      for (const amount of [0, 0.17, 0.5, 0.9, 1]) {
+        const d = neutralRimLimit(scale, aa);
+        const n = Math.SQRT1_2;
+        assert.equal(Math.round(255 * rimSample(d, n, n, true, amount, 1, scale, aa)), 0);
+      }
+    }
+  }
 });
 test('guard bad inputs and keep defaults immutable', () => {
   assert.throws(() => settings(defaults, { light: 'none' }), TypeError);
