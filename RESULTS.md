@@ -156,6 +156,8 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_COLD = "1"; node tools/benchmark-shee
 
 两个浏览器在第二页首次打开时，点击到打开仍需约 27～29 ms，但长时间的 Flush 没有重现。Edge 的最长一次跨过了打开时刻，Chrome 的最长一次发生在首个呈现事件之后。后续要分别查首帧等待与动画中段的停顿。Flush 可能包含等待时间，仅凭这段跟踪无法确认着色器编译、具体滤镜或 GPU 执行各占多少。额外的跟踪也有开销，宜在同一模式内比较。
 
+加入 `gpu.dawn` 后，新进程第一页的首次点击各观察到 14 次 FXC 编译。Chrome 和 Edge 的最长 Flush 各为 206.3、206.1 ms，分别在打开前 84、81 ms 开始。与编译重叠的时间并集为 192.05、191.30 ms。从打开到首个呈现事件的 136、141 ms 中分别有 119.78、122.82 ms 与编译重叠。第一页复开和第二页两次打开均未观测到 FXC，最长 Flush 在 0.2～2.2 ms。每款浏览器各测一组，重叠时间不能直接当成优化收益。详细口径见[菜单着色器跟踪](#菜单着色器跟踪)。
+
 #### 面板滑入、拖动与滚动
 
 [面板帧时基准](tools/benchmark-sheet-scroll.mjs)使用完整组件页的「编辑相册」，保留面板下方的控件、顶栏渐变和实时折射。原表单在大档高度下不足以持续滚动，所以仅在测试页末尾添加 120 行正文。Windows、RTX 4060 Laptop GPU、深色、1680 × 1050、DPR 1.5。下面的命令交替加载 `a1cc5bd` 的 `src/` 和工作树，演示页与输入脚本共用。省略 `GLASS_BENCH_BASE` 可以单测当前库。
@@ -194,6 +196,19 @@ Chrome 在 DPR 1、1.25、1.5、2、3 和深浅主题下，半高面板的边缘
 | 每 CSS px 的位移图目标采样数 | 沿用原精度 | 1 | 0.625 | 0.4 |
 
 同一几何形状切换档位时复用缓存内的高光。以深色主题、412 × 812、DPR 2 的半高面板为例，宽 394 CSS px。模糊从 18 px 调到 9 px 再关掉，位移图宽度为 158、246、748 像素，高光和滤镜覆盖范围保持不变。色廊滑杆从 49 调到 50 再到 51，默认模糊为 2 px 的宽按钮实际模糊是 1.96、2、2.04 px，首个变化跨档，第二个变化不重新编码。
+
+#### 浏览器如何处理大半径模糊
+
+运行 `node tools/probe-blur.mjs chrome edge`。[单层探针](tools/probe-blur.mjs)在移动条纹上只放一个固定的 `backdrop-filter: blur(…)`，无 SVG、圆角、阴影或其他玻璃。逐档核对计算样式，跳过最初 7 次回调，记录后面 12 次回调之间所有 Skia `ImageFilter Surfaces` 的直方图。脚本中的「3×12」代表 12 次事件的计数都为 3。此处取各档众数，Chrome 159 与 Edge 159 一致。后端为 GraphiteDawnD3D11，使用独立进程设置 `--force-device-scale-factor`，单改页面 DPR 在本机未改变分界点。
+
+| 进程缩放与页面 DPR | 2 px | 3 px | 4 px | 5 px | 8 px | 9 px | 16 px | 18 px | 32 px | 36 px |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1× | 1 | 1 | 1 | 2 | 2 | 3 | 3 | 4 | 4 | 5 |
+| 2× | 1 | 2 | 2 | 3 | 3 | 4 | 4 | 5 | 5 | 6 |
+
+公开的 [Skia 模糊实现](https://github.com/google/skia/blob/main/src/core/SkImageFilterTypes.cpp#L2403-L2458)会在 σ 超过所选算法的上限时先缩小输入，再在缩小后的坐标系中处理模糊。[着色器算法](https://github.com/google/skia/blob/main/src/core/SkBlurEngine.h#L120-L175)中线性采样的上限为 4。上表的分界与此吻合。计数器不提供中间纹理尺寸或 GPU 执行时间，不能将表面个数直接换算成采样率或加速倍数。原图边界扩张、缩放、位移与合成仍有成本。
+
+[WWDC25 的材质说明](https://developer.apple.com/videos/play/wwdc2025/219/)提到控件变大时模拟更厚的材质，散射更柔和，以强化纵深和可读性。较强模糊有利于在较低分辨率上计算，这个取舍见 [Intel 的 GPU 模糊实验](https://www.intel.com/content/www/us/en/developer/articles/technical/an-investigation-of-fast-real-time-gpu-based-image-blur-algorithms.html)。以上 Chromium 测量无法确定 iOS 的采样策略或设计动机。
 
 ### 色廊的滚动与顶栏
 
@@ -297,6 +312,30 @@ Chrome 在 DPR 1、1.25、1.5、2、3 和深浅主题下，半高面板的边缘
 实机下拉菜单会随着边界更新折射场，并在收起时改变轮廓和光学覆盖范围。前四组使用较早的菜单形变路径。最后一组使用实机下拉菜单和对称采样，包含的视觉效果不同。三轮样本不足以把变化归因于单一因素。该表从直接调用 `menu.open()` 开始计时。实际触摸还会经过按钮按下阶段，见下一组。
 
 另一组[重复展开测试](tools/benchmark-motion.mjs)中，Chrome 和 Edge 再次展开的回调间隔第 95 百分位分别为 115.9、33.2 ms。第一次展开时，绘制函数单次执行最长分别为 253.9、26.4 ms。首次运行仍可能卡顿，未验证实体 iPhone 的 120 Hz 流畅度。
+
+#### 菜单着色器跟踪
+
+在 PowerShell 中单独运行下面两组命令，每组用三个全新进程。保留同一个菜单，展开至停稳再等五帧，立即收回，等十帧后重复两次。当前目录的 `.test-output/` 中保留每轮的 `.json.gz` 原始跟踪和 `*-first-menu-*.json` 汇总。可用 Chrome Performance 或 Perfetto 打开原始跟踪。用 `GLASS_BENCH_NAME` 区分多次测量，设 `GLASS_BENCH_SKIA=1` 可加录 Skia 细节。不同跟踪开销的样本分开看。
+
+```powershell
+pwsh -NoProfile -Command '$env:GLASS_BENCH_TRACE="1"; node tools/benchmark-first-menu.mjs chrome edge'
+pwsh -NoProfile -Command '$env:GLASS_BENCH_TRACE="1"; $env:GLASS_BENCH_INPUT="click"; node tools/benchmark-first-menu.mjs chrome edge'
+```
+
+[跟踪脚本](tools/benchmark-first-menu.mjs)从实际进入 `open()` 起计，点击组另测 `pointerdown` 到 `open()`。页面 DPR 2，未强制进程缩放。首个呈现事件可能仍是前一帧。最长间隔取随后相邻的 `Display::FrameDisplayed`，另记回调间隔、JS 绘制和渲染主线程任务。[分析器](tools/menu-trace.mjs)统计与窗口相交的 `CompileShaderFXC`，对并行工作线程取时间并集。按同一进程、同一线程的事件包含关系取管线标签，按同管线中模块编译后的首个 D3D11 着色器创建事件判断阶段。没有足够证据时保留空值。其他后端不一定有 FXC 事件。
+
+下面是短菜单调整前的中位数。Chrome 159.0.8154.108，Edge 159.0.4402.78，Windows 无头，RTX 4060 Laptop，GraphiteDawnD3D11，时长单位 ms。每种操作独立测三轮，各列单独取中位数。
+
+| 首次展开 | 首个呈现 | 最长呈现间隔 | 此间 FXC 并集 | 主线程最长任务 | 到停稳 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chrome 直接 | 316.0 | 249.8 | 235.7 | 15.7 | 1057.2 |
+| Edge 直接 | 316.3 | 266.6 | 249.4 | 15.9 | 889.8 |
+| Chrome 点击 | 208.0 | 315.8 | 285.3 | 29.9 | 1197.8 |
+| Edge 点击 | 231.3 | 299.7 | 283.8 | 28.4 | 1091.5 |
+
+另一次开启额外 Skia 事件且同时运行其他测试的慢样本，只用于定位。以 `open()` 为原点，1149.297 到 1549.555 ms 之间没有呈现事件。GPU 主线程 `CommandBuffer::addRenderPass` 在 1151.303 到 1543.052 ms 内只用了 3.565 ms 线程 CPU。另一工作线程的异步管线初始化从 1151.359 到 1543.006 ms，标签为 `RP((BGRA8+D16 x1).rgba) + CoverBoundsRenderStep[NonAAFill] + $2DBlur28[LocalMatrix[Image(0)+Passthrough]] Src`。其中像素着色器在 1172.169 到 1540.673 ms 由 [Dawn 调用 FXC](https://dawn.googlesource.com/dawn/+/0628d9c29036aa59b0a6a27b9586ae8bf5340719/src/dawn/native/d3d/ShaderUtils.cpp#401) 编译，墙钟 368.504 ms，线程 CPU 351.276 ms。另有同名的 `HardwareImage` 变体，仅用约 24 ms。
+
+[Skia 绑定未就绪的异步管线时会等待](https://github.com/google/skia/blob/9512aca3e71f1f5b9d8148e3936b43e7213d3c91/src/gpu/graphite/dawn/DawnGraphicsPipeline.cpp#L815-L855)。这条提交的时间边界与此吻合。跟踪没有直接记录 `WaitAny` 调用或独占 GPU 执行时间。[二维模糊按采样容量分档](https://github.com/google/skia/blob/9512aca3e71f1f5b9d8148e3936b43e7213d3c91/src/core/SkBlurEngine.cpp#L1496-L1544)，两轴等宽时 5×5 核落在 28 档。CSS 模糊的 σ 还受缩放影响，无法直接从名称推算。
 
 ### 从按压到菜单收回
 

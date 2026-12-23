@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { browsers } from './browsers.mjs';
 import { serve } from './serve.mjs';
-import { startTrace, finishTrace, frameTimes } from './compositor-trace.mjs';
+import { startTrace, finishTrace, frameTimes, coveredMs, shaderCompiles } from './compositor-trace.mjs';
 
 // GLASS_BENCH_COLD=1 compares two independent pages in the same browser
 // process with the original filters and extra GPU tracing.
@@ -97,7 +97,7 @@ async function measure(browser, pageNumber) {
       assert(times.length >= 2, 'No display trace for ' + mode);
       return {
         mode,
-        ...(profile && rasterTiming(events, i, start)),
+        ...(profile && rasterTiming(events, i, start, times[0])),
         openMs: +((start - click) / 1000).toFixed(1),
         frames800ms: times.length,
         firstMs: Math.round((times[0] - start) / 1000),
@@ -110,18 +110,24 @@ async function measure(browser, pageNumber) {
 
 // The first flush can start during the press, before glassopen. A missing
 // trace event is not evidence that the browser spent zero time rasterizing.
-function rasterTiming(events, i, open) {
+function rasterTiming(events, i, open, first) {
   const down = events.find((e) => e.name === 'sheet-down-' + i).ts;
+  const compiles = shaderCompiles(events, down, open + 800000);
   const longest = events
     .filter(
       (e) =>
         e.name.endsWith('DoEndRasterCHROMIUM::Flush') &&
-        e.ts >= down &&
+        e.ts + e.dur > down &&
         e.ts < open + 800000 &&
         Number.isFinite(e.dur)
     )
     .sort((a, b) => b.dur - a.dur)[0];
+  for (const e of compiles)
+    if (e.dur > 16000) console.log('FXC', i, e.stage, +(e.dur / 1000).toFixed(1), e.label);
   return {
+    fxc: compiles.length,
+    firstFXCms: coveredMs(compiles, open, first),
+    flushFXCms: longest ? coveredMs(compiles, longest.ts, longest.ts + longest.dur) : null,
     maxFlushMs: longest ? +(longest.dur / 1000).toFixed(1) : null,
     flushStartFromOpenMs: longest ? Math.round((longest.ts - open) / 1000) : null,
   };

@@ -1,17 +1,31 @@
 // Isolate font loading, layout and compositor work on the first interaction.
-// Every observation uses a fresh, isolated browser context and local assets.
+// Every observation uses a fresh browser process and local assets. With
+// GLASS_BENCH_TRACE=1 keep the same menu for two additional open cycles.
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
+import { startTrace, finishTrace } from './compositor-trace.mjs';
+import { summarizeMenuTrace } from './menu-trace.mjs';
+import { gzipSync } from 'node:zlib';
 import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 const { server, url } = await serve();
 await mkdir('.test-output', { recursive: true });
 const title = '复制收藏另存为删除';
-const variants = ['default', 'system', 'preloaded', 'full'];
-const rounds = 3;
-async function measure(browser, variant) {
-  const p = await browser.newPage({ viewport: { width: 412, height: 812 }, deviceScaleFactor: 2 });
+const profile = process.env.GLASS_BENCH_TRACE === '1';
+const click = profile && process.env.GLASS_BENCH_INPUT === 'click';
+const skia = profile && process.env.GLASS_BENCH_SKIA === '1';
+const native = process.env.GLASS_BENCH_NATIVE === '1';
+const deviceScaleFactor = Number(process.env.GLASS_BENCH_DPR ?? 2);
+assert(Number.isFinite(deviceScaleFactor) && deviceScaleFactor > 0);
+const variants = profile ? ['default'] : ['default', 'system', 'preloaded', 'full'];
+const rounds = Number(process.env.GLASS_BENCH_RUNS ?? 3);
+assert(Number.isInteger(rounds) && rounds > 0);
+const suffix =
+  process.env.GLASS_BENCH_NAME?.replace(/[^a-z0-9-]/g, '') ||
+  (click ? 'click' : profile ? 'profile' : 'current');
+async function measure(browser, variant, file) {
+  const p = await browser.newPage({ viewport: { width: 412, height: 812 }, deviceScaleFactor });
   try {
     const errors = [];
     p.on('pageerror', (e) => errors.push(e.message));
@@ -23,8 +37,12 @@ async function measure(browser, variant) {
       #source{margin:44px 24px;border-radius:50%;border:none;width:52px;height:52px;background:#ffffff50}
       ${variant === 'system' ? ':root{--lg-font:sans-serif}' : variant === 'full' ? ':root{--lg-font:"LiquidGlass SC Extended",sans-serif}' : ''}`,
     });
+    const cdp = profile && (await p.context().newCDPSession(p));
+    if (click)
+      await p.exposeFunction('pressMenuSource', () => p.locator('#source').click({ delay: 62 }));
+    if (profile) await startTrace(cdp, { raster: true, timeline: true, skia });
     const result = await p.evaluate(
-      async ({ variant, title }) => {
+      async ({ variant, title, profile, click }) => {
         const { GlassMenu } = await import('/src/liquid-glass.js');
         const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
         const long = [];
@@ -44,6 +62,56 @@ async function measure(browser, variant) {
         }
         await document.fonts.ready;
         for (let i = 0; i < 10; i++) await frame();
+        if (profile) {
+          const draw = menu.surface.draw.bind(menu.surface);
+          menu.surface.draw = (...args) => {
+            performance.mark('glass-draw-begin');
+            const value = draw(...args);
+            performance.mark('glass-draw-end');
+            return value;
+          };
+          const passes = ['cold', 'second', 'third'];
+          const open = menu.open.bind(menu);
+          for (const pass of passes) {
+            await frame();
+            // Begin sampling inside open even when the trigger is a real
+            // press. Waiting on the automation round-trip can miss frames.
+            let started;
+            const ready = new Promise((resolve) => (started = resolve));
+            menu.open = (...args) => {
+              performance.mark(pass + '-open');
+              open(...args);
+              performance.mark(pass + '-setup');
+              started();
+            };
+            let pressed;
+            if (click) {
+              menu.host.addEventListener('pointerdown', () => performance.mark(pass + '-down'), {
+                once: true,
+                capture: true,
+              });
+              pressed = window.pressMenuSource().then(() => {
+                if (!menu.opened) throw Error('Trigger failed to open the menu');
+              });
+              await Promise.race([ready, pressed]);
+            } else menu.open();
+            let count = 0;
+            while (menu.surface.raf) {
+              await frame();
+              performance.mark('glass-callback');
+              if (++count > 200) throw Error('did not settle');
+            }
+            performance.mark(pass + '-rest');
+            for (let i = 0; i < 5; i++) await frame();
+            performance.mark(pass + '-end');
+            if (pressed) await pressed;
+            menu.close({ immediate: true, restore: false });
+            for (let i = 0; i < 10; i++) await frame();
+          }
+          observer.disconnect();
+          menu.destroy();
+          return passes;
+        }
         for (const name of ['loading', 'loadingdone', 'loadingerror']) {
           document.fonts.addEventListener(name, () => (events[name] = round(performance.now() - start)));
         }
@@ -83,9 +151,24 @@ async function measure(browser, variant) {
             .map((e) => [round(e.startTime - start), round(e.duration)]),
         };
       },
-      { variant, title }
+      { variant, title, profile, click }
     );
     assert.deepEqual(errors, []);
+    if (profile) {
+      const traceEvents = await finishTrace(cdp);
+      await writeFile(file, gzipSync(JSON.stringify({ traceEvents }), { level: 1 }));
+      const { gpu } = await (await browser.newBrowserCDPSession()).send('SystemInfo.getInfo');
+      return {
+        file,
+        input: click ? 'click' : 'open',
+        skia,
+        deviceScaleFactor,
+        native,
+        device: gpu.devices[0].deviceString,
+        backend: gpu.auxAttributes.skiaBackendType,
+        passes: result.map((pass) => summarizeMenuTrace(traceEvents, pass)),
+      };
+    }
     return result;
   } finally {
     await p.close();
@@ -96,22 +179,33 @@ try {
   for (let r = 0; r < rounds; r++)
     for (let i = 0; i < variants.length; i++) {
       const v = variants[(r + i) % variants.length];
-      await browsers(async (browser, key) => {
-        if (!all.has(key)) all.set(key, { version: browser.version(), runs: [] });
-        const { runs } = all.get(key);
-        const row = await measure(browser, v);
-        runs.push(row);
-        console.log(
-          key,
-          v,
-          row.max,
-          row.events,
-          row.long,
-          row.resources.map((r) => r.file)
-        );
-      });
+      await browsers(
+        async (browser, key) => {
+          if (!all.has(key)) all.set(key, { version: browser.version(), runs: [] });
+          const { runs } = all.get(key);
+          const row = await measure(
+            browser,
+            v,
+            '.test-output/' + key + '-menu-' + suffix + '-' + (r + 1) + '.json.gz'
+          );
+          runs.push(row);
+          if (profile) {
+            console.log(row.file, row.device, row.backend);
+            console.table(row.passes.map(({ intervals, ...stats }) => stats));
+            return;
+          }
+          console.log(
+            key,
+            v,
+            row.max,
+            row.events,
+            row.long,
+            row.resources.map((r) => r.file)
+          );
+        },
+        native ? ['--force-device-scale-factor=' + deviceScaleFactor] : []
+      );
     }
-  const suffix = process.env.GLASS_BENCH_NAME?.replace(/[^a-z0-9-]/g, '') || 'current';
   for (const [key, result] of all)
     await writeFile(
       '.test-output/' + key + '-first-menu-' + suffix + '.json',

@@ -1,8 +1,13 @@
 // Chromium compositor timings use microseconds on the same clock as
 // performance.mark. Do not substitute animation callbacks for display events.
-export function startTrace(cdp, { raster = false } = {}) {
+export function startTrace(cdp, { raster = false, timeline = false, skia = false } = {}) {
   return cdp.send('Tracing.start', {
-    categories: 'viz,blink.user_timing' + (raster ? ',gpu,disabled-by-default-gpu.service' : ''),
+    categories:
+      'viz,blink.user_timing' +
+      (skia ? ',disabled-by-default-skia' : '') +
+      (skia && raster ? ',disabled-by-default-skia.gpu' : '') +
+      (raster ? ',gpu,gpu.dawn,disabled-by-default-gpu.service' : '') +
+      (timeline ? ',cc,devtools.timeline,disabled-by-default-devtools.timeline' : ''),
     transferMode: 'ReturnAsStream',
   });
 }
@@ -25,4 +30,68 @@ export function frameTimes(events, event, start, end) {
     .filter((e) => e.name === event && e.ts >= start && e.ts <= end && 'XIBb'.includes(e.ph))
     .map((e) => e.ts)
     .sort((a, b) => a - b);
+}
+
+// Shader compiles often run on several workers in parallel. Intersect the
+// union with the window once, never sum workers to explain a display gap.
+export function coveredMs(sorted, start, end) {
+  let total = 0,
+    cursor = start;
+  for (const e of sorted) {
+    if (e.ts >= end) break;
+    const finish = Math.min(end, e.ts + e.dur);
+    total += Math.max(0, finish - Math.max(cursor, e.ts));
+    cursor = Math.max(cursor, finish);
+  }
+  return +(total / 1000).toFixed(2);
+}
+
+const pipeline = 'CreatePipelineAsyncEvent::InitializeImpl';
+const moduleCompile = 'ShaderModuleD3D11::Compile';
+const stages = new Map([
+  ['RenderPipelineD3D11::CreateVertexShader', 'vertex'],
+  ['RenderPipelineD3D11::CreatePixelShader', 'pixel'],
+]);
+
+// Dawn reuses async flow IDs. Use nesting on the actual compiler thread.
+// A render pipeline can compile two modules. The next D3D11 creation call
+// identifies a module only inside that pipeline and before another module.
+export function shaderCompiles(events, start, end) {
+  const shader = events
+    .filter(
+      (e) =>
+        e.name === 'CompileShaderFXC' &&
+        e.ph === 'X' &&
+        Number.isFinite(e.dur) &&
+        e.ts + e.dur > start &&
+        e.ts < end
+    )
+    .sort((a, b) => a.ts - b.ts);
+  if (!shader.length) return [];
+  const workers = new Map();
+  for (const e of events) {
+    if (e.ph !== 'X' || !Number.isFinite(e.dur)) continue;
+    if (e.name !== pipeline && e.name !== moduleCompile && !stages.has(e.name)) continue;
+    const key = e.pid + '/' + e.tid;
+    if (!workers.has(key)) workers.set(key, []);
+    workers.get(key).push(e);
+  }
+  for (const list of workers.values()) list.sort((a, b) => a.ts - b.ts);
+  return shader.map((fxc) => {
+    const list = workers.get(fxc.pid + '/' + fxc.tid) ?? [];
+    const contains = (parent, child) =>
+      parent.ts <= child.ts && child.ts + child.dur <= parent.ts + parent.dur;
+    const enclosing = (name) => list.findLast((e) => e.name === name && contains(e, fxc));
+    const init = enclosing(pipeline);
+    const module = enclosing(moduleCompile);
+    const next =
+      init && module && contains(init, module)
+        ? list.find((e) => e.ts >= module.ts + module.dur && contains(init, e))
+        : null;
+    return {
+      ...fxc,
+      label: init?.args?.label?.trim() ?? null,
+      stage: stages.get(next?.name) ?? null,
+    };
+  });
 }
