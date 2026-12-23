@@ -88,14 +88,17 @@ export class PanelOptics {
     const moving = this.moving;
     const dark = (this.alert || this.sheet) && this.host.dataset.theme === 'dark';
     const band = moving ? Math.round(h / sheetMapStep) * sheetMapStep : h;
+    // Use the same height for the key and the raster. In a short viewport
+    // the corner or bevel can change before the next band boundary.
+    const maxRadius = 36 * scale;
+    const mapHeight = moving && band - sheetMapStep / 2 >= 4 * maxRadius ? band : h;
     // Dragging already has a tight raster budget. Read the inherited blur
     // when returning to a resting detent, including changes during the drag.
     const limit = moving ? Infinity : (this.sampling?.limit() ?? Infinity);
-    const key = [w, scale, band, devicePixelRatio, !!moving, dark, limit].join('/');
+    const key = [w, scale, mapHeight, devicePixelRatio, !!moving, dark, limit].join('/');
     this.field.resize(w, h);
     if (this.key === key) return;
     this.key = key;
-    const maxRadius = 36 * scale;
     const radius = Math.min(maxRadius, w / 7, h / 3);
     const { span, power } = cssContour(w, h, radius);
     this.set('--lg-panel-radius', radius + 'px');
@@ -105,7 +108,6 @@ export class PanelOptics {
     // first height visited in each band. Only snap where even the shortest
     // height leaves room for two full shoulders and the bevel. feImage
     // itself always covers the live box, and settled sheets use exact maps.
-    const mapHeight = moving && band - sheetMapStep / 2 >= 4 * maxRadius ? band : h;
     const ratio = Math.min(
       dark ? 3 : 1.5,
       devicePixelRatio,

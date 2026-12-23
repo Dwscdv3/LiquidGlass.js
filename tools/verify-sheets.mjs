@@ -299,6 +299,32 @@ try {
       await p.setViewportSize({ width: 360, height: 640 });
       await p.waitForTimeout(100);
       assert((await height()) < 610);
+      // A keyboard or a landscape viewport can leave less room than
+      // two full shoulders. The radius must track a short drag within
+      // one cache band, in both directions.
+      await p.setViewportSize({ width: 780, height: 220 });
+      await p.waitForFunction(() => sheet.sheet.medium === 114);
+      await p.evaluate(() => sheet.detent('medium'));
+      await rest();
+      const short = await hold();
+      for (const dy of [-10, -28, -10]) {
+        await short(dy);
+        const [h, r, extent] = await d.evaluate(async (el) => {
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          return [
+            el.clientHeight,
+            parseFloat(el.style.getPropertyValue('--lg-panel-radius')),
+            +el.querySelector(':scope > svg feImage').getAttribute('height'),
+          ];
+        });
+        assert.equal(h, 114 - dy);
+        assert(Math.abs(r - h / 3) < 0.01, JSON.stringify({ h, r }));
+        assert.equal(extent, h);
+      }
+      await shot('short');
+      await p.mouse.up();
+      await rest();
+      await p.setViewportSize({ width: 360, height: 640 });
       await p.keyboard.press('Escape');
       await d.waitFor({ state: 'hidden' });
       await p.evaluate(() => sheet.destroy());

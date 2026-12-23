@@ -26,7 +26,7 @@ test('moving sheets reuse both maps across reversals and keep the live SVG exten
     delete globalThis.document;
     delete globalThis.devicePixelRatio;
   });
-  let extent, vector, mask;
+  let extent, vector, mask, radius;
   const field = (lens, image, amount, blur, saturation, w, h) => {
     assert.deepEqual([w, h], extent);
     vector = image;
@@ -40,6 +40,7 @@ test('moving sheets reuse both maps across reversals and keep the live SVG exten
     field,
     set(name, value) {
       if (name === '--lg-panel-mask') mask = value;
+      if (name === '--lg-panel-radius') radius = parseFloat(value);
     },
   });
   const draw = (height, moving = true) => {
@@ -56,8 +57,7 @@ test('moving sheets reuse both maps across reversals and keep the live SVG exten
   assert.deepEqual(draw(650), upper);
   assert.equal(encodes, 4);
 
-  // Settled detents require exact geometry. Keep the first actual
-  // height in a short band where the corners can depend on the height.
+  // Settled detents require exact geometry.
   assert.notDeepEqual(draw(558, false), lower);
   const settled = draw(558, false);
   panel.sampling.limit = () => Infinity;
@@ -70,9 +70,17 @@ test('moving sheets reuse both maps across reversals and keep the live SVG exten
   assert.deepEqual(draw(558, false), settled);
   assert.equal(encodes, 7);
   assert.notDeepEqual(draw(546, false), draw(547, false));
+  // In a short landscape viewport two adjacent heights in the same
+  // band can have different corners. Exercise the early return as well
+  // as revisiting the same height after a longer drag.
   const short = draw(115);
+  assert.equal(radius, 115 / 3);
+  const taller = draw(145);
+  assert.notDeepEqual(taller, short);
+  assert.equal(radius, 145 / 3);
   draw(350);
-  assert.notDeepEqual(draw(145), short);
+  assert.deepEqual(draw(145), taller);
+  assert.deepEqual(draw(115), short);
 });
 
 test('a large sheet releases the wheel listener until the next medium detent', () => {
