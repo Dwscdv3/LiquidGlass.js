@@ -62,7 +62,7 @@ test('Capsule maps agree byte for byte with scalar sampling across a press and a
           .map((s) => fusionField(s, px, py))
           .reduce((a, b) => join(a, b, neck.width, {}, neck.slope));
         const alpha = clamp(0.5 + d * scale, 0, 1);
-        const gate = alpha ? Math.round(255 * crest * clamp(4 - d / rimScale, 0, 1)) : 0;
+        const gate = alpha ? Math.round(255 * crest * crest * clamp(4 - d / rimScale, 0, 1)) : 0;
         const inv = 1 / Math.max(0.33, Math.sqrt(nx * nx + ny * ny));
         const dx = nx * inv,
           dy = (row === y ? ny : -ny) * inv;
@@ -82,4 +82,39 @@ test('Capsule maps agree byte for byte with scalar sampling across a press and a
       }
     }
   }
+});
+
+test('A wide press suppresses the inner arc without dimming the exterior crest', () => {
+  // Geometry from verify-edges at 1x after holding the first button.
+  // The midpoint already has a zero gate. The residual line was two
+  // pixels inside the pressed lobe, where the crest mask is still visible.
+  const width = 260,
+    height = 74;
+  const shapes = [
+    { x: 13, y: 7, w: 116, h: 60, r: 30, matrix: [1.193, 0, 0, 1.193, 0, 0] },
+    { x: 143, y: 7, w: 116, h: 60, r: 30 },
+  ];
+  const plane = () => new Uint8ClampedArray(width * height * 4);
+  const cover = plane();
+  paintFusion(
+    cover,
+    plane(),
+    plane(),
+    width,
+    height,
+    width,
+    height,
+    1,
+    shapes,
+    9,
+    12,
+    0.55,
+    true,
+    false,
+    rimMetrics(1.375, 1)
+  );
+  const inside = 4 * (36 * width + 138);
+  assert.equal(cover[inside + 3], 255);
+  assert.ok(cover[inside] <= 32);
+  assert.equal(cover[4 * (36 * width + 3)], 255);
 });

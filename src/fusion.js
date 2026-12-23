@@ -219,9 +219,13 @@ export function paintFusion(
       const offset = lut[clamp(Math.round((d / bezel) * 256), 0, 256)];
       // The fill and the filter use alpha. Store the permission for the
       // live specular line in luminance, sharing the same neck geometry
-      // and texture. Deep overlaps must not leave a bright internal arc.
+      // and texture. The wide press beam lights both shoulders of the
+      // neck. Attenuate this brighter line twice to avoid an interior
+      // arc, while keeping the resting reflection and the broad wash.
       const gate =
-        alpha && d < 4 * rimScale ? Math.round(255 * f.crest * clamp(4 - d / rimScale, 0, 1)) : 0;
+        alpha && d < 4 * rimScale
+          ? Math.round(255 * f.crest * f.crest * clamp(4 - d / rimScale, 0, 1))
+          : 0;
       coverage[i] = coverage[i + 1] = coverage[i + 2] = gate;
       coverage[i + 3] = Math.round(255 * alpha);
       writeVector(displacement, i, dx * offset, dy * offset);
