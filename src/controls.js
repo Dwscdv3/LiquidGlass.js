@@ -65,6 +65,13 @@ class GlassTrack extends Enhancement {
     this.shell.prepend(this.track, this.thumb);
     bindControlLight(this.shell, this.events.signal, this.track);
     this.lens = makeBackdrop(this.thumb, true);
+    const pane = this.lens.pane.style;
+    pane.background = isSwitch
+      ? 'linear-gradient(160deg,#17273e0f,transparent 48%,#ffffff0b 68%,#ffffff38)'
+      : 'linear-gradient(165deg,#ffffff0d,#ffffff1a 55%,#ffffff14)';
+    pane.boxShadow = isSwitch
+      ? 'inset 1px 1px 1px #15305732,inset 1px 4px 9px #10234020,inset -1px -1px 1px #fff8'
+      : 'inset 0 -1px 1px #ffffff40,inset 0 1px 3px #17191c19';
     this.solid = element('span', 'lg-knob-solid');
     this.rim = element('span', 'lg-knob-rim');
     this.thumb.append(this.solid, this.rim);
@@ -190,7 +197,7 @@ class GlassTrack extends Enhancement {
       }
     });
     const release = () => {
-      if (!this.point) {
+      if (this.down && !this.point) {
         this.down = false;
         this.wake();
       }
@@ -274,16 +281,13 @@ class GlassTrack extends Enhancement {
     this.rim.style.opacity = p * (this.isSwitch ? (this.media.matches ? 0.55 : 0.95) : 0.24);
     this.refract(p);
     const blur = 2.65 * Math.sin(Math.PI * p);
-    this.lens.pane.style.backdropFilter =
-      blur > 0.05 ? 'blur(' + blur.toFixed(2) + 'px) ' + this.staticFilter : this.staticFilter;
-    this.lens.pane.style.background =
-      'linear-gradient(160deg,#17273e0f,transparent 48%,#ffffff0b 68%,#ffffff38)';
-    this.lens.pane.style.boxShadow =
-      'inset 1px 1px 1px #15305732,inset 1px 4px 9px #10234020,inset -1px -1px 1px #fff8';
-    if (!this.isSwitch) {
-      this.lens.pane.style.background = 'linear-gradient(165deg,#ffffff0d,#ffffff1a 55%,#ffffff14)';
-      this.lens.pane.style.boxShadow = 'inset 0 -1px 1px #ffffff40,inset 0 1px 3px #17191c19';
-    }
+    // At rest the opaque thumb covers the lens. A zero displacement still
+    // composites three SVG channels on every scroll behind the control.
+    this.lens.pane.style.backdropFilter = !p
+      ? 'none'
+      : blur > 0.05
+        ? 'blur(' + blur.toFixed(2) + 'px) ' + this.staticFilter
+        : this.staticFilter;
     this.light.paint(this.isSwitch ? p * 0.6 : 0, this.media.matches, 1.8);
     if (this.isSwitch) {
       this.fill.style.opacity = clamp(this.tint.x, 0, 1);

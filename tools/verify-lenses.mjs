@@ -195,6 +195,10 @@ async function check(browser, key, dpr) {
     ['slider', '#range', '.lg-range .lg-knob'],
     ['switch', '#toggle', '.lg-switch .lg-knob'],
   ]) {
+    const thumb = name === 'slider' || name === 'switch';
+    const restingFilter = () =>
+      p.evaluate((id) => getComputedStyle(lenses[id].lens.pane).backdropFilter, name);
+    if (thumb) assert.equal(await restingFilter(), 'none', name + ' idle');
     const b = await p.locator(trigger).boundingBox();
     await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
     await p.mouse.down();
@@ -272,6 +276,10 @@ async function check(browser, key, dpr) {
     }
     await p.mouse.up();
     await p.clock.runFor(800);
+    if (thumb) {
+      await p.clock.runFor(1000);
+      assert.equal(await restingFilter(), 'none', name + ' after release');
+    }
   }
   for (const name of ['segment', 'tabs']) {
     results[name].contour = await checkOutline(p, key, dpr, name, screenshot);
