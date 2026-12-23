@@ -9,6 +9,7 @@ export { GlassScroll, GlassScrollEdge } from './edge.js';
 export { GlassPhotoViewer } from './photos.js';
 export { transitionPhoto } from './photo-transition.js';
 export { GlassMenu } from './menu.js';
+export { prewarmGlass } from './prewarm.js';
 export {
   GlassSlider,
   GlassSwitch,

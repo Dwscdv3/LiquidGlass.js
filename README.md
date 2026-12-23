@@ -16,6 +16,8 @@ npm start
 
 访问[本地演示](http://127.0.0.1:4173/#components)，或直接打开 `dist/LiquidGlass.html`。
 
+应用本来就有加载界面时，可以在这段时间调用 [`prewarmGlass()`](GUIDE.md#加载时预热菜单和面板)。打开[预热示例](http://127.0.0.1:4173/?prewarm=1#components)或 `dist/LiquidGlass-loading.html`，可等它完成，也可点「直接进入」。普通入口不会自动预热。
+
 `npm run build:pages` 会在 `dist/pages/` 生成独立静态站点。GitHub Pages 从 `gh-pages` 分支根目录发布。
 
 [接入指南](GUIDE.md) · [组件目录](COMPONENTS.md) · [实机测量](HDR-PHONE.md) · [开发踩坑与浏览器兼容](PITFALLS.md)

@@ -4,6 +4,16 @@ export as namespace LiquidGlassJS;
 export type Appearance = 'light' | 'dark';
 export type Theme = Appearance | 'auto';
 export type SurfaceTheme = Theme | 'inherit';
+export interface PrewarmOptions {
+  /** Defaults to both surfaces. */
+  surfaces?: readonly ('menu' | 'sheet')[];
+  /** Defaults to document.body. For a modal loader pass the open dialog. */
+  container?: HTMLElement;
+  theme?: SurfaceTheme;
+  signal?: AbortSignal;
+}
+/** Opt in during loading. True means the poses ran, not that the GPU is idle. */
+export function prewarmGlass(options?: PrewarmOptions): Promise<boolean>;
 export type Lens = 'auto' | 'css' | 'svg' | 'external';
 export type Light = 'auto' | 'sdr' | 'avif' | 'gpu' | 'css';
 export type Detent = 'medium' | 'large';

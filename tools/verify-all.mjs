@@ -10,6 +10,7 @@ const names = [
   'verify-ripple',
   'verify-scrollbar',
   'verify-menu',
+  'verify-prewarm',
   'verify-menu-focus',
   'verify-pull-down',
   'verify-return',

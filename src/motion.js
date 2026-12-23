@@ -469,9 +469,9 @@ export function bindPress(
   }
   // Static, inert comparison controls can adopt a sampled oscillator state.
   // Subsequent resize, theme or HDR refreshes must repaint the same pose.
-  function present(snapshot, fx, fy) {
+  function present(snapshot, fx, fy, contact = null) {
     state = snapshot;
-    beam = null;
+    beam = contact;
     focusX = fx;
     focusY = fy;
     paint();

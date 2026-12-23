@@ -21,6 +21,7 @@ import {
   LiquidGlass,
   enhance,
   controlFor,
+  prewarmGlass,
   setTheme,
   type GlassOptions,
 } from 'liquid-glass-dom-lab';
@@ -28,6 +29,14 @@ const button = document.createElement('button');
 const input = document.createElement('input');
 const view = document.createElement('section');
 const panel = document.createElement('div');
+const warmed: Promise<boolean> = prewarmGlass({
+  surfaces: ['menu', 'sheet'] as const,
+  container: view,
+  theme: 'inherit',
+  signal: new AbortController().signal,
+});
+// @ts-expect-error Only profiled surfaces have warm-up sequences.
+prewarmGlass({ surfaces: ['unknown'] });
 const options: GlassOptions = { theme: 'inherit', variant: 'regular', adaptive: true, peak: 2.4 };
 const glass = new LiquidGlass(view, options).set({ cornerSmoothing: 0.55 });
 glass.external.append(document.createElement('canvas'));

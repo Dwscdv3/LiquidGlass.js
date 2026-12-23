@@ -1,0 +1,277 @@
+import { autoLens } from './backdrop.js';
+import { GlassButton } from './button.js';
+import { ContactField } from './contact-field.js';
+import { action, element } from './dom.js';
+import { handoff } from './menu-handoff.js';
+import { scaleOf } from './metrics.js';
+import { MorphSurface } from './morph.js';
+import { buttonResponse, PressMotion } from './motion.js';
+import { glyph, symbols } from './symbols.js';
+import { resolveTheme } from './theme.js';
+
+const surfaces = ['menu', 'sheet'];
+const veil = 'linear-gradient(transparent, transparent)';
+
+// The three gradient header bands near 30px of scroll exercise different
+// separable kernels. Use raster pixels, including a partially blended band.
+function header(root, density) {
+  const port = element('div');
+  port.style.cssText =
+    'position:absolute;inset:0;overflow:hidden;will-change:opacity;background:#31415b';
+  const mark = element('div');
+  mark.style.cssText =
+    'position:absolute;inset:6px 47% 6px 6px;border-radius:18px;background:radial-gradient(circle at 20% 30%, #fff8, #fff1 65%, transparent)';
+  const bar = element('div');
+  bar.style.cssText = 'position:relative;z-index:0;width:160px;height:102px';
+  for (const [sigma, height] of [
+    [0.71, 100],
+    [1.82, 75],
+    [3.87, 54],
+  ]) {
+    const band = element('span');
+    band.style.cssText =
+      'position:absolute;inset:0 0 auto;z-index:-2;mask-image:linear-gradient(black 60%, transparent)';
+    band.style.height = height + '%';
+    band.style.backdropFilter = 'blur(' + sigma / density + 'px)';
+    if (height === 100) band.style.opacity = '0.98';
+    bar.append(band);
+  }
+  port.append(mark, bar);
+  root.append(port);
+  return port;
+}
+
+// Drive the same geometry, masks and focus filters as a pull-down without
+// showing a popover, projecting any page content or taking menu ownership.
+function* transition(root, glass, theme, menu) {
+  const layer = element('div');
+  layer.dataset.theme = theme;
+  layer.style.cssText = 'position:absolute;inset:0;overflow:hidden';
+  root.append(layer);
+  const panel = element('div');
+  panel.style.cssText =
+    'display:grid;position:relative;width:186px;height:256px;overflow:hidden;font:20px sans-serif';
+  for (let i = 0; i < 4; i++) {
+    const row = element('span', '', '•••');
+    row.style.cssText = 'position:relative;align-content:center;padding-left:16px;border-radius:99px';
+    // Stroked icons under the moving clip use a separate tessellation
+    // vertex shader. Text alone doesn't exercise it.
+    if (menu && i === 0) {
+      const icon = glyph(symbols.done);
+      icon.style.cssText = 'display:block;width:20px;height:20px';
+      row.prepend(icon);
+    }
+    panel.append(row);
+  }
+  const surface = new MorphSurface(layer, panel);
+  try {
+    // Only supply containing blocks and paint, so a closed shadow root works
+    // with inline, cross-origin and bundled stylesheets alike.
+    surface.frame.style.cssText =
+      'position:absolute;inset:0 auto auto 0;isolation:isolate;transform-origin:0 0';
+    for (const node of [surface.base, surface.shine, surface.viewport]) {
+      Object.assign(node.style, {
+        position: 'absolute',
+        inset: '0',
+        borderRadius: 'inherit',
+        cornerShape: 'inherit',
+      });
+    }
+    surface.viewport.style.overflow = 'hidden';
+    surface.back.pane.style.background =
+      theme === 'dark' ? 'linear-gradient(#0001, transparent), #191919cc' : '#f6f6f894';
+    surface.handoff = handoff(glass.host, glass);
+    // A transformed loader can be the containing block of our fixed host.
+    // Convert the measured lens back to this layer's local coordinates.
+    const rect = glass.root.getBoundingClientRect();
+    const origin = layer.getBoundingClientRect();
+    const sx = layer.offsetWidth / origin.width;
+    const sy = layer.offsetHeight / origin.height;
+    surface.configure(
+      {
+        x: (rect.x - origin.x) * sx,
+        y: (rect.y - origin.y) * sy,
+        width: rect.width * sx,
+        height: rect.height * sy,
+        radius: (rect.width * sx) / 2,
+      },
+      { x: 16, y: 42, width: 186, height: 256, radius: 38.5, attached: true, pullDown: true },
+      glass.host
+    );
+    surface.goal = 1;
+    // The sheet also uses the expanding surface's cubic image and displaced
+    // backdrop pipelines. Only the menu needs the full focus transition.
+    for (const t of menu ? [16, 23, 32, 58, 96, 143, 217, 330, 460] : [23, 143]) {
+      if (t === 460) panel.style.overflowY = 'auto';
+      surface.motion.seek(true, t / 1000);
+      surface.draw();
+      if (theme === 'light')
+        surface.base.style.boxShadow = 'inset 0 1px 1px #fffc,inset 0 0 0 1px #8884';
+      yield;
+    }
+  } finally {
+    surface.handoff?.restore();
+    surface.destroy();
+    layer.remove();
+  }
+}
+
+function* sample(root, theme, menu, sheet) {
+  if (sheet) {
+    const port = header(root, devicePixelRatio * (root.host.currentCSSZoom || 1));
+    yield;
+    port.remove();
+  }
+  const half = element('div');
+  half.style.cssText = 'position:absolute;inset:0 0 0 47%;background:#e7bd8a';
+  const target = action('•••');
+  target.style.cssText =
+    'margin:44px 24px;border-radius:50%;border:none;width:52px;height:52px;background:#ffffff50';
+  root.append(half, target);
+  const button = new GlassButton(target, {
+    styled: false,
+    light: 'sdr',
+    theme,
+    blur: 2,
+    bezel: 13,
+    refraction: 21,
+  });
+  try {
+    const { glass } = button;
+    const unit = scaleOf(target);
+    const rect = target.getBoundingClientRect();
+    const press = new PressMotion(buttonResponse);
+    press.touch(unit, true);
+    const field = new ContactField(rect.x + rect.width / 2, rect.y + rect.height / 2, unit, rect, {
+      width: target.offsetWidth,
+      height: target.offsetHeight,
+    });
+    field.direct = true;
+    field.advance(0);
+    for (const t of menu ? [8, 19, 32, 58, 85, 135] : [8, 85]) {
+      press.step(true, t / 1000 - press.age, 0, 0, field.layout);
+      glass.feedback.present(press, 0.5, 0.5, field);
+      yield;
+    }
+    yield* transition(root, glass, theme, menu);
+    if (sheet) {
+      field.release(0, 0.88);
+      field.advance(170);
+      press.step(false, 0.027, 0, 0, field.layout);
+      glass.feedback.present(press, 0.5, 0.5, field);
+      yield;
+    }
+  } finally {
+    button.destroy();
+  }
+}
+
+let active;
+const done = new Set();
+let profile;
+
+// Chromium culls opacity:0 and offscreen surfaces. A transparent mask lets
+// it draw an isolated, in-viewport backdrop even over an opaque loader.
+// This is only a hint. The compositor can skip frames or evict pipelines.
+export async function prewarmGlass({
+  surfaces: wanted = surfaces,
+  container = globalThis.document?.body,
+  theme = 'inherit',
+  signal,
+} = {}) {
+  if (!Array.isArray(wanted) || !wanted.length || wanted.some((s) => !surfaces.includes(s)))
+    throw RangeError('Expected menu or sheet surfaces');
+  if (!['light', 'dark', 'auto', 'inherit'].includes(theme)) throw RangeError('Invalid theme');
+  if (
+    signal?.aborted ||
+    !container?.isConnected ||
+    container.ownerDocument !== document ||
+    document.hidden ||
+    autoLens() !== 'svg' ||
+    !CSS.supports('mask-image', veil) ||
+    matchMedia('print, (forced-colors: active)').matches
+  )
+    return false;
+
+  const events = new AbortController();
+  let stop, raf;
+  const cancelled = new Promise((resolve) => (stop = () => resolve(false)));
+  const listen = { signal: events.signal, capture: true, passive: true };
+  signal?.addEventListener('abort', stop, listen);
+  document.addEventListener('visibilitychange', stop, listen);
+  for (const event of ['pagehide', 'pointerdown', 'keydown', 'wheel'])
+    window.addEventListener(event, stop, listen);
+  let finish, node;
+  const paint = () =>
+    Promise.race([
+      cancelled,
+      new Promise((resolve) => {
+        const next = () => {
+          raf = requestAnimationFrame(() =>
+            resolve(container.isConnected && (!node || node.parentNode === container))
+          );
+        };
+        raf = requestAnimationFrame(next);
+      }),
+    ]);
+  try {
+    // Share completed work and serialize simultaneous callers. Each caller
+    // can still stop waiting immediately using its own signal.
+    while (active) if (!(await Promise.race([cancelled, active]))) return false;
+    const appearance = resolveTheme(container, theme);
+    const key = [
+      appearance,
+      devicePixelRatio,
+      container.currentCSSZoom,
+      scaleOf(container),
+      getComputedStyle(container).getPropertyValue('--lg-blur-scale'),
+    ].join('/');
+    const missing = wanted.filter((s) => key !== profile || !done.has(s));
+    if (!missing.length) return true;
+    active = new Promise((resolve) => (finish = () => resolve(true)));
+    // Give the application a chance to paint the loading screen first.
+    if (!(await paint())) return false;
+    node = element('div');
+    node.inert = true;
+    node.setAttribute('aria-hidden', 'true');
+    node.style.cssText =
+      'all:initial;direction:ltr;position:fixed;z-index:2147483647;left:0;top:0;width:288px;height:354px;contain:strict;isolation:isolate;pointer-events:none;overflow:hidden;background:#12345b';
+    node.style.setProperty('mask-image', veil, 'important');
+    const root = node.attachShadow({ mode: 'closed' });
+    container.append(node);
+    const bounds = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    if (
+      !bounds.width ||
+      !bounds.height ||
+      bounds.right <= 0 ||
+      bounds.bottom <= 0 ||
+      bounds.top >= innerHeight ||
+      bounds.left >= innerWidth ||
+      style.visibility !== 'visible' ||
+      style.maskImage === 'none' ||
+      node.checkVisibility?.({ opacityProperty: true, contentVisibilityAuto: true }) === false
+    )
+      return false;
+    for (const _ of sample(root, appearance, missing.includes('menu'), missing.includes('sheet'))) {
+      if (!(await paint())) return false;
+    }
+    // Allow one more paint after teardown. In particular, the release
+    // gradient can still be queued when its two callbacks have run.
+    if (!(await paint())) return false;
+    if (key !== profile) {
+      profile = key;
+      done.clear();
+    }
+    for (const name of missing) done.add(name);
+    return true;
+  } finally {
+    events.abort();
+    if (raf != null) cancelAnimationFrame(raf);
+    node?.remove();
+    if (finish) {
+      active = null;
+      finish();
+    }
+  }
+}

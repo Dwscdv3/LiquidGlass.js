@@ -365,6 +365,37 @@ lens.set({ cornerSmoothing: 0.55 })
 - 调试直线折射时，用 `?probe=vertical#lab` 和 `?probe=horizontal#lab` 检查长边是否出现交叉方向的位移。实测数据和 Windows 窗口采样方式见[结果](RESULTS.md)。
 - [动效与参考](MOTION.md)记录可复核的演示时间点、拟合值和差异。[字体说明](FONTS.md)记录本地字形优先级、字库来源和许可。库的源文件与构建产物独立于色廊的业务代码。
 
+### 加载时预热菜单和面板
+
+已有加载界面时，可以用 `prewarmGlass()` 提前绘制一组按压、展开和滚动姿态。在这台 Windows 设备上，这能让 Chromium 把部分昂贵的图形管线编译移到第一下交互之前。预热本身会占用 CPU 和 GPU，也可能让加载动画短暂停顿。普通页面默认不启动，已经能交互的页面不建议再做。
+
+下面的 `loading` 是已经显示的加载层，`loadContent()` 代表应用自己的资源加载。两者并行，资源就绪即停止后续预热。
+
+```js
+import { prewarmGlass } from './liquid-glass.js';
+
+const controller = new AbortController();
+const warm = prewarmGlass({
+  container: loading,
+  surfaces: ['menu', 'sheet'],
+  signal: controller.signal,
+}).catch(() => false);
+try {
+  await loadContent();
+} finally {
+  controller.abort();
+  await warm;
+  loading.remove();
+}
+```
+
+也可以在 `try` 中写 `await Promise.all([loadContent(), warm])`，让进入应用的时机取决于两者中较晚的一项。没有固定等待时间。可在「跳过」操作中调用 `controller.abort()`。示例见[演示入口](demo/main.js)和[预热测试](tools/verify-prewarm.mjs)。
+
+- `surfaces` 默认包含 `menu` 和 `sheet`。只用菜单可传 `['menu']`。只用底部面板可传 `['sheet']`，覆盖触点、面板采样和渐变顶栏。不会打开实际的菜单或对话框。
+- `container` 默认为 `document.body`。预热需要一个已经挂载、可见且位于视口内的容器。用原生模态加载框时，先调用 `showModal()` 再传入这个框。可以给加载层设置 `will-change: transform`，减少 Windows 文字抗锯齿切换。不要将容器设为透明或移到屏幕外。
+- `theme` 默认 `'inherit'`，也可指定 `'auto'`、`'light'` 或 `'dark'`。同一配置的重复请求会复用本页已完成的步骤。取消不会据此标记成功，之后可以重试。
+- 返回 `Promise<boolean>`。完成绘制序列或命中上述记录时为 `true`。不支持 SVG 折射、页面隐藏、强制颜色、容器不可用或中途取消时为 `false`。按下指针、键盘输入和滚轮也会中断。已交给浏览器的工作仍可继续，页面拿不到 GPU 的编译完成信号。浏览器也可能跳帧或淘汰缓存。
+
 ## 开发与验证
 
 排查兼容性问题时先看[开发踩坑与浏览器兼容记录](PITFALLS.md)。新发现、复发或移除规避代码时，在同一批修改里更新对应条目和复测方法。
@@ -387,6 +418,7 @@ node tools/benchmark-sheets.mjs chrome
 node tools/benchmark-sheet-scroll.mjs chrome edge
 node tools/probe-blur.mjs chrome edge
 node tools/verify-sheet-vectors.mjs chrome edge
+node tools/verify-prewarm.mjs chrome edge
 node tools/benchmark-phone.mjs chrome edge
 node tools/catalog.mjs
 npm run verify:reports

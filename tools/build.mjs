@@ -82,6 +82,7 @@ const offline = home
   )
   .replace('<script type="module" src="./demo/main.js"></script>', () => script(demo));
 await writeFile('dist/LiquidGlass.html', offline);
+await writeFile('dist/LiquidGlass-loading.html', offline.replace('<html ', '<html data-prewarm '));
 await writeFile('dist/LiquidGlass-motion.html', offline.replace('<html ', '<html data-start="motion" '));
 await writeFile(
   'dist/LiquidGlass-components.html',

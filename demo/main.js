@@ -1,4 +1,4 @@
-import { LiquidGlass, controlFor, defaults, enhance, setTheme } from '../src/liquid-glass.js';
+import * as kit from '../src/liquid-glass.js';
 import { watchTheme } from '../src/theme.js';
 import { clamp } from '../src/optics.js';
 import { setupScenes, renderScene, scenes } from './scenes.js';
@@ -9,6 +9,7 @@ import { componentLab, icon } from './components.js';
 import { albumLab } from './album.js';
 import { cornerInspector } from './corner-inspector.js';
 
+const { LiquidGlass, controlFor, defaults, enhance, setTheme } = kit;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
 const appearance = $('#appearance');
@@ -487,6 +488,31 @@ function startLab() {
   changeScene(stripeScene);
   status();
 }
+// The normal example opens directly. The loading example overlaps warm-up
+// with the same page initialization and never imposes a minimum duration.
+async function showLoader() {
+  const screen = $('#loading-screen').content.firstElementChild.cloneNode(true);
+  const controller = new AbortController();
+  const skip = () => controller.abort();
+  screen.addEventListener('cancel', skip);
+  screen.querySelector('button').addEventListener('click', skip);
+  document.body.append(screen);
+  try {
+    screen.showModal();
+    await kit.prewarmGlass({ container: screen, signal: controller.signal });
+  } catch (error) {
+    console.warn('Glass warm-up skipped', error);
+  } finally {
+    screen.close();
+    screen.remove();
+  }
+}
+if (
+  document.documentElement.hasAttribute('data-prewarm') ||
+  new URLSearchParams(location.search).get('prewarm') === '1'
+)
+  showLoader();
+
 // Populate the sample in each trigger's click handler before the standard
 // data-lg-open handler measures and presents the shared code panel.
 enhance($('#snippet'));

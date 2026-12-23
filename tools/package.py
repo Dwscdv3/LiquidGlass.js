@@ -19,7 +19,7 @@ RUNTIME = (
     'liquid-glass.d.ts', 'NotoSansSC-UI.woff2', 'NotoSansSC.woff2',
     'NotoSansSC-OFL.txt', 'quickstart.html',
 )
-DEMOS = ('LiquidGlass.html', 'LiquidGlass-album.html',
+DEMOS = ('LiquidGlass.html', 'LiquidGlass-loading.html', 'LiquidGlass-album.html',
          'LiquidGlass-components.html', 'LiquidGlass-motion.html', 'LiquidGlass-phone.html')
 TOP = (
     '.gitattributes', '.gitignore', '.prettierrc.json', 'AGENTS.md', 'README.md', 'GUIDE.md', 'FONTS.md', 'MOTION.md',
@@ -92,6 +92,10 @@ setTheme(root, 'auto')
 对应 `auto`、`light` 和 `dark`。详细接口见 [类型声明](liquid-glass.d.ts)。
 在 Chromium 上优先使用 SVG 背景折射和 AVIF 高光。显示器、操作系统和浏览器
 需要同时支持 HDR。常规屏幕有 SDR 回退。WebGPU 可选。
+
+已有加载界面时可在可见的加载层上调用 `await prewarmGlass({ container: loading })`，
+提前绘制菜单与面板的典型姿态。可以传入 `signal` 中断后续绘制。预热本身也会
+占用渲染时间，默认关闭。函数返回时浏览器仍可能继续编译。
 
 随包的 Noto Sans SC 和更名为 LG UI Sans SC 的界面子集适用
 [SIL OFL 1.1](NotoSansSC-OFL.txt)。再分发字体时保留授权和版权声明。
