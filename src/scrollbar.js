@@ -27,14 +27,16 @@ export function overlayScrollbar(owner, port, frame, insets) {
     release();
     bar.remove();
   };
+  function position(y) {
+    if (self) bar.style.translate = '0 ' + y + 'px';
+    thumb.style.translate = '0 ' + travel * clamp(y / limit, 0, 1) + 'px';
+  }
   function move() {
     if (!bar.isConnected) return;
     // A sticky toolbar's transform can change scrollHeight by a few
     // pixels without resizing its layout box. Follow the live offset.
-    const y = port.scrollTop;
     limit = Math.max(1, port.scrollHeight - port.clientHeight);
-    if (self) bar.style.translate = '0 ' + y + 'px';
-    thumb.style.translate = '0 ' + travel * clamp(y / limit, 0, 1) + 'px';
+    position(port.scrollTop);
   }
   function layout() {
     const height = frame.clientHeight;
@@ -48,24 +50,29 @@ export function overlayScrollbar(owner, port, frame, insets) {
       bar.style.translate = '';
       bar.style.height = '0px';
     }
-    limit = port.scrollHeight - port.clientHeight;
+    const total = port.scrollHeight;
+    const visible = self ? height : port.clientHeight;
+    limit = total - visible;
     if (limit <= 1) {
       hide();
       return;
     }
-    // A popover may keep a page-level z-index when mounted. Match its
-    // local stack and paint the later sibling last, without restyling it.
-    if (!self) bar.style.zIndex = String(Math.max(4, Number(getComputedStyle(port).zIndex) || 0));
+    // Mounting the rail changes :has() and touch-action on the scrollport.
+    // Use the same measurements for placement to avoid a forced reflow.
+    const y = port.scrollTop;
     const [head, foot] = insets();
     const top = clamp(head, 0, height * 0.4);
     const usable = height - top - clamp(foot, 0, height * 0.4);
-    length = Math.min(usable, Math.max(24, (usable * port.clientHeight) / port.scrollHeight));
+    length = Math.min(usable, Math.max(24, (usable * visible) / total));
     travel = usable - length;
+    // A popover may keep a page-level z-index when mounted. Match its
+    // local stack and paint the later sibling last, without restyling it.
+    if (!self) bar.style.zIndex = String(Math.max(4, Number(getComputedStyle(port).zIndex) || 0));
     bar.style.top = top + 'px';
     bar.style.height = usable + 'px';
     thumb.style.height = length + 'px';
+    position(y);
     if (bar.parentNode !== frame) frame.append(bar);
-    move();
   }
 
   owner.on(bar, 'pointerdown', (e) => {
