@@ -90,6 +90,39 @@ async function checkGradients(page, url, key) {
   await page.emulateMedia({ forcedColors: 'none' });
   await page.evaluate(() => ui.destroy());
   assert.equal(await page.locator('.lg-scroll-edge,.lg-edge-position,.lg-edge-container').count(), 0);
+  await page.evaluate(async () => {
+    const { enhance } = await import('/src/liquid-glass.js');
+    document.body.innerHTML = `<div data-lg="scroll" data-lg-edge="gradient" style="height:180px">
+      <header style="height:64px">Header</header>
+      <div style="height:800px">Content</div></div>`;
+    const port = document.querySelector('[data-lg=scroll]');
+    window.oldTree = port.cloneNode(true);
+    window.scrollUI = enhance(port);
+    window.scroller = scrollUI.get(port);
+    port.scrollTop = 23;
+  });
+  await page.waitForFunction(() => scroller.edge.progress === 0.5);
+  const readScroll = () =>
+    page.evaluate(() => {
+      const header = document.querySelector('header');
+      const veil = scroller.edge.veil;
+      return {
+        top: header.getBoundingClientRect().top - header.parentElement.getBoundingClientRect().top,
+        blur: getComputedStyle(veil.lastElementChild).backdropFilter,
+        dim: +getComputedStyle(veil, '::after').opacity,
+        fade: veil.offsetHeight - header.offsetHeight,
+      };
+    });
+  assert.deepEqual(await readScroll(), { top: 0, blur: 'blur(1.78px)', dim: 0.2, fade: 14 });
+  await page.evaluate(() => (document.querySelector('[data-lg=scroll]').scrollTop = 46));
+  await page.waitForFunction(() => scroller.edge.progress === 1);
+  assert.deepEqual(await readScroll(), { top: 0, blur: 'blur(3.56px)', dim: 0.4, fade: 14 });
+  assert(
+    await page.evaluate(() => {
+      scrollUI.destroy();
+      return oldTree.isEqualNode(document.querySelector('[data-lg=scroll]'));
+    })
+  );
 }
 
 const { url, server } = await serve();

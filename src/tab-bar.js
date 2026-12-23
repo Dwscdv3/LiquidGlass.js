@@ -246,7 +246,7 @@ export class GlassTabBar extends Enhancement {
   syncLens(center) {
     if (!this.width) return;
     const amount = clamp(Math.max(this.fold.x, this.searchLevel.x), 0, 1);
-    const side = 24 * this.unit;
+    const side = (24 + 8 * clamp(this.searchLevel.x, 0, 1)) * this.unit;
     const offset = ((this.rtl ? this.railWidth - side : side) - center) * amount;
     this.tabs.lens.style.translate = this.tabs.rim.style.translate = offset + 'px';
     this.tabs.inset.style.filter = 'opacity(' + (1 - amount) + ')';
@@ -263,10 +263,14 @@ export class GlassTabBar extends Enhancement {
     host.style.setProperty('--lg-fold', f);
     host.style.setProperty('--lg-lookup', s);
     host.style.setProperty('--lg-expanded', 1 - k);
-    const railSize = railWidth - (railWidth - small) * k;
+    // Search replaces the expanded rail in the same row. Only scrolling
+    // compacts its height, including when opening search from a folded bar.
+    const rowHeight = h - (h - small) * Math.min(f, 1);
+    const cap = small + (h - small) * s;
+    const railSize = railWidth + (cap - railWidth) * k;
     if (k > 0.008 && this.material.pose) this.material.clear();
     this.plate.style.width = railSize + 'px';
-    this.plate.style.height = h - (h - small) * k + 'px';
+    this.plate.style.height = rowHeight + 'px';
     this.plate.style.visibility = this.rail.style.visibility = s === 1 ? 'hidden' : 'visible';
     // Translated labels keep a full slot, even on the compact end cap. Clip
     // the rail alone so invisible hit areas never widen the surrounding feed.
@@ -278,8 +282,8 @@ export class GlassTabBar extends Enhancement {
     tabs.buttons.forEach((button, index) => {
       const active = index === tabs.selected;
       const tuck = (index + 0.5 - tabs.buttons.length / 2) * (tabs.pitch - slot);
-      const offset = ((small / 2 - (index + 0.5) * slot) * k + tuck * (1 - k)) * dir;
-      button.style.translate = offset + 'px ' + ((h - small) / 2 + 8 * u) * k + 'px';
+      const offset = ((cap / 2 - (index + 0.5) * slot) * k + tuck * (1 - k)) * dir;
+      button.style.translate = offset + 'px ' + ((h - cap) / 2 + 8 * u) * k + 'px';
       button.style.opacity = (1 - s) * (active ? 1 : 1 - k);
       button.style.visibility = (k === 1 && !active) || s === 1 ? 'hidden' : 'visible';
       button.style.pointerEvents = this.searching || (this.compact && !active) ? 'none' : 'auto';
@@ -294,10 +298,10 @@ export class GlassTabBar extends Enhancement {
       this.accessory.style.bottom = (h + gap) * (1 - f) + 'px';
     }
     if (this.field) {
-      const dot = h - (h - small) * f;
-      this.lookup.style.width = dot + (w - gap - small - dot) * s + 'px';
-      this.lookup.style.height = dot + (small - dot) * s + 'px';
-      this.lookup.style.insetInlineEnd = (small + gap) * s + 'px';
+      this.lookup.style.width = rowHeight + (w - gap - 2 * rowHeight) * s + 'px';
+      this.lookup.style.height = this.plate.style.height;
+      this.lookup.style.insetInlineEnd = (rowHeight + gap) * s + 'px';
+      this.cancel.style.width = this.cancel.style.height = this.plate.style.height;
       this.cancel.style.opacity = s;
       this.cancel.style.scale = 0.55 + 0.45 * s;
       this.cancel.style.visibility = s ? 'visible' : 'hidden';

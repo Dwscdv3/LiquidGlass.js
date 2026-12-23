@@ -11,6 +11,7 @@ import {
   buttonResponse,
   buttonGrowth,
   contactTiming,
+  contactPull,
   deformation,
   pullVector,
 } from '../src/motion.js';
@@ -94,6 +95,23 @@ test('a quick press eases in, rebounds once visibly, then settles exactly', () =
   assert.ok(lens.step(1, 0.066, 102, 1) > 0.99);
   assert.ok(lens.step(0, 0.4, 18, 1) < 0.01);
   assert.deepEqual(selectorGeometry, { bar: 64, rest: 56, held: 78 });
+});
+
+test('a panel pull depends on displacement from contact, including inside a large sheet', () => {
+  const menu = { x: 12, y: 35, width: 350, height: 240 };
+  const start = { x: 130, y: 96 };
+  const sheet = { x: 0, y: 0, width: 1024, height: 670 };
+  const strain = contactPull(start, 190, 141, menu);
+  assert.deepEqual(strain, pullVector(60, 45, 150));
+  assert.deepEqual(contactPull({ x: 300, y: 286 }, 360, 331, sheet), strain);
+  assert.deepEqual(contactPull(start, 130, 96, sheet), [0, 0]);
+  assert.deepEqual(
+    contactPull(start, 70, 51, sheet),
+    strain.map((x) => -x)
+  );
+  // A wide zoomed control still uses its own layout units.
+  const beam = { layout: { width: 250, height: 200 }, zoomX: 2, zoomY: 1.5 };
+  assert.deepEqual(contactPull(start, 190, 141, sheet, beam), pullVector(30, 30, 200));
 });
 
 test('a live drag grows along one axis and brings the trailing edge back to rest', () => {

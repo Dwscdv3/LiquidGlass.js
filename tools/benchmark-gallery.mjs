@@ -1,6 +1,7 @@
 // Compare the working tree with an already-local revision. No app server,
 // account, stored browser settings or real gallery media are used.
 // node tools/benchmark-gallery.mjs --base=9e69841 [--separate | --dense]
+import { startTrace, finishTrace, frameTimes } from './compositor-trace.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
@@ -84,10 +85,7 @@ function measures(events) {
     ['draw', 'Display::DrawAndSwap'],
     ['present', 'Display::FrameDisplayed'],
   ]) {
-    const times = events
-      .filter((e) => e.name === event && e.ts >= start && e.ts <= end && 'XIBb'.includes(e.ph))
-      .map((e) => e.ts)
-      .sort((a, b) => a - b);
+    const times = frameTimes(events, event, start, end);
     assert.ok(times.length >= 3, 'No compositor samples for ' + event);
     const spans = times
       .slice(1)
@@ -97,19 +95,6 @@ function measures(events) {
     result[key + 'P95ms'] = round(spans[Math.ceil(0.95 * spans.length) - 1]);
   }
   return result;
-}
-async function trace(cdp) {
-  const ready = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
-  await cdp.send('Tracing.end');
-  const { stream: handle } = await ready;
-  const chunks = [];
-  for (;;) {
-    const { data, eof } = await cdp.send('IO.read', { handle });
-    chunks.push(data);
-    if (eof) break;
-  }
-  await cdp.send('IO.close', { handle });
-  return measures(JSON.parse(chunks.join('')).traceEvents);
 }
 async function run(browser, source) {
   const page = await browser.newPage({
@@ -155,10 +140,7 @@ async function run(browser, source) {
       hdr: matchMedia('(dynamic-range: high)').matches,
     }));
     assert.ok(mode.glass && mode.tags && mode.overlay === !separate);
-    await cdp.send('Tracing.start', {
-      categories: 'viz,blink.user_timing',
-      transferMode: 'ReturnAsStream',
-    });
+    await startTrace(cdp);
     await page.evaluate(() => {
       performance.mark('grid-start');
     });
@@ -166,7 +148,7 @@ async function run(browser, source) {
     await page.evaluate(() => {
       performance.mark('grid-end');
     });
-    const stats = await trace(cdp);
+    const stats = measures(await finishTrace(cdp));
     const moved = (await grid.evaluate((el) => el.scrollTop)) - before;
     assert.ok(Math.abs(moved - 4000) < 3, 'incomplete scroll: ' + moved);
     assert.deepEqual(errors, []);

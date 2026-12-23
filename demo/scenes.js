@@ -147,13 +147,8 @@ export function setupScenes(surface) {
           '</span><b>＋</b></button>'
       )
       .join('');
-  list.addEventListener('click', (e) => {
-    const item = e.target.closest('button');
-    if (item) {
-      const selected = item.getAttribute('aria-pressed') === 'true';
-      item.setAttribute('aria-pressed', String(!selected));
-      item.querySelector('b').textContent = selected ? '＋' : '✓';
-    }
+  list.addEventListener('glassselect', ({ detail: { item } }) => {
+    item.querySelector('b').textContent = item.getAttribute('aria-pressed') === 'true' ? '✓' : '＋';
   });
 }
 

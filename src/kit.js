@@ -5,7 +5,7 @@ import { GlassSidebar } from './sidebar.js';
 import { GlassToolbar } from './toolbar.js';
 import { GlassTabs } from './tabs.js';
 import { GlassTabBar } from './tab-bar.js';
-import { GlassScrollEdge } from './edge.js';
+import { GlassScroll, GlassScrollEdge } from './edge.js';
 import { GlassPhotoViewer } from './photos.js';
 import { GlassMenu } from './menu.js';
 import {
@@ -36,6 +36,7 @@ const constructors = {
   sidebar: GlassSidebar,
   tabs: GlassTabs,
   tabbar: GlassTabBar,
+  scroll: GlassScroll,
   edge: GlassScrollEdge,
   photos: GlassPhotoViewer,
   switch: GlassSwitch,

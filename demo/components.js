@@ -80,12 +80,12 @@ export function componentLab(root) {
           </div>
         </div>
         <div class="ui-links">
-          <button id="compare-toggle" aria-controls="compare-menu" aria-expanded="false">${icon('frames')}逐帧对照</button>
-          <a href="https://developer.apple.com/videos/play/wwdc2025/219/?time=305" target="_blank" rel="noreferrer">Apple 原片 ${icon('go')}</a>
+          <button id="compare-toggle" data-lg="button" aria-controls="compare-menu" aria-expanded="false">${icon('frames')}逐帧对照</button>
+          <a data-lg="button" href="https://developer.apple.com/videos/play/wwdc2025/219/?time=305" target="_blank" rel="noreferrer">Apple 原片 ${icon('go')}</a>
         </div>
         <div class="demo-links">
-          ${root.dataset.gallery ? `<a class="gallery-launch" href="${root.dataset.gallery}" target="_blank" rel="noopener noreferrer">色廊预览 ${icon('go')}</a>` : ''}
-          <a class="album-launch" href="#album">打开相册体验 ${icon('go')}</a>
+          ${root.dataset.gallery ? `<a data-lg="button" class="gallery-launch" href="${root.dataset.gallery}" target="_blank" rel="noopener noreferrer">色廊预览 ${icon('go')}</a>` : ''}
+          <a data-lg="button" data-primary class="album-launch" href="#album">打开相册体验 ${icon('go')}</a>
         </div>
       </div>
     </div>

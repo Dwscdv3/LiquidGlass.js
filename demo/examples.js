@@ -41,7 +41,14 @@ function navigation(icon) {
     ({ title }, i) =>
       `<section hidden data-lg-scene="photo-${i}" data-title="${title}">${photo(i)}</section>`
   );
+  const favorite = (name, label) =>
+    `<div data-lg-tools="${name}" hidden><button type="button" data-demo="favorite" aria-pressed="false" aria-label="收藏${label}">${icon('heart')}</button></div>`;
   return `<div data-lg="navigation" data-lg-edge="gradient">
+    <div data-lg-toolbar role="toolbar" aria-label="图库操作">
+      <div data-lg-tools="root"><button type="button" data-lg-push="photo-0" aria-label="最近的照片">${icon('clock')}</button></div>
+      ${favorite('album', '相册')}
+      ${landscapes.map(({ title }, i) => favorite('photo-' + i, title)).join('')}
+    </div>
     <section data-lg-scene="root" data-title="图库">
       <button class="case-cover" data-lg-push="album">${photo(0)}<span>旅途剪影 ${next}</span></button>
     </section>
@@ -84,17 +91,17 @@ export function examples(icon) {
       ) + reply('按住滑向菜单项，松开选择。'),
     'pop-up-buttons':
       select(['原始时间', '最近修改', '按名称'], 'data-lg="picker" aria-label="排序方式"') +
-      reply('当前选择显示在按钮里。'),
+      reply('选择排序方式，按钮显示当前选项。'),
     'pull-down-buttons':
       menu('pull', '新建 ' + icon('down'), buttons(['新建相册', '新建文件夹', '新建笔记'])) +
-      reply('选择操作后保留按钮原来的标题。'),
+      reply('选择一项操作，按钮保留「新建」。'),
     toolbars:
       `<div class="case-scene art-1"><div role="toolbar" data-lg="toolbar" aria-label="相片操作">
         <div data-lg-tools="album"><button data-demo="favorite" aria-label="收藏" aria-pressed="false">${heart}</button><button data-demo="tools">编辑</button></div>
         <div data-lg-tools="edit" hidden><button id="launch-tools" data-lg="menu" class="lg-button" aria-controls="options-tools" aria-label="更多">${icon('more')}</button></div>
       </div><div hidden id="options-tools">${buttons(['分享', '复制', '移到相册'])}</div></div>` +
       row(action('切换工具栏', 'data-demo="tools"')) +
-      reply('点「编辑」合并按钮，打开更多菜单。再切换工具栏看它们分开。'),
+      reply('点「编辑」合并按钮。工具栏也可放在导航栏内。'),
 
     'color-wells':
       row(
@@ -159,18 +166,18 @@ export function examples(icon) {
       reply('点开照片，左右切换，双击缩放。向下滑动回到原图。'),
     'scroll-edges':
       `<div class="case-edge" data-lg-theme="dark">
-        <div id="edge-feed" tabindex="0" role="region" aria-label="风景照片">${landscapes.map((_, i) => photo(i)).join('')}</div>
-        <header data-lg="edge" data-lg-scroll="edge-feed" data-lg-edge="gradient">
+        <div id="edge-feed" data-lg="scroll" data-lg-header="edge-bar" data-lg-edge="gradient" tabindex="0" role="region" aria-label="风景照片">${landscapes.map((_, i) => photo(i)).join('')}</div>
+        <header id="edge-bar">
           <button type="button" data-lg="button" data-lg-icon="back" aria-label="上一张" data-step="-1"></button>
           <strong>${landscapes[0].title}</strong>
           <button type="button" data-lg="button" data-lg-icon="forward" aria-label="下一张" data-step="1"></button>
         </header>
       </div>
       <div class="case-edge-options">
-        <label for="edge-blur">模糊</label>${slider('顶栏模糊', 'id="edge-blur" min="0" max="24" value="12"')}<output for="edge-blur">12 px</output>
-        <label for="edge-dim">变暗</label>${slider('顶栏变暗', 'id="edge-dim" min="0" max="60" value="15"')}<output for="edge-dim">15%</output>
+        <label for="edge-blur">模糊</label>${slider('顶栏模糊', 'id="edge-blur" min="0" max="48" value="4"')}<output for="edge-blur">4 px</output>
+        <label for="edge-dim">变暗</label>${slider('顶栏变暗', 'id="edge-dim" min="0" max="100" value="40"')}<output for="edge-dim">40%</output>
       </div>` + reply('滚动照片观察渐变。滑到最左可单独关闭。'),
-    'navigation-bar': navigation(icon) + reply('逐级进入，向右滑动或按 Esc 返回。'),
+    'navigation-bar': navigation(icon) + reply('进入相册，右侧工具随页面切换。向右滑动或按 Esc 返回。'),
     group:
       `<div data-lg="group" id="demo-merge"><button aria-pressed="true"><span data-glass-content>工具栏</span></button><button aria-label="切换融合"><span data-glass-content>＋</span></button></div>` +
       reply('点按加号，让两枚按钮分开或融合。'),

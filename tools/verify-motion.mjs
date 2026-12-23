@@ -123,7 +123,7 @@ async function demo(browser, key, scale) {
     dot = loc('#merge-dot'),
     main = loc('#merge-main');
   const tabs = loc('#tabs'),
-    selector = loc('[data-glass-selector]');
+    selector = tabs.locator('[data-glass-selector]');
   await share.waitFor();
   await page.evaluate(() => document.fonts.ready);
   // The diagonal CSS gradient can be dithered differently on a compositor

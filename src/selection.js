@@ -1,3 +1,4 @@
+import { headerEdge } from './edge.js';
 import { bindControlLight } from './control-light.js';
 import { scaleOf } from './metrics.js';
 import { Enhancement, disabled, element, emit, reduceMotion, uid, restoreAttr } from './dom.js';
@@ -192,12 +193,13 @@ export class GlassWheel extends Enhancement {
 // For a sidebar, thumbnail grid, or a single-select list. Author the entries
 // as ordinary buttons. Selection can optionally show an aria-controls pane.
 export class GlassList extends Enhancement {
-  constructor(host, { selected, columns = 1, multiple = false } = {}) {
+  constructor(host, { selected, columns = 1, multiple = false, header, edge } = {}) {
     super(host);
     this.columns = columns;
     this.multiple = multiple;
     this.items = Array.from(host.children).filter((b) => b.matches('button,[data-lg-item]'));
     if (!this.items.length) throw TypeError('List needs button children');
+    this.edge = headerEdge(this, header, host, edge);
     bindControlLight(host, this.events.signal, (el) => this.items.find((row) => row.contains(el)));
     this.values = new Set();
     if (!host.hasAttribute('role')) this.attr(host, 'role', 'group');

@@ -65,6 +65,16 @@ export function pullVector(dx, dy, shortSide) {
   return [dx * falloff, dy * falloff];
 }
 
+// Measure against the original contact in viewport coordinates. The
+// moving outline and the row under the pointer never redefine the origin.
+export function contactPull(origin, x, y, box, beam) {
+  // A full-height sheet shouldn't need a screen-length gesture. Limit the
+  // reference length for panels, never the travel or the spring response.
+  const { width, height } = beam?.layout ?? box;
+  const span = Math.min(width, height, beam ? Infinity : 150);
+  return pullVector((x - origin.x) / (beam?.zoomX ?? 1), (y - origin.y) / (beam?.zoomY ?? 1), span);
+}
+
 // Targets from WWDC25 / 219 at 03:53 and MacStories' Notes share button.
 // Radial lift, center travel, stretch and light have distinct return times.
 export const contactTiming = Object.freeze({
@@ -445,8 +455,7 @@ export function bindPress(
     last = 0,
     holdUntil = 0,
     source = null,
-    startX,
-    startY,
+    origin,
     bounds;
   let targetX = 0,
     targetY = 0,
@@ -519,8 +528,7 @@ export function bindPress(
       beam.direct = button || host.matches('.lg-search');
       beam.mix = 0;
     }
-    startX = px;
-    startY = py;
+    origin = { x: px, y: py };
     targetX = targetY = 0;
     holdUntil = clock.now() + 70;
     needsLift = true;
@@ -554,14 +562,7 @@ export function bindPress(
       }
     }
     if (motion.matches || !canPull) return;
-    const dx = e.clientX - startX,
-      dy = e.clientY - startY;
-    const { width, height } = beam?.layout ?? bounds;
-    [targetX, targetY] = pullVector(
-      dx / (beam?.zoomX ?? 1),
-      dy / (beam?.zoomY ?? 1),
-      Math.min(width, height)
-    );
+    [targetX, targetY] = contactPull(origin, e.clientX, e.clientY, bounds, beam);
     wake();
   }
   function end(cancel = false) {
@@ -964,6 +965,12 @@ export function bindSurface(host, motion, signal, strength, enabled, options = {
         return;
       }
       const m = state.matrix(w, h, strength);
+      // Menu frames morph from (0, 0). Centre only the additive pressure
+      // transform, leaving the opening trajectory and arrow pivot intact.
+      if (viewport !== host) {
+        m[4] += (w * (1 - m[0])) / 2;
+        m[5] += (h * (1 - m[3])) / 2;
+      }
       const frame = { transform: 'matrix(' + m.join(',') + ')' };
       if (!effect) {
         effect = host.animate([frame, frame], { duration: 1, fill: 'both', composite: 'add' });

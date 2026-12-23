@@ -1,5 +1,5 @@
 import { clamp } from './optics.js';
-import { Spring, pullVector } from './motion.js';
+import { Spring, contactPull } from './motion.js';
 import { disabled, element } from './dom.js';
 import { PanelLight } from './panel-light.js';
 
@@ -92,18 +92,21 @@ export function menuContact(menu) {
     }
     const rect = panel.getBoundingClientRect();
     const pos = s.frame.getBoundingClientRect();
-    const scrollable = panel.scrollHeight > panel.clientHeight + 1;
     tx = ty = 0;
-    if (!scrollable && !menu.preview && (menu.compact || (!recorded && !s.reduced.matches))) {
+    if (!recorded && origin && !s.reduced.matches) {
+      [tx, ty] = contactPull(origin, px, py, s.destination);
+    } else if (
+      recorded &&
+      menu.compact &&
+      !menu.preview &&
+      panel.scrollHeight <= panel.clientHeight + 1
+    ) {
+      // A seek in the reference recording supplies a position, not a pointerdown.
       const box = s.destination;
       const dx = px - clamp(px, box.x + 6, box.x + box.width - 6);
       const dy = py - clamp(py, box.y + 6, box.y + box.height - 6);
-      if (recorded) {
-        tx = Math.tanh(dx / 71);
-        ty = Math.tanh(dy / 71);
-      } else {
-        [tx, ty] = pullVector(dx, dy, Math.min(box.width, box.height));
-      }
+      tx = Math.tanh(dx / 71);
+      ty = Math.tanh(dy / 71);
     }
     wake();
     const lastRow = previous;

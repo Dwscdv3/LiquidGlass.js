@@ -34,9 +34,10 @@ export function interruptDialog(owner) {
   let pose;
   const previous = owner.animation;
   if (previous) {
-    if (owner.alert && owner.host.open && previous.playState !== 'idle') {
+    if (owner.host.open && previous.playState !== 'idle') {
       const style = getComputedStyle(owner.host);
-      pose = { opacity: Number(style.opacity), scale: parseFloat(style.scale) || 1 };
+      if (owner.alert) pose = { opacity: Number(style.opacity), scale: parseFloat(style.scale) || 1 };
+      else if (owner.sheet) pose = { translate: style.translate };
     }
     previous.onfinish = null;
     previous.cancel();

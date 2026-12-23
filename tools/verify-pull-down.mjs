@@ -244,10 +244,13 @@ try {
     await page.mouse.move(204, 312, { steps: 7 });
     await page.waitForTimeout(240);
     const pulled = await inspect();
-    const squeeze = middle.frame[2] - pulled.frame[2],
-      stretch = pulled.frame[3] - middle.frame[3];
-    stationary(middle.frame);
-    stationary(end.frame);
+    // The divider and last row are both inside the glass. Displacement
+    // accumulates from the first row even as the capsule snaps to the next.
+    const [w, h] = top.frame.slice(2);
+    assert(middle.frame[2] < w - 1 && middle.frame[3] > h + 1);
+    assert(end.frame[2] < middle.frame[2] - 1 && end.frame[3] > middle.frame[3] + 1);
+    const squeeze = w - pulled.frame[2],
+      stretch = pulled.frame[3] - h;
     assert(
       squeeze > 4 && squeeze < 7.5 && stretch > 5 && stretch < 9 && pulled.opacity === 0,
       JSON.stringify(pulled)

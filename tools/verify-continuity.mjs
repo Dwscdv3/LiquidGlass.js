@@ -162,7 +162,7 @@ async function inspect(browser, url, key, theme, dpr, rate = 1) {
     await p.goto(url + '/#components');
     await p.waitForSelector('#menu-source');
     await p.locator('[data-category=all]').evaluate((el) => el.click());
-    await p.selectOption('#appearance', theme);
+    await p.selectOption('#appearance', theme, { force: true });
     await p.evaluate(() => document.fonts.ready);
     const start = Date.UTC(2026, 11, 21);
     await p.clock.install({ time: new Date(start) });

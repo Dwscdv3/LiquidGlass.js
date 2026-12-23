@@ -94,7 +94,13 @@ try {
       const disabled = await point('#disabled');
       await p.mouse.click(disabled.x, disabled.y);
       assert.equal(await p.getAttribute('#launch', 'aria-expanded'), 'true');
-      await touch('touchStart', await point('#first'));
+      const origin = await point('#first');
+      await touch('touchStart', origin);
+      await touch('touchMove', { x: origin.x + 55, y: origin.y });
+      await p.waitForFunction(() => menu.surface.drag?.x > 0.3);
+      assert.equal(await p.locator('#first[data-lg-tracked]').count(), 1);
+      await touch('touchMove', origin);
+      await p.waitForFunction(() => !menu.surface.drag);
       await touch('touchMove', { x: 20, y: 658 });
       await p.waitForFunction(() => menu.surface.drag?.y > 0.35);
       await touch('touchEnd');
@@ -167,6 +173,25 @@ try {
       await p.tap('#context-row');
       await closed();
       assert.equal((await selected()).length, 5);
+      // The same menu in a shallow viewport permits a horizontal pull
+      // and still yields a vertical swipe to the native scroll port.
+      await p.setViewportSize({ width: 412, height: 206 });
+      await p.evaluate(() => menu.open());
+      await opened();
+      const here = await point('#more');
+      await touch('touchStart', here);
+      await touch('touchMove', { x: here.x - 48, y: here.y });
+      await p.waitForFunction(() => menu.surface.drag?.x < -0.25);
+      await touch('touchCancel');
+      await p.waitForFunction(() => !menu.surface.drag);
+      await touch('touchStart', here);
+      for (const delta of [15, 34, 58, 86]) await touch('touchMove', { x: here.x, y: here.y - delta });
+      await touch('touchEnd');
+      await p.waitForFunction(() => menu.panel.scrollTop > 10 && !menu.surface.drag);
+      assert.equal((await selected()).length, 5);
+      await p.keyboard.press('Escape');
+      await closed();
+      await p.setViewportSize({ width: 412, height: 785 });
       await p.emulateMedia({ reducedMotion: 'reduce' });
       await p.tap('#launch');
       await opened();

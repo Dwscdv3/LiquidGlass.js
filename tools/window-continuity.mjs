@@ -17,7 +17,7 @@ const data = await measureWindow(
   },
   async ({ p, frame, sample }) => {
     for (const theme of ['light', 'dark']) {
-      await p.selectOption('#appearance', theme);
+      await p.selectOption('#appearance', theme, { force: true });
       await frame(320);
       await continuityScenes(p, frame, async (name, { x, y, width, height }, stage) => {
         await sample(

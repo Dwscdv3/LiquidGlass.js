@@ -51,7 +51,7 @@ export class GlassDialog extends Enhancement {
     this.cls(dialog, 'lg-overlay');
     this.motion = reduceMotion();
     this.on(this.motion, 'change', () => {
-      if (this.alert && this.motion.matches) {
+      if (this.motion.matches) {
         this.veil?.finish();
         this.animation?.finish();
       }
@@ -138,13 +138,16 @@ export class GlassDialog extends Enhancement {
     this.syncTheme();
     openDialogs.add(this);
     const pose = interruptDialog(this);
+    // Set the fixed detent before native focus/layout. Content-sized
+    // action sheets can only measure their height once visible.
+    if (this.kind === 'sheet') this.sheet.reset();
     if (!d.open) {
       if (this.sheet) this.sheet.content.scrollTop = 0;
       if (this.modal) d.showModal();
       else d.show();
     }
     d.dataset.state = 'open';
-    this.sheet?.reset();
+    if (this.kind !== 'sheet') this.sheet?.reset();
     this.optics.refresh();
     const sheet = !!this.grip;
     if (!this.motion.matches) {
@@ -153,21 +156,23 @@ export class GlassDialog extends Enhancement {
         return;
       }
       if (this.alert) animateAlert(this, true, pose);
-      else
+      else if (sheet) {
+        // Travel about 85% in the first quarter, then ease into the
+        // detent. Reversals continue from the current translation.
         this.animation = this.clock.animate(
           d,
-          sheet
-            ? [
-                { translate: belowScreen(d) },
-                { translate: '0 -1.4%', offset: 0.8 },
-                { translate: '0 0' },
-              ]
-            : [
-                { scale: 1.095, opacity: 0, filter: 'blur(6px)' },
-                { scale: 0.99, opacity: 1, filter: 'blur(0)', offset: 0.76 },
-                { scale: 1 },
-              ],
-          { duration: sheet ? 360 : 210, easing: 'cubic-bezier(.22,.75,.18,1)' }
+          [{ translate: pose?.translate ?? belowScreen(d) }, { translate: '0 0' }],
+          { duration: 800, easing: 'cubic-bezier(.14,.92,.18,1)' }
+        );
+      } else
+        this.animation = this.clock.animate(
+          d,
+          [
+            { scale: 1.095, opacity: 0, filter: 'blur(6px)' },
+            { scale: 0.99, opacity: 1, filter: 'blur(0)', offset: 0.76 },
+            { scale: 1 },
+          ],
+          { duration: 210, easing: 'cubic-bezier(.22,.75,.18,1)' }
         );
     }
     emit(d, 'glassopen', { source });
@@ -235,7 +240,7 @@ export class GlassDialog extends Enhancement {
       this.animation = this.clock.animate(
         d,
         this.grip
-          ? [{ translate: from }, { translate: belowScreen(d) }]
+          ? [{ translate: pose?.translate ?? from }, { translate: belowScreen(d) }]
           : [
               { scale: 1, opacity: 1 },
               { scale: 0.91, opacity: 0 },

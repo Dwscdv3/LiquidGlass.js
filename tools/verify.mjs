@@ -43,12 +43,14 @@ async function demo(browser, key, source, scale, report) {
   });
   await page.goto(source + '#lab');
   const click = async (sel) => page.locator(sel).click();
-  const route = async (kind) => page.selectOption('#route', kind);
+  // Keep the viewport fixed across the per-pixel comparisons. Change
+  // the native value behind GlassPicker without scrolling to its menu.
+  const route = async (kind) => page.selectOption('#route', kind, { force: true });
   const scene = async (index) => click('button[data-scene="' + index + '"]');
   const lens = page.locator('#glass');
   const box = async () => lens.boundingBox();
   const sceneCanvas = page.locator('canvas.scene-canvas[data-painted=true]');
-  await page.locator('[data-liquid-glass]').waitFor();
+  await lens.locator('[data-liquid-glass]').waitFor();
   await page.waitForFunction(() => document.querySelector('#active').textContent.includes('SVG'));
   await wait(page);
   await page.screenshot({ path: '.test-output/' + key + '-lab-' + scale + '.png', fullPage: true });
@@ -154,11 +156,11 @@ async function demo(browser, key, source, scale, report) {
   assert.match(await page.innerText('#note'), /无法采样/);
   await route('auto');
   await scene(3);
-  await page.selectOption('#light', 'gpu');
+  await page.selectOption('#light', 'gpu', { force: true });
   await page.waitForFunction(() => document.querySelector('#active').textContent.includes('WebGPU'));
-  await page.selectOption('#light', 'avif');
+  await page.selectOption('#light', 'avif', { force: true });
   await page.waitForFunction(() => document.querySelector('#active').textContent.includes('AVIF'));
-  await page.selectOption('#light', 'css');
+  await page.selectOption('#light', 'css', { force: true });
   assert.ok(await page.isVisible('#note'));
   await click('[data-page=hdr]');
   await page.waitForFunction(() =>

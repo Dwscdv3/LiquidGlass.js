@@ -1,4 +1,4 @@
-import { enhance, controlFor, GlassSearch } from '../src/liquid-glass.js';
+import { enhance, controlFor } from '../src/liquid-glass.js';
 import { examples } from './examples.js';
 import { sections, topics } from './inventory.js';
 import { landscapes } from './landscapes.js';
@@ -9,6 +9,9 @@ const featured = [
   'buttons',
   'menus',
   'group',
+  'toolbars',
+  'pop-up-buttons',
+  'pull-down-buttons',
   'segmented-controls',
   'sliders',
   'toggles',
@@ -26,11 +29,11 @@ const allTopics = [
   ...topics.filter((t) => tall.includes(t.slug)),
 ];
 const reported = ['tab-bars', 'segmented-controls'];
-const swatches = { buttons: 'art-0', menus: 'art-1', group: 'art-2' };
+const swatches = { buttons: 'art-0', menus: 'art-1', group: 'fusion-scene' };
 function bindEdge(card, ui) {
   const feed = card.querySelector('#edge-feed');
   const title = card.querySelector('header strong');
-  const edge = ui.get(card.querySelector('[data-lg=edge]'));
+  const edge = ui.get(feed).edge;
   const blur = card.querySelector('#edge-blur');
   const dim = card.querySelector('#edge-dim');
   const index = () =>
@@ -81,7 +84,11 @@ function setupCard(card, slug) {
   });
   if (slug === 'auto-toolbar') bindBar(card, ui.get($('[data-lg=tabbar]')));
   card.addEventListener('glassaction', (e) => {
-    report('已选择「' + e.detail.item.textContent.trim() + '」');
+    report(
+      (slug === 'pull-down-buttons' ? '已选择操作「' : '已选择「') +
+        e.detail.item.textContent.trim() +
+        '」'
+    );
   });
   card.addEventListener('glassclose', (e) => {
     if (!e.target.matches('dialog')) return;
@@ -171,21 +178,21 @@ function snippet(slug, markup) {
   if (slug === 'scroll-edges')
     return `<link rel="stylesheet" href="./liquid-glass.css">
 <section class="lg-ui" style="position:relative; isolation:isolate">
-  <div id="feed" style="height:320px;overflow:auto">
+  <div id="feed" data-lg="scroll" data-lg-header="bar" data-lg-edge="gradient" style="height:320px">
     <!-- 替换成你的滚动内容 -->
     <img src="./photo-1.webp" alt="" style="display:block;width:100%;height:620px;object-fit:cover">
   </div>
-  <header id="bar" data-lg="edge" data-lg-edge="gradient" data-lg-scroll="feed"
+  <header id="bar"
           style="position:absolute;inset:0 0 auto;padding:24px;color:white">
     风景照片
   </header>
 </section>
-<label>模糊 <input id="blur" data-lg="slider" type="range" max="24" value="12"></label>
-<label>变暗 <input id="dim" data-lg="slider" type="range" max="60" value="15"></label>
+<label>模糊 <input id="blur" data-lg="slider" type="range" max="48" value="4"></label>
+<label>变暗 <input id="dim" data-lg="slider" type="range" max="100" value="40"></label>
 <script type="module">
   import { enhance } from './liquid-glass.js';
   const ui = enhance(document);
-  const edge = ui.get(document.querySelector('#bar'));
+  const edge = ui.get(document.querySelector('#feed')).edge;
   const blur = document.querySelector('#blur');
   const dim = document.querySelector('#dim');
   const paint = () => edge.setGradient({
@@ -223,21 +230,21 @@ export function catalog(root, icon) {
   root.innerHTML = `
    <div class="catalog-heading">
      <h2>组件目录 <output id="catalog-count" aria-live="polite"></output></h2>
-     <label class="catalog-scale">控件大小
-       <select id="catalog-scale">
+     <div class="catalog-scale">控件大小
+       <select id="catalog-scale" data-lg="picker" aria-label="控件大小">
         <option value="1">100%</option>
         <option value="1.25">125%</option>
         <option value="1.375" selected>137.5%</option>
         <option value="1.5">150%</option>
        </select>
-     </label>
-     <input type="search" placeholder="搜索控件、菜单、Picker…" id="catalog-query" aria-label="搜索组件">
+     </div>
+     <input data-lg="search" type="search" placeholder="搜索控件、菜单、Picker…" id="catalog-query" aria-label="搜索组件">
    </div>
    <div id="catalog-filters" role="group" aria-label="组件类别">
-     ${filters.map(([key, title]) => `<button data-category="${key}" type="button">${title}</button>`).join('')}
+     ${filters.map(([key, title]) => `<button data-lg="button" data-category="${key}" type="button">${title}</button>`).join('')}
    </div>
    <div id="catalog-grid"></div>
-   <div hidden id="catalog-no-results"><strong>没有匹配的组件</strong><button class="lg-action" type="button">显示全部</button></div>
+   <div hidden id="catalog-no-results"><strong>没有匹配的组件</strong><button data-lg="button" type="button">显示全部</button></div>
    <footer class="catalog-end">本页展示 ${topics.length} 个液态玻璃示例。<a href="https://github.com/Dwscdv3/LiquidGlass.js" target="_blank" rel="noreferrer">GitHub 源码</a> · <a href="https://developer.apple.com/design/human-interface-guidelines/components" target="_blank" rel="noreferrer">Apple 组件指南</a></footer>
  `;
   const query = root.querySelector('#catalog-query');
@@ -253,7 +260,8 @@ export function catalog(root, icon) {
     }
   });
   const empty = root.querySelector('#catalog-no-results');
-  const search = new GlassSearch(query);
+  // Mount the directory before its lazy cards. Each example owns its own tree.
+  const search = enhance(root).get(query);
   let category = 'featured';
   function render(item) {
     const { slug, name } = item;
@@ -273,7 +281,7 @@ export function catalog(root, icon) {
     card.innerHTML = `<div class="case-heading">
     <h3>${name}</h3>
     <a href="${url}" target="_blank" rel="noreferrer" title="Apple 开发者文档" aria-label="${name}的 Apple 开发者文档"><span lang="en">${slug.replaceAll('-', ' ')}</span>${icon('go')}</a>
-    <button type="button" class="case-code" title="查看接入代码" aria-label="${name}的接入代码">${icon('code')}</button>
+    <button type="button" data-lg="button" data-lg-icon data-lg-open="snippet" class="case-code" title="查看接入代码" aria-label="${name}的接入代码">${icon('code')}</button>
     </div><div class="case-body">${markup[slug]}</div>`;
     const report = card.querySelector('.case-report');
     if (report) card.append(report);
@@ -284,8 +292,6 @@ export function catalog(root, icon) {
       document.querySelector('#sample').textContent = snippet(slug, markup[slug]);
       document.querySelector('#code-note').textContent =
         name + '的最小接入示例。演示专用内容、配图、布局和业务回调请按项目替换。';
-      document.querySelector('#copy').textContent = '复制代码';
-      document.querySelector('#snippet').showModal();
     };
     const ui = setupCard(card, slug);
     const entry = { card, ui };
@@ -310,7 +316,9 @@ export function catalog(root, icon) {
             ? allTopics
             : topics.filter((t) => t.category === category);
     for (const button of root.querySelectorAll('[data-category]')) {
-      button.setAttribute('aria-pressed', String(!q && button.dataset.category === category));
+      const selected = !q && button.dataset.category === category;
+      button.setAttribute('aria-pressed', String(selected));
+      button.toggleAttribute('data-primary', selected);
     }
     // Keep focus order and visual order identical, including after a search.
     const visible = new Set(list.map((item) => item.slug));

@@ -274,7 +274,7 @@ async function checkPlayback(p, centre, speed, key) {
   assert.equal(await opacity(), 0);
   // Timed dialog effects and their top-layer veil share the rate too.
   const rates = await p.evaluate(() => {
-    const trigger = document.querySelector('[data-example=alerts] [data-lg-open]');
+    const trigger = document.querySelector('[data-example=alerts] .case-body [data-lg-open]');
     trigger.click();
     const dlg = document.getElementById(trigger.dataset.lgOpen);
     const { animation, veil } = controlFor(dlg);

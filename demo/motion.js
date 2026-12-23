@@ -1,4 +1,4 @@
-import { GlassGroup, GlassTabs, LiquidGlass, GlassSlider } from '../src/liquid-glass.js';
+import { GlassGroup, GlassTabs, LiquidGlass, enhance } from '../src/liquid-glass.js';
 import { clamp } from '../src/optics.js';
 import { Spring } from '../src/motion.js';
 import { wallpaper } from './scenes.js';
@@ -115,23 +115,26 @@ const mac = [
     6,
   ],
 ];
-function recordings() {
+function recordings(ui) {
   const dialog = $('#clip-dialog'),
     video = $('#recording'),
     cues = $('#clip-cues');
   const list = $('#clips'),
     pin = $('#clip-pin');
   list.after(dialog);
+  ui.scan(dialog);
+  const panel = ui.get(dialog);
+  const rates = ui.get($('#clip-rate'));
   function display(sideBySide) {
-    if (dialog.open) dialog.close();
+    if (dialog.open) panel.close('', true);
     list.hidden = sideBySide;
     pin.textContent = sideBySide ? '放大' : '并排对照';
-    if (sideBySide) dialog.show();
-    else dialog.showModal();
+    panel.modal = !sideBySide;
+    panel.show();
   }
   pin.onclick = () => display(dialog.matches(':modal'));
   dialog.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !dialog.matches(':modal')) dialog.close();
+    if (e.key === 'Escape' && !dialog.matches(':modal')) panel.close();
   });
   const clips = [
     ...apple.map(([title, id, url, points]) => [
@@ -159,8 +162,10 @@ function recordings() {
   let segment;
   const speed = (rate) => {
     video.playbackRate = rate;
-    for (const button of document.querySelectorAll('[data-rate]'))
-      button.setAttribute('aria-pressed', String(+button.dataset.rate === rate));
+    rates.select(
+      rates.buttons.findIndex((b) => +b.dataset.rate === rate),
+      { silent: true }
+    );
   };
   function play() {
     video.play().catch((e) => {
@@ -188,6 +193,7 @@ function recordings() {
   };
   for (const [author, title, url, points, original] of clips) {
     const button = document.createElement('button');
+    button.dataset.lg = 'button';
     button.textContent = title;
     button.title = author + ' · ' + title;
     button.onclick = () => {
@@ -195,9 +201,11 @@ function recordings() {
       $('#clip-error').hidden = true;
       $('#clip-original').textContent = author + (author === 'Apple' ? ' 原片 ↗' : ' 原文 ↗');
       $('#clip-original').href = original;
+      ui.unmount(cues);
       cues.replaceChildren();
       for (const point of [...points, null]) {
         const el = document.createElement('button');
+        el.dataset.lg = 'button';
         el.point = point;
         el.textContent = point
           ? point[0] + ' · ' + (point[2] - point[1]).toFixed(1) + 's'
@@ -206,6 +214,7 @@ function recordings() {
         el.onclick = () => seek(point);
         cues.append(el);
       }
+      ui.scan(cues);
       display(false);
       video.src = url;
       speed(1);
@@ -213,12 +222,13 @@ function recordings() {
     };
     $('#clips').append(button);
   }
-  for (const button of document.querySelectorAll('[data-rate]'))
-    button.onclick = () => speed(+button.dataset.rate);
+  ui.scan(list);
+  $('#clip-rate').addEventListener('glassselect', ({ detail }) => {
+    video.playbackRate = +rates.buttons[detail.index].dataset.rate;
+  });
   video.onerror = () => {
     if (video.hasAttribute('src')) $('#clip-error').hidden = false;
   };
-  $('#clip-close').onclick = () => dialog.close();
   dialog.onclose = () => {
     if (dialog.open) return;
     list.hidden = false;
@@ -230,9 +240,7 @@ function recordings() {
 }
 
 export function motionLab() {
-  const sliders = new Map(
-    Array.from(document.querySelectorAll('#motion .sliders input'), (e) => [e, new GlassSlider(e)])
-  );
+  const ui = enhance($('#motion'), { byId: { 'clip-rate': { selected: 2 } } });
   const stretch = $('#stretch'),
     pair = $('#pair'),
     main = $('#merge-main'),
@@ -254,11 +262,7 @@ export function motionLab() {
   function updateRange(id, value, suffix) {
     const control = $('#' + id);
     control.value = value;
-    sliders.get(control).refresh();
-    control.style.setProperty(
-      '--pct',
-      ((value - control.min) / (control.max - control.min)) * 100 + '%'
-    );
+    ui.get(control).refresh();
     $('output[for=' + id + ']').value =
       (suffix === '%' ? Math.round(value * 100) : Math.round(value)) + suffix;
   }
@@ -332,6 +336,7 @@ export function motionLab() {
   function setGrid(on) {
     stage.toggleAttribute('data-grid', on);
     grid.setAttribute('aria-pressed', String(on));
+    grid.toggleAttribute('data-primary', on);
   }
   grid.onclick = () => setGrid(!stage.hasAttribute('data-grid'));
   function settings() {
@@ -384,14 +389,14 @@ export function motionLab() {
     tabs.refresh();
     describe();
   }
-  recordings();
+  recordings(ui);
   settings();
   layout();
   new ResizeObserver(layout).observe(stage);
   return {
     layout,
     leave() {
-      if ($('#clip-dialog').open) $('#clip-dialog').close();
+      ui.get($('#clip-dialog')).close('', true);
     },
   };
 }

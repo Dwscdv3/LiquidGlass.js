@@ -13,6 +13,7 @@ import {
   GlassToolbar,
   GlassSidebar,
   GlassNavigation,
+  GlassScroll,
   GlassScrollEdge,
   GlassTabs,
   GlassSegment,
@@ -48,6 +49,9 @@ toolbar.show('notes', { immediate: true });
 toolbar.pull('folders', 0.3);
 toolbar.cancelPull();
 new GlassNavigation(view).toolbar?.refresh();
+new GlassScroll(view, { header: document.createElement('header'), edge: true }).edge?.setGradient({
+  dim: 0.4,
+});
 const gradient = new GlassScrollEdge(view, {
   style: 'gradient',
   scrollTarget: view,

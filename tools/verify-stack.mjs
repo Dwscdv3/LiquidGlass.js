@@ -38,6 +38,23 @@ try {
         window.ui = enhance(host);
         window.stack = ui.get(host);
       });
+      // Standalone stacks use the same entrance as stacks with a toolbar.
+      const reversal = await p.evaluate(() => {
+        stack.push('album');
+        const back = stack.back;
+        stack.backAnim.pause();
+        stack.backAnim.currentTime = 95;
+        const before = +getComputedStyle(back).opacity;
+        stack.pop();
+        const after = +getComputedStyle(back).opacity;
+        const leaving = !back.hidden && back.inert;
+        stack.backAnim.finish();
+        return { before, after, leaving };
+      });
+      assert(reversal.before > 0 && reversal.before < 1 && reversal.leaving);
+      assert(Math.abs(reversal.after - reversal.before) < 0.01);
+      await still();
+      assert(await p.locator('.lg-back').isHidden());
       await push();
       const box = await p.locator('#detail').boundingBox();
       const w = box.width;

@@ -153,7 +153,11 @@ export interface DialogOptions extends PanelLightOptions {
   detent?: Detent;
   transition?: 'slide' | 'zoom';
 }
-export interface ListOptions {
+export interface ScrollOptions {
+  header?: HTMLElement;
+  edge?: HeaderEdge;
+}
+export interface ListOptions extends ScrollOptions {
   selected?: number;
   columns?: number | ((host: HTMLElement) => number);
   multiple?: boolean;
@@ -229,6 +233,11 @@ export class GlassTabBar extends Component {
   setCompact(compact: boolean): void;
   refresh(): void;
 }
+export class GlassScroll extends Component {
+  constructor(host: HTMLElement, options?: ScrollOptions);
+  readonly edge?: GlassScrollEdge;
+  refresh(): void;
+}
 export class GlassScrollEdge extends Component {
   constructor(host: HTMLElement, options?: EdgeOptions);
   setGradient(options?: GradientOptions): void;
@@ -291,6 +300,7 @@ export class GlassDialog extends Component<HTMLDialogElement> {
   detent(value: Detent): void;
 }
 export class GlassList extends Component {
+  readonly edge?: GlassScrollEdge;
   constructor(host: HTMLElement, options?: ListOptions);
   readonly selected: number;
   readonly values: Set<number>;
@@ -336,7 +346,8 @@ export class GlassEditMenu extends Component<HTMLInputElement | HTMLTextAreaElem
   show(x?: number, y?: number): void;
 }
 export class GlassCollapse extends Component {
-  constructor(host: HTMLElement, options?: { bar?: HTMLElement; distance?: number });
+  readonly edge?: GlassScrollEdge;
+  constructor(host: HTMLElement, options?: { bar?: HTMLElement; distance?: number; edge?: HeaderEdge });
   set(compact: boolean): void;
 }
 export interface PhotoRect {
@@ -387,6 +398,7 @@ export type GlassControl =
   | GlassTabs
   | GlassSegment
   | GlassTabBar
+  | GlassScroll
   | GlassScrollEdge
   | GlassMenu
   | GlassSlider
@@ -409,6 +421,7 @@ export interface ControlOptions {
   group: ConnectionOptions;
   tabs: TabOptions;
   tabbar: TabBarOptions;
+  scroll: ScrollOptions;
   edge: EdgeOptions;
   segment: TabOptions;
   photos: PhotoOptions;
@@ -428,7 +441,7 @@ export interface ControlOptions {
   navigation: { initial?: string; swipe?: boolean; edge?: HeaderEdge };
   toolbar: ToolbarOptions;
   sidebar: SidebarOptions;
-  collapse: { bar?: HTMLElement; distance?: number };
+  collapse: { bar?: HTMLElement; distance?: number; edge?: HeaderEdge };
   edit: PickerOptions;
 }
 type OptionsByControl = ControlOptions & Record<DialogKind, DialogOptions>;

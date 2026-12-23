@@ -62,6 +62,30 @@ try {
       await p.mouse.down();
     };
     const off = () => p.waitForFunction(() => !document.querySelector('[data-lg-spot]'));
+    const cdp = await p.context().newCDPSession(p);
+    const verticalPull = async (glass, x, y) => {
+      const touch = (type, dy) =>
+        cdp.send('Input.dispatchTouchEvent', {
+          type,
+          touchPoints: dy == null ? [] : [{ id: 3, x, y: y + dy }],
+        });
+      const center = async () => {
+        const rect = await glass.boundingBox();
+        return rect.y + rect.height / 2;
+      };
+      const start = await center();
+      await touch('touchStart', 0);
+      for (const dy of [12, 27, 46]) await touch('touchMove', dy);
+      await p.waitForTimeout(330);
+      assert((await center()) > start + 0.45, 'A non-scrolling panel must retain vertical touch drags');
+      await touch('touchCancel');
+      await off();
+      await p.waitForFunction(
+        (el) => !el.getAnimations().some((a) => a.playState === 'paused'),
+        await glass.elementHandle()
+      );
+      assert(Math.abs((await center()) - start) < 0.15);
+    };
     const radius = async (n) =>
       p.waitForFunction(
         (n) =>
@@ -111,19 +135,24 @@ try {
       await press(b.x + 48, y);
       await radius(80);
       await p.waitForTimeout(275);
-      // Both the stationary hold and crossing rows light the material.
-      // The outer contour remains fixed until the pointer pulls past it.
+      // A stationary hold only lights the material. Movement inside the
+      // empty band must stretch the entire glass from the contact point.
       assert.deepEqual(await p.locator('#commands').boundingBox(), b);
       const pressLight = await samples();
       await p.mouse.move(b.x + 211, y);
       await radius(128);
-      assert.deepEqual(await p.locator('#commands').boundingBox(), b);
+      await p.waitForFunction(() => m.surface.drag?.x > 0.8);
+      const stretched = await p.locator('#commands').boundingBox();
+      assert(stretched.width > b.width + 3 && stretched.height < b.height - 2);
+      assert(stretched.x + stretched.width / 2 > b.x + b.width / 2 + 1);
       const pulled = await samples();
       console.log(key, 'spot', w, rest, pressLight, pulled);
       assert(pressLight[0] > rest[0] + 14 && pressLight[0] > pressLight[4] + 10);
       assert(pulled[4] > pulled[0] + 2 && pulled[4] < pressLight[0] - 3);
       await p.mouse.up();
       await off();
+      await p.waitForFunction(() => !m.surface.drag);
+      assert.deepEqual(await p.locator('#commands').boundingBox(), b);
       assert.equal(await p.getAttribute('#show', 'aria-expanded'), 'true');
       await p.mouse.click(17, 410);
       await p.waitForFunction(() => !m.visible);
@@ -140,6 +169,7 @@ try {
     assert(expanded.width > box.width + 1 && expanded.width < box.width * 1.1);
     await p.mouse.up();
     await off();
+    await verticalPull(v, box.x + 112, box.y + 118);
     await p.fill('#field', 'text');
     assert.equal(await p.inputValue('#field'), 'text');
     await p.click('#panel button');
@@ -148,6 +178,7 @@ try {
     await p.evaluate(() => dlg.show(show));
     await p.waitForTimeout(610);
     const b = await dialog.boundingBox();
+    await verticalPull(dialog, b.x + 58, b.y + 85);
     await press(b.x + 58, b.y + 85);
     await radius(80);
     await p.waitForTimeout(300);
@@ -169,6 +200,8 @@ try {
     const stable = await dialog.boundingBox();
     await press(stable.x + 80, stable.y + 87);
     await radius(80);
+    await p.mouse.move(stable.x + 160, stable.y + 144);
+    await radius(128);
     assert.deepEqual(await dialog.boundingBox(), stable);
     await p.mouse.up();
     await off();

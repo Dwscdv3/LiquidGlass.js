@@ -58,6 +58,18 @@ try {
       await p.evaluate(() => document.fonts.ready);
       await wait();
       await shot('rest');
+      const row = async () =>
+        host.evaluate((el) => {
+          const box = (s) => el.querySelector(s).getBoundingClientRect();
+          const field = box('.lg-tab-search');
+          const icon = box('.lg-tab-find');
+          if (Math.abs(icon.width - field.height) > 0.1) throw Error('Off-centre search icon');
+          const peer = box(el.hasAttribute('data-searching') ? '.lg-tab-exit' : '.lg-tab-plate');
+          return { height: field.height, peer: peer.height, offset: peer.top - field.top };
+        });
+      const expandedRow = await row();
+      assert.equal(expandedRow.height, expandedRow.peer);
+      assert.equal(expandedRow.offset, 0);
       assert.equal(await selected(), '最近');
       assert.equal(await rail.evaluate((el) => getComputedStyle(el).position), 'absolute');
       assert.ok(
@@ -75,6 +87,8 @@ try {
       assert.equal(await accessory.getByLabel('收藏相册').getAttribute('aria-pressed'), 'false');
       await compact();
       await shot('mini');
+      const mini = await row();
+      assert(mini.height < expandedRow.height && mini.height === mini.peer && mini.offset === 0);
       const plate = host.locator('.lg-tab-plate');
       const start = await point(plate);
       const hit = await p.evaluate(
@@ -108,6 +122,7 @@ try {
       assert.equal(await input.evaluate((el) => el === document.activeElement), true);
       await input.fill('海');
       await shot('search');
+      assert.deepEqual(await row(), expandedRow, 'search and cancel should match the expanded rail');
       const lookup = host.locator('.lg-tab-search');
       const original = await lookup.boundingBox();
       const face = lookup.locator(':scope > [data-liquid-glass]');

@@ -30,7 +30,7 @@ export function albumLab(root, icon, appearance) {
    <div class="album-empty" hidden>
     <h2>暂无图片</h2>
     <p></p>
-    <button type="button" id="album-import" class="lg-action" data-primary>选取图片</button>
+    <button type="button" id="album-import" data-lg="button" data-primary>选取图片</button>
    </div>
  </div>
  <div class="album-head">
@@ -58,9 +58,9 @@ export function albumLab(root, icon, appearance) {
  <input hidden id="album-files" type="file" accept="image/png,image/jpeg,image/avif,image/webp,image/gif" multiple>
  <div class="album-foot">${barControls(icon)}</div>
  <dialog id="album-options" data-lg="sheet" aria-labelledby="album-options-heading">
-   <div class="album-option-heading">
+   <div class="lg-sheet-header">
     <h2 id="album-options-heading">外观与布局</h2>
-    <button type="button" data-lg-dismiss="ok" data-primary>完成</button>
+    <button type="button" data-lg-dismiss="ok" data-lg="button" data-lg-icon="done" data-primary aria-label="完成"></button>
    </div>
    <div class="album-option-set">
     <span>外观</span>

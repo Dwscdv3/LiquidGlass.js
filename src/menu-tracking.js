@@ -52,6 +52,9 @@ export function trackMenu(menu, selector) {
     }
     const row = underFinger();
     mark(row);
+    // The browser owns vertical scrolling on a live touch. A pan sends
+    // pointercancel, while a lateral pull can still deform the menu.
+    if (contact.nativeScroll) return;
     const rect = panel.getBoundingClientRect();
     const { x, y } = contact;
     const dy = y < rect.top + 25 ? -1 : y > rect.bottom - 25 ? 1 : 0;
@@ -200,16 +203,13 @@ export function trackMenu(menu, selector) {
       e.metaKey
     )
       return;
-    if (
-      e.target.closest('input,textarea,select,[contenteditable=true]') ||
-      (e.pointerType === 'touch' && panel.scrollHeight > panel.clientHeight + 1)
-    )
-      return;
+    if (e.target.closest('input,textarea,select,[contenteditable=true]')) return;
     const row = e.target.closest(selector);
     if (row && !panel.contains(row)) return;
     const tracking = new AbortController();
     contact = {
       direct: true,
+      nativeScroll: e.pointerType === 'touch' && panel.scrollHeight > panel.clientHeight + 1,
       row,
       open: true,
       slide: options.slideToSelect !== false && !(row && disabled(row)),

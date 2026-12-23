@@ -18,4 +18,4 @@ npm start
 
 `npm run build:pages` 会在 `dist/pages/` 生成独立静态站点。GitHub Pages 从 `gh-pages` 分支根目录发布。
 
-[接入指南](GUIDE.md) · [组件目录](COMPONENTS.md) · [实机测量](HDR-PHONE.md)
+[接入指南](GUIDE.md) · [组件目录](COMPONENTS.md) · [实机测量](HDR-PHONE.md) · [开发踩坑与浏览器兼容](PITFALLS.md)

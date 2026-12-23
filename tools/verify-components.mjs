@@ -50,10 +50,42 @@ async function run(browser, key, offline = false) {
   };
   await p.goto(offline ? pathToFileURL(resolve('dist/LiquidGlass-components.html')).href : url + '/');
   await p.waitForSelector('#catalog-query');
+  const checkPull = async (glass, target, command = false) => {
+    const bounds = async () => {
+      const { x, width, height } = await glass.boundingBox();
+      return { center: x + width / 2, width, height };
+    };
+    const hit = await target.boundingBox();
+    const x = Math.round(hit.x + hit.width * 0.43);
+    const y = Math.round(hit.y + hit.height / 2);
+    await p.mouse.move(x, y);
+    await p.mouse.down();
+    const sample = async (dx) => {
+      await p.mouse.move(x + dx, y);
+      await p.waitForTimeout(390);
+      return bounds();
+    };
+    const pressed = await sample(0);
+    // Keep both drags inside the same surface. The selection and the
+    // moving edges must not become the reference for the return trip.
+    const right = await sample(75);
+    const left = await sample(-75);
+    const back = await sample(0);
+    const details = JSON.stringify({ pressed, right, left, back });
+    assert(right.center > pressed.center + 0.5 && left.center < pressed.center - 0.5, details);
+    assert(right.width > pressed.width + 0.25 && right.height < pressed.height - 0.15, details);
+    assert(
+      Math.abs(back.center - pressed.center) < 0.15 && Math.abs(back.width - pressed.width) < 0.15,
+      details
+    );
+    if (command) await p.mouse.move(2, 2);
+    await p.mouse.up();
+  };
   const labGlass = p.locator('#glass [data-liquid-glass]');
   assert.equal(await labGlass.count(), 0, 'The material lab should not render behind the catalog');
   await p.evaluate(() => document.fonts.ready);
-  assert.equal(await p.locator('.case-card:visible').count(), 12);
+  for (const name of ['toolbars', 'pop-up-buttons', 'pull-down-buttons'])
+    assert(await area(name).isVisible(), name + ' missing from the default selection');
   const font = await p.evaluate(async () => {
     const faces = await document.fonts.load('500 17px "LiquidGlass SC"', '查看相册');
     return faces.map((f) => [f.family, f.status]);
@@ -138,6 +170,12 @@ async function run(browser, key, offline = false) {
     await p.click('#menu-source');
     await open();
     const font = await measure('#profile-actions', 4);
+    if (p.viewportSize().width > 1000)
+      await checkPull(
+        active.locator('.lg-morph-frame'),
+        p.locator('#profile-actions > button').first(),
+        true
+      );
     await p.keyboard.press('Escape');
     await closed();
     await p.click('#menu-more');
@@ -189,7 +227,12 @@ async function run(browser, key, offline = false) {
         (el, rtl) => (el.dir = rtl ? 'rtl' : 'ltr'),
         (w === 320 && size !== 1.375) || (w === 1280 && size === 1.25)
       );
-      await p.selectOption('#catalog-scale', String(size));
+      if ((await p.inputValue('#catalog-scale')) !== String(size)) {
+        await p.click('.catalog-scale .lg-picker-button');
+        await open();
+        await active.locator('[data-value="' + size + '"]').click();
+        await closed();
+      }
       await p.evaluate(async () => {
         await document.fonts.ready;
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -239,6 +282,25 @@ async function run(browser, key, offline = false) {
   await galleryBar.evaluate((el) => el.removeAttribute('dir'));
   await p.setViewportSize({ width: 1210, height: 860 });
   await select('featured');
+  const buttonStyle = (trigger) =>
+    trigger.evaluate((el) => {
+      const { color, fontSize, backgroundColor } = getComputedStyle(el);
+      const surface = getComputedStyle(el.querySelector(':scope > [data-liquid-glass]'));
+      // Chromium serializes a transparent color as either rgba() or color(srgb).
+      const context = new OffscreenCanvas(1, 1).getContext('2d');
+      context.fillStyle = surface.backgroundColor;
+      context.fillRect(0, 0, 1, 1);
+      return {
+        color,
+        fontSize,
+        backgroundColor,
+        fill: Array.from(context.getImageData(0, 0, 1, 1).data),
+        height: el.offsetHeight,
+      };
+    });
+  const standard = await buttonStyle(q('pull-down-buttons', '#launch-pull'));
+  for (const slug of ['pop-up-buttons', 'calendar'])
+    assert.deepEqual(await buttonStyle(q(slug, '.lg-picker-button')), standard, slug);
   await p.locator('#component-catalog').evaluate((el) => el.scrollIntoView());
   await shot('gallery');
   await q('buttons', '.case-code').click();
@@ -351,11 +413,13 @@ async function run(browser, key, offline = false) {
   await active.getByText('收藏', { exact: true }).click();
   await closed();
   assert.match(await q('context-menus', 'output').innerText(), /收藏/);
-  await q('sheets', '[data-lg-open]').click();
+  await q('sheets', '.case-body [data-lg-open]').click();
   const sheet = q('sheets', 'dialog');
   await sheet.waitFor({ state: 'visible' });
-  await p.waitForTimeout(420);
+  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   assert.equal(await sheet.getAttribute('data-detent'), 'medium');
+  await checkPull(sheet, sheet.locator('h2'));
+  await p.waitForFunction(() => !document.querySelector('#sheet-edit').getAnimations().length);
   await checkCornerButtons(sheet);
   await sheet.locator('.lg-sheet-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight));
   await checkCornerButtons(sheet);
@@ -383,18 +447,21 @@ async function run(browser, key, offline = false) {
   await p.mouse.move(grip.x, grip.y + pull, { steps: 8 });
   await p.mouse.up();
   await sheet.waitFor({ state: 'hidden' });
-  assert(await q('sheets', '[data-lg-open]').evaluate((b) => b === document.activeElement));
+  assert(await q('sheets', '.case-body [data-lg-open]').evaluate((b) => b === document.activeElement));
   for (const [index, result] of [
     [0, /已取消/],
     [1, /已保存.*山间小路/],
   ]) {
-    await q('sheets', '[data-lg-open]').click();
+    await q('sheets', '.case-body [data-lg-open]').click();
     await sheet.waitFor({ state: 'visible' });
     await ops.nth(index).click();
     await sheet.waitFor({ state: 'hidden' });
     assert.match(await q('sheets', 'output').innerText(), result);
   }
   await q('navigation-bar', '[data-lg-push=album]').click();
+  const albumFavorite = q('navigation-bar', '.lg-nav-bar [data-lg-tools=album] [data-demo=favorite]');
+  await albumFavorite.click();
+  assert.equal(await albumFavorite.getAttribute('aria-pressed'), 'true');
   await q('navigation-bar', '[data-lg-push=photo-1]').click();
   assert(await q('navigation-bar', '[data-lg-scene=photo-1]').isVisible());
   assert.equal(await q('navigation-bar', '.lg-nav-bar strong').textContent(), '潮汐海岸');
@@ -411,7 +478,7 @@ async function run(browser, key, offline = false) {
   await checkReveal('color well');
   await active.locator('.lg-color-done').click();
   await closed();
-  await select('menus');
+  await select('navigation');
   const bar = q('toolbars', '[data-lg=toolbar]');
   await bar.locator('[data-lg-tools=album] [data-demo=tools]').click();
   await bar.locator('[data-lg-tools=edit]:not([inert]) #launch-tools').waitFor({ state: 'visible' });
@@ -421,6 +488,7 @@ async function run(browser, key, offline = false) {
   await closed();
   await q('toolbars', '.case-row [data-demo=tools]').click();
   await bar.locator('[data-lg-tools=album]:not([inert]) button').first().waitFor({ state: 'visible' });
+  await select('menus');
   await p.click('#launch-actions');
   await open();
   await p.keyboard.press('End');
@@ -453,15 +521,17 @@ async function run(browser, key, offline = false) {
   const bounds = await feed.boundingBox(),
     shade = await gradient.boundingBox();
   assert(Math.abs(bounds.x - shade.x) < 1 && Math.abs(bounds.width - shade.width) < 1);
+  assert.equal(await edge.locator('#edge-blur').inputValue(), '4');
+  assert.equal(await edge.locator('#edge-dim').inputValue(), '40');
   await edge.locator('#edge-blur').press('Home');
   assert.equal(await gradient.locator('span').count(), 0);
   await edge.locator('#edge-dim').press('Home');
   assert.equal(await gradient.isVisible(), false);
   await edge.locator('#edge-blur').press('End');
   assert.equal(await gradient.locator('span').count(), 3);
-  assert.equal(await edge.locator('output[for=edge-blur]').textContent(), '24 px');
+  assert.equal(await edge.locator('output[for=edge-blur]').textContent(), '48 px');
   await edge.locator('#edge-dim').press('End');
-  assert.equal(await edge.locator('output[for=edge-dim]').textContent(), '60%');
+  assert.equal(await edge.locator('output[for=edge-dim]').textContent(), '100%');
   await edge.locator('[data-step="-1"]').click();
   await p.waitForFunction(() => document.querySelector('#edge-feed').scrollTop === 0);
   await gradient.waitFor({ state: 'hidden' });
@@ -481,7 +551,10 @@ async function run(browser, key, offline = false) {
   assert(await active.locator('.lg-callout').isVisible());
   await active.getByText('完成').click();
   await closed();
-  await q('alerts', '[data-lg-open]').click();
+  await q('alerts', '.case-body [data-lg-open]').click();
+  const alert = q('alerts', 'dialog');
+  await alert.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  await checkPull(alert, alert.locator('h2'));
   await p.keyboard.press('Escape');
   await q('alerts', 'dialog').waitFor({ state: 'hidden' });
   const gallery = q('image-views', '[data-lg-photo]');
@@ -540,7 +613,27 @@ async function run(browser, key, offline = false) {
     await speedChoices.first().evaluate((b) => b.click());
   }
   await select('presentation');
-  await q('confirmation', '[data-lg-open]').click();
+  await q('popovers', '#launch-info').click();
+  await open();
+  const frame = active.locator('.lg-morph-frame');
+  const initial = await frame.boundingBox();
+  await p.mouse.move(initial.x + initial.width / 2, initial.y + initial.height / 3);
+  await p.mouse.down();
+  await p.waitForFunction(
+    (w) =>
+      document.querySelector('.lg-menu-layer:popover-open .lg-morph-frame').getBoundingClientRect()
+        .width >
+      w + 2,
+    initial.width
+  );
+  const pressed = await frame.boundingBox();
+  await p.mouse.up();
+  assert(Math.abs(pressed.x + pressed.width / 2 - initial.x - initial.width / 2) < 0.1);
+  assert(Math.abs(pressed.y + pressed.height / 2 - initial.y - initial.height / 2) < 0.1);
+  await checkPull(frame, active.locator('p').first());
+  await p.keyboard.press('Escape');
+  await closed();
+  await q('confirmation', '.case-body [data-lg-open]').click();
   await q('confirmation', '[data-lg-dismiss=confirm]').click();
   await q('confirmation', 'dialog').waitFor({ state: 'hidden' });
   assert.match(await q('confirmation', 'output').innerText(), /已确认/);

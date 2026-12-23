@@ -5,7 +5,7 @@ export { GlassSidebar } from './sidebar.js';
 export { GlassToolbar } from './toolbar.js';
 export { GlassTabs } from './tabs.js';
 export { GlassTabBar } from './tab-bar.js';
-export { GlassScrollEdge } from './edge.js';
+export { GlassScroll, GlassScrollEdge } from './edge.js';
 export { GlassPhotoViewer } from './photos.js';
 export { transitionPhoto } from './photo-transition.js';
 export { GlassMenu } from './menu.js';

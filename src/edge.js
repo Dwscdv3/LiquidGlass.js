@@ -19,7 +19,7 @@ export class GlassScrollEdge extends Enhancement {
       scrollTarget,
       side = 'top',
       style = host.dataset.lgEdge || 'soft',
-      distance = 42,
+      distance = style === 'gradient' ? 46 : 42,
       adaptive = false,
       blur,
       dim,
@@ -138,7 +138,13 @@ export class GlassScrollEdge extends Enhancement {
 // headers can use GlassScrollEdge directly with the same gradient settings.
 export function headerEdge(owner, header, port, options) {
   const enabled = options ?? owner.host.dataset.lgEdge === 'gradient';
-  if (!header || !enabled) return;
+  if (!enabled) return;
+  if (header === undefined) {
+    const id = port.dataset.lgHeader;
+    header = id ? port.getRootNode().getElementById?.(id) : port.querySelector(':scope > header');
+    if (!header) throw TypeError('Expected a header inside the scroller or a data-lg-header target');
+  }
+  if (!header) return;
   const edge = new GlassScrollEdge(header, {
     ...(typeof options === 'object' ? options : {}),
     side: 'top',
@@ -147,5 +153,20 @@ export function headerEdge(owner, header, port, options) {
     adaptive: false,
   });
   owner.undo.push(() => edge.destroy());
+  if (header.parentElement === port && header.classList.contains('lg-edge-position'))
+    owner.cls(header, 'lg-scroll-sticky');
   return edge;
+}
+
+// The author owns the scrollport and its children. Only the decoration
+// belongs to this control, including when the bar is an external sibling.
+export class GlassScroll extends Enhancement {
+  constructor(host, { header, edge } = {}) {
+    super(host);
+    this.edge = headerEdge(this, header, host, edge);
+    this.cls(host, 'lg-scroll-port');
+  }
+  refresh() {
+    this.edge?.refresh();
+  }
 }

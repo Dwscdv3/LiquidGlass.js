@@ -5,7 +5,7 @@ import { projectedErrors, dotErrors } from '../test/press-metrics.mjs';
 // Recompute summarized measurements from the portable source archive. The
 // reference values are manual annotations, not pixels copied from the videos.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { materialShifts } from './continuity-scenes.mjs';
 import { menuErrors, previousFrames, referenceFrames } from '../test/menu-reference.mjs';
 import { measureContact } from '../test/measure-contact.mjs';
@@ -500,3 +500,26 @@ console.log(
     checked +
     ' rows of RESULTS.md against the packaged measurements.'
 );
+
+// Keep the symptom index useful when a source file, test or heading moves.
+// Only check repository links. Reports also run offline in the source ZIP.
+const pitfalls = await read('PITFALLS.md');
+const ids = [...pitfalls.matchAll(/^(?:### |\| )([A-Z]\d{2,})\s/gm)].map((m) => m[1]);
+assert.equal(new Set(ids).size, ids.length, 'Duplicate PITFALLS.md entry');
+const links = new Set(
+  [...pitfalls.matchAll(/\]\(([^)]+)\)/g)]
+    .map((m) => m[1])
+    .filter((link) => !/^([a-z]+:|\/\/)/i.test(link))
+);
+for (const link of links) {
+  const [file, anchor] = link.split('#');
+  if (file) await access(new URL('../' + file, import.meta.url));
+  if (!anchor) continue;
+  const doc = file ? await read(file) : pitfalls;
+  const headings = [...doc.matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replaceAll(' ', '-'));
+  assert(
+    doc.includes('id="' + anchor + '"') || headings.includes(anchor),
+    'Broken PITFALLS.md link ' + link
+  );
+}
+console.log('Verified', ids.length, 'pitfalls and', links.size, 'distinct local links.');

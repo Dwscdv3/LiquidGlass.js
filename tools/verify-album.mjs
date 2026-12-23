@@ -189,7 +189,7 @@ async function run(browser, key, offline) {
       (mode) => document.documentElement.dataset.appearance === mode,
       offline ? 'light' : 'dark'
     );
-    await options.getByText('完成', { exact: true }).click();
+    await options.getByRole('button', { name: '完成', exact: true }).click();
     await options.waitFor({ state: 'hidden' });
     const flow = home.locator('.album-flow');
     await flow.evaluate((el) => (el.scrollTop = 270));

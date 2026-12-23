@@ -8,7 +8,7 @@
 
 ## 导出的构造器
 
-`GlassButton`、`GlassCalendar`、`GlassCollapse`、`GlassColorWell`、`GlassDialog`、`GlassEditMenu`、`GlassGroup`、`GlassList`、`GlassMenu`、`GlassNavigation`、`GlassPhotoViewer`、`GlassPicker`、`GlassScrollEdge`、`GlassSearch`、`GlassSegment`、`GlassSidebar`、`GlassSlider`、`GlassStepper`、`GlassSwitch`、`GlassTabBar`、`GlassTabs`、`GlassToolbar`、`GlassWheel`、`LiquidGlass`
+`GlassButton`、`GlassCalendar`、`GlassCollapse`、`GlassColorWell`、`GlassDialog`、`GlassEditMenu`、`GlassGroup`、`GlassList`、`GlassMenu`、`GlassNavigation`、`GlassPhotoViewer`、`GlassPicker`、`GlassScroll`、`GlassScrollEdge`、`GlassSearch`、`GlassSegment`、`GlassSidebar`、`GlassSlider`、`GlassStepper`、`GlassSwitch`、`GlassTabBar`、`GlassTabs`、`GlassToolbar`、`GlassWheel`、`LiquidGlass`
 
 构造参数、方法和事件见 [TypeScript 声明](src/liquid-glass.d.ts)。[接入示例](GUIDE.md) 中的按钮、二级菜单、表单和主题可以直接用于普通网页。
 
@@ -19,7 +19,6 @@
 | [按钮](https://www2.dwscdv3.com/LiquidGlass.js/?component=buttons#components) | buttons | `button` |
 | [操作菜单](https://www2.dwscdv3.com/LiquidGlass.js/?component=menus#components) | menus | `menu` |
 | [按钮融合](https://www2.dwscdv3.com/LiquidGlass.js/?component=group#components) | group | `group` |
-| [工具栏](https://www2.dwscdv3.com/LiquidGlass.js/?component=toolbars#components) | toolbars | `toolbar`、`menu` |
 | [上下文菜单](https://www2.dwscdv3.com/LiquidGlass.js/?component=context-menus#components) | context-menus | `context` |
 | [选项菜单](https://www2.dwscdv3.com/LiquidGlass.js/?component=pop-up-buttons#components) | pop-up-buttons | `picker` |
 | [下拉菜单](https://www2.dwscdv3.com/LiquidGlass.js/?component=pull-down-buttons#components) | pull-down-buttons | `menu` |
@@ -42,7 +41,8 @@
 | [标签栏](https://www2.dwscdv3.com/LiquidGlass.js/?component=tab-bars#components) | tab-bars | `tabs` |
 | [搜索框](https://www2.dwscdv3.com/LiquidGlass.js/?component=search-fields#components) | search-fields | `search` |
 | [导航栏](https://www2.dwscdv3.com/LiquidGlass.js/?component=navigation-bar#components) | navigation-bar | `navigation` |
-| [顶栏渐变](https://www2.dwscdv3.com/LiquidGlass.js/?component=scroll-edges#components) | scroll-edges | `edge`、`button`、`slider` |
+| [工具栏](https://www2.dwscdv3.com/LiquidGlass.js/?component=toolbars#components) | toolbars | `toolbar`、`menu` |
+| [顶栏渐变](https://www2.dwscdv3.com/LiquidGlass.js/?component=scroll-edges#components) | scroll-edges | `scroll`、`button`、`slider` |
 | [收起与搜索](https://www2.dwscdv3.com/LiquidGlass.js/?component=auto-toolbar#components) | auto-toolbar | `tabbar` |
 
 ## 弹窗与面板

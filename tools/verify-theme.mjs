@@ -1,3 +1,4 @@
+import { PNG } from 'pngjs';
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
 import { mkdir } from 'node:fs/promises';
@@ -15,19 +16,21 @@ try {
     const shot = async (name) =>
       p.screenshot({ path: '.test-output/' + key + '-appearance-' + name + '.png' });
     const checkAlbumLink = async () => {
-      const contrast = await p.locator('.album-launch').evaluate((link) => {
-        const luminance = (rgb) => {
-          const [r, g, b] = rgb
-            .match(/\d+/g)
-            .map(Number)
-            .map((c) => c / 255)
-            .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        };
-        const style = getComputedStyle(link);
-        const [low, high] = [style.color, style.backgroundColor].map(luminance).sort((a, b) => a - b);
-        return (high + 0.05) / (low + 0.05);
-      });
+      // GlassButton paints the tint on a separate layer. Its host
+      // background is transparent, so sample the composited capsule.
+      const link = p.locator('.album-launch');
+      const pic = PNG.sync.read(await link.screenshot());
+      const luminance = (rgb) => {
+        const [r, g, b] = rgb
+          .map((v) => v / 255)
+          .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const fg = await link.evaluate((el) => getComputedStyle(el).color.match(/\d+/g).map(Number));
+      const offset = 4 * (Math.floor(pic.height / 2) * pic.width + Math.floor(pic.height / 4));
+      const bg = Array.from(pic.data.subarray(offset, offset + 3));
+      const [low, high] = [fg, bg].map(luminance).sort((a, b) => a - b);
+      const contrast = (high + 0.05) / (low + 0.05);
       assert(contrast >= 4.5, 'Album link contrast: ' + contrast);
       console.log(key, 'album launch ratio', contrast.toFixed(2));
     };
@@ -42,7 +45,16 @@ try {
     await shot('dark-open');
     await p.keyboard.press('Escape');
     await active().waitFor({ state: 'hidden' });
-    await p.selectOption('#appearance', 'light');
+    const chooseTheme = async (theme) => {
+      await p.click('.demo-actions .lg-picker-button');
+      await p.waitForSelector('.lg-menu-layer:popover-open[data-state=open]');
+      await active()
+        .locator('[data-value=' + theme + ']')
+        .click();
+      await active().waitFor({ state: 'hidden' });
+      assert.equal(await p.inputValue('#appearance'), theme);
+    };
+    await chooseTheme('light');
     await p.reload();
     assert.equal(await p.inputValue('#appearance'), 'light');
     await p.evaluate(() => (document.querySelector('.ui-landscape').dataset.lgTheme = 'dark'));
@@ -52,7 +64,7 @@ try {
     assert.equal(await active().getAttribute('data-theme'), 'light');
     await p.keyboard.press('Escape');
     await active().waitFor({ state: 'hidden' });
-    await p.selectOption('#appearance', 'dark');
+    await chooseTheme('dark');
     await p.emulateMedia({ colorScheme: 'light' });
     assert.equal(await p.getAttribute('html', 'data-appearance'), 'dark');
     for (const name of ['lab', 'motion', 'hdr', 'components']) {
@@ -102,6 +114,28 @@ try {
       ]);
       assert(dims[0] === dims[1] && dims[2] <= width + 1, 'Overflow ' + width + ' ' + dims);
       if (width === 390) await shot('mobile');
+    }
+    await p.setViewportSize({ width: 1200, height: 780 });
+    const snippet = p.locator('#snippet:modal');
+    const rim = () =>
+      snippet.evaluate((el) => {
+        const edge = getComputedStyle(el, '::after');
+        return [getComputedStyle(el).borderWidth, edge.display !== 'none' && edge.maskImage !== 'none'];
+      });
+    for (const theme of ['dark', 'light']) {
+      if (theme === 'light') await chooseTheme(theme);
+      await p.locator('.case-code:visible').first().click();
+      await snippet.waitFor();
+      assert.equal(await snippet.getAttribute('data-theme'), theme);
+      assert.deepEqual(await rim(), ['0px', true], theme + ' should have only the reflection rim');
+      await snippet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await shot('snippet-' + theme);
+      if (theme === 'light') {
+        await p.emulateMedia({ forcedColors: 'active' });
+        assert.deepEqual(await rim(), ['1px', false], 'High contrast should use a single solid edge');
+      }
+      await p.keyboard.press('Escape');
+      await snippet.waitFor({ state: 'hidden' });
     }
     assert.deepEqual(errors, []);
     await p.close();

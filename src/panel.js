@@ -75,9 +75,11 @@ export class PanelOptics {
     const w = host.clientWidth,
       h = host.clientHeight;
     if (!w || !h) return;
+    this.prepare(w, h, scaleOf(host));
+  }
+  prepare(w, h, scale) {
     const moving = this.moving;
-    const dark = (this.alert || this.sheet) && host.dataset.theme === 'dark';
-    const scale = scaleOf(host);
+    const dark = (this.alert || this.sheet) && this.host.dataset.theme === 'dark';
     const key = [w, scale, moving ? Math.round(h / 62) : h, devicePixelRatio, !!moving, dark].join('/');
     this.field.resize(w, h);
     if (this.key === key) return;
@@ -139,8 +141,29 @@ export class SheetGesture {
     on('pointermove', (e) => this.move(e));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
       on(type, (e) => this.release(e));
+    // Precompute the standard sheet's vector and reflection textures while
+    // idle. The first real layout still checks author sizes, scale and theme.
+    let idle;
+    const schedule = () => {
+      if (owner.kind !== 'sheet' || !window.requestIdleCallback || idle != null) return;
+      idle = requestIdleCallback(() => {
+        idle = undefined;
+        if (host.open || !host.isConnected || host.closest('[hidden]')) return;
+        const scale = scaleOf(host);
+        const width = Math.min(innerWidth - 18, Math.round(548 * scale));
+        this.measure();
+        if (width > 0) owner.optics.prepare(width, this.target(), scale);
+      });
+    };
+    schedule();
+    owner.undo.push(() => {
+      if (idle != null) cancelIdleCallback(idle);
+    });
     const resize = () => {
-      if (host.open) this.reset();
+      if (host.open) {
+        this.reset();
+        owner.optics.refresh();
+      } else schedule();
     };
     owner.on(window, 'resize', resize);
     if (window.visualViewport) owner.on(window.visualViewport, 'resize', resize);
@@ -199,11 +222,14 @@ export class SheetGesture {
     if (drag && this.grip.hasPointerCapture(drag.id)) this.grip.releasePointerCapture(drag.id);
     this.owner.optics.moving = false;
   }
-  reset() {
-    this.stop();
+  measure() {
     const H = window.visualViewport?.height || innerHeight;
     this.large = Math.max(86, H - 38);
     this.medium = Math.min(this.large, Math.round(H * 0.52));
+  }
+  reset() {
+    this.stop();
+    this.measure();
     if (this.owner.kind !== 'sheet') {
       this.host.style.removeProperty('--lg-sheet-height');
       this.medium = Math.min(this.medium, this.host.scrollHeight + 2);
@@ -211,7 +237,6 @@ export class SheetGesture {
     this.height.reset(this.target());
     this.down.reset();
     this.paint();
-    this.owner.optics.refresh();
   }
   target() {
     return this.host.dataset.detent === 'medium' ? this.medium : this.large;
@@ -227,13 +252,21 @@ export class SheetGesture {
   start(e) {
     if (!e.isPrimary || e.button !== 0 || this.host.dataset.state === 'closing') return;
     this.stop();
-    this.owner.animation?.cancel();
+    // Take over the remaining entrance offset when the grip is caught
+    // mid-flight, without teleporting it to the final detent.
+    if (this.owner.animation) {
+      const top = this.host.getBoundingClientRect().top;
+      this.owner.animation.cancel();
+      this.owner.animation = null;
+      this.down.reset(this.down.x + top - this.host.getBoundingClientRect().top);
+      this.paint();
+    }
     this.grip.setPointerCapture(e.pointerId);
     const time = performance.now();
     this.drag = {
       id: e.pointerId,
       y: e.clientY,
-      h: this.height.x,
+      h: this.height.x - this.down.x,
       time,
       start: time,
       last: e.clientY,

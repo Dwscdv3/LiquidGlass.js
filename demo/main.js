@@ -1,4 +1,4 @@
-import { LiquidGlass, defaults, setTheme } from '../src/liquid-glass.js';
+import { LiquidGlass, controlFor, defaults, enhance, setTheme } from '../src/liquid-glass.js';
 import { watchTheme } from '../src/theme.js';
 import { clamp } from '../src/optics.js';
 import { setupScenes, renderScene, scenes } from './scenes.js';
@@ -58,12 +58,21 @@ let scene = 0,
   positioning = false,
   resizeFrame;
 let position = { x: 0.5, y: 0.5 };
+// Page navigation, history and the lab's Reset button all use the same
+// selection model as pointer, touch and keyboard input.
+function choices(key) {
+  return $('button[data-' + key + ']').parentElement;
+}
 function press(key, value) {
-  for (const b of $$('[data-' + key + ']').filter((b) => b.tagName === 'BUTTON'))
-    b.setAttribute('aria-pressed', String(b.dataset[key] === String(value)));
+  const group = controlFor(choices(key));
+  const index = group.buttons.findIndex((b) => b.dataset[key] === String(value));
+  if (index !== -1 && index !== group.selected) group.select(index, { silent: true });
 }
 function group(key, cb) {
-  for (const button of $$('button[data-' + key + ']')) button.onclick = () => cb(button.dataset[key]);
+  const host = choices(key);
+  host.addEventListener('glassselect', ({ detail }) => {
+    cb(controlFor(host).buttons[detail.index].dataset[key]);
+  });
 }
 
 function status() {
@@ -121,7 +130,7 @@ function sliders() {
   for (const input of $$('#lab .sliders input')) {
     const v = glass.options[input.id];
     input.value = v;
-    input.style.setProperty('--pct', (100 * (v - input.min)) / (input.max - input.min) + '%');
+    controlFor(input).refresh();
     $('output[for="' + input.id + '"]').value =
       input.id === 'shine' || input.id === 'cornerSmoothing'
         ? Math.round(v * 100) + '%'
@@ -300,6 +309,8 @@ $('#reset').onclick = () => {
   setPositioning(false);
   select.value = 'auto';
   light.value = 'auto';
+  controlFor(select).refresh();
+  controlFor(light).refresh();
   glass.set(defaults);
   shape('pill');
   press('variant', 'clear');
@@ -327,15 +338,17 @@ function page(key) {
   $('body > header').hidden = $('main').hidden = immersive;
   document.documentElement.toggleAttribute('data-album', immersive);
   if (!immersive) album?.leave();
-  press('page', key);
+  if (!immersive) press('page', key);
   for (const name of ['lab', 'motion', 'hdr', 'components']) $('#' + name).hidden = key !== name;
   if (key !== 'components') components?.leave();
   if (key !== 'motion') effects?.leave();
   if (immersive) {
     album ??= albumLab($('#album'), icon, appearance);
     album.show();
-  } else if (key === 'hdr') showMeter();
-  else if (key === 'components') {
+  } else if (key === 'hdr') {
+    if (!controlFor($('#rerun'))) enhance($('#hdr'));
+    showMeter();
+  } else if (key === 'components') {
     if (!components) components = componentLab($('#components'));
     components.layout();
   } else if (key === 'motion') {
@@ -344,15 +357,16 @@ function page(key) {
   } else if (!glass) startLab();
   else layout();
 }
-function navigate() {
+function currentPage() {
   const key = location.hash.slice(1);
-  page(
-    ['lab', 'motion', 'hdr', 'components', 'album'].includes(key)
-      ? key
-      : stripeScene
-        ? 'lab'
-        : document.documentElement.dataset.start || 'components'
-  );
+  return ['lab', 'motion', 'hdr', 'components', 'album'].includes(key)
+    ? key
+    : stripeScene
+      ? 'lab'
+      : document.documentElement.dataset.start || 'components';
+}
+function navigate() {
+  page(currentPage());
 }
 group('page', (key) => {
   if (location.hash === '#' + key) page(key);
@@ -365,8 +379,6 @@ $('#code').onclick = () => {
   if (!$('#components').hidden) {
     $('#sample').textContent = components.sample();
     $('#code-note').textContent = '将 liquid-glass.css 与 liquid-glass.js 一起放到页面旁。';
-    $('#copy').textContent = '复制代码';
-    $('#snippet').showModal();
     return;
   }
   if (!$('#motion').hidden) {
@@ -399,8 +411,6 @@ $('#code').onclick = () => {
     ].join('\n');
     $('#code-note').textContent =
       '按钮原位拉伸。用 data-glass-content 标记要随玻璃一起移动的图标和文字。';
-    $('#copy').textContent = '复制代码';
-    $('#snippet').showModal();
     return;
   }
   const options = { ...(glass?.options ?? defaults) };
@@ -434,9 +444,14 @@ $('#code').onclick = () => {
   $('#code-note').textContent = custom
     ? '实验渲染器依赖指定背景。导出的示例使用 DOM 自动模式并保留材质参数。'
     : '通过 localhost 或 HTTPS 加载模块。无需重建页面内容。';
-  $('#copy').textContent = '复制代码';
-  $('#snippet').showModal();
 };
+$('#snippet').addEventListener('glassbeforeopen', () => {
+  $('#copy').textContent = '复制代码';
+});
+$('#snippet').addEventListener('glassopen', () => {
+  $('#snippet').scrollTop = 0;
+  $('#snippet pre').scrollTo(0, 0);
+});
 $('#copy').onclick = async () => {
   try {
     await navigator.clipboard.writeText($('#sample').textContent);
@@ -449,10 +464,6 @@ $('#copy').onclick = async () => {
     $('#copy').textContent = '已选中，请手动复制';
   }
 };
-$('#close').onclick = () => $('#snippet').close();
-$('#snippet').onclick = (e) => {
-  if (e.target === $('#snippet')) $('#snippet').close();
-};
 
 // Shareable test view. Unlike a screenshot, the stripes travel through
 // the same rendering path as the other material backgrounds.
@@ -460,6 +471,7 @@ const probe = new URLSearchParams(location.search).get('probe');
 const stripeScene = probe === 'vertical' ? 5 : probe === 'horizontal' ? 6 : 0;
 function startLab() {
   setupScenes(surface);
+  enhance($('#lab'), { list: { multiple: true } });
   glass = new LiquidGlass(host);
   cornerInspector(glass);
   glass.onMotion = () => renderer?.draw();
@@ -467,6 +479,7 @@ function startLab() {
   shape(stripeScene === 6 ? 'box' : 'pill');
   if (stripeScene) {
     select.value = 'svg';
+    controlFor(select).refresh();
     toggleText(false);
     glass.set({ blur: 0, bezel: 28, refraction: 50, shine: 1 });
   }
@@ -474,4 +487,9 @@ function startLab() {
   changeScene(stripeScene);
   status();
 }
+// Populate the sample in each trigger's click handler before the standard
+// data-lg-open handler measures and presents the shared code panel.
+enhance($('#snippet'));
+const initial = $$('header button[data-page]').findIndex((b) => b.dataset.page === currentPage());
+enhance($('body > header'), { tabs: { selected: Math.max(0, initial) } });
 navigate();

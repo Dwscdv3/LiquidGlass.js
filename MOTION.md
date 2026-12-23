@@ -86,9 +86,9 @@
 
 [WWDC25 · Meet Liquid Glass 03:53](https://developer.apple.com/videos/play/wwdc2025/219/?time=233) 的分享按钮和 [MacStories 的按钮实录](https://www.macstories.net/stories/ios-and-ipados-26-the-macstories-review/3/#buttons-toolbars-and-tab-bars) 用于判断形变与实际触点的关系。在缩至 512 × 288 的演示画面上，静止圆形直径约 116 像素，按下约 139，向右拉长后约 146 × 126，中心向右偏约 30。对应静止直径的 1.20、1.26 × 1.09 和 0.26 倍。取样来自单个案例，不同控件尺寸会影响幅度。
 
-[运动模型](src/motion.js)保留宿主的布局框和点击区域。普通按钮与搜索栏按住时[长边增加 16 个设计单位](DENSITY.md)，图标和文字使用同一个变换与中心。单独按住菜单项时，外框尺寸保持不变。移到边缘以外才会拉伸整个菜单。提醒框和表单弹层使用独立的弱形变系数。
+[运动模型](src/motion.js)保留宿主的布局框和点击区域。普通按钮与搜索栏按住时[长边增加 16 个设计单位](DENSITY.md)，图标和文字使用同一个变换与中心。静止按住菜单项时，外框尺寸保持不变。菜单、气泡弹窗、底部面板和对话框都以最初的按下点计算拉力。在面板内移动就会形变，滑过不同行不会重置起点，回到按下点时拉力归零。提醒框和表单弹层保留较弱的形变，滚动和底部面板把手仍由各自的手势处理。
 
-设短边为 `D`、触点距按下处的距离为 `d`。拉力大小为 `log(1 + 3d / D) / log(4)`，无硬限位。水平和垂直分量分别乘 `dx/d` 和 `dy/d`，等价于余弦和正弦。圆钮按方向分量的平方分配拉伸和挤压。按压升起与拖动分开调节，额外形变乘以 0.75。轴向拉远时，背向一侧逐渐贴回按下前的位置。矩阵的两个剪切项固定为零，斜拉不会倾斜。
+按钮以短边为参考长度 `D`，菜单和面板取短边与 150 CSS px 中的较小值。设触点距按下处的距离为 `d`。拉力大小为 `log(1 + 3d / D) / log(4)`，无硬限位。水平和垂直分量分别乘 `dx/d` 和 `dy/d`，等价于余弦和正弦。圆钮按方向分量的平方分配拉伸和挤压。按压升起与拖动分开调节，额外形变乘以 0.75。轴向拉远时，背向一侧逐渐贴回按下前的位置。矩阵的两个剪切项固定为零，斜拉不会倾斜。
 
 ### 长条按钮如何变形
 
@@ -219,13 +219,13 @@ const scaleY = heldScale - delta;
 - [拟合测试](test/droplet.test.mjs)用实机录屏中文字或图标靠近水滴侧边时的偏移做参考。分段选择器在原片中半径约 66 px，距边缘 5、12、24 px 时，采样点向内约 18.5、11、2 px。导航栏半径约 111 px，距边缘 5、16、28 px 时约为 26、12、3 px。数值来自图像估计，无法据此确定系统内部的着色器。
 - [滑块](src/droplet.js)的轨道中间保持平直，两边加大横向折射。蓝条端点保持圆头，接近边界时加快，最后对齐该侧圆弧的圆心。继续拖动可带动滑轨与左右图标一同伸展。点按时原生输入框立即更新，水滴随弹簧滑向新值，移动超过 4 CSS px 时切换为直接拖动。颜色面板的渐变轨道包住整个滑块，抬升后水滴向轨道内侧展开。
 - 11-33-29 录屏的 187 帧中，滑轨中心厚度约 18 个原片像素。靠近水滴两侧时，轨道在距边缘 4～5 个像素处增厚至约 36 像素，向内 16 像素处回到约 19 像素。[折射函数](src/droplet-optics.js)用三色共用的弯曲轮廓和小幅色散拟合边缘。
-- 轻点[开关](src/controls.js)时，松手后的第一帧就开始横移，水滴同时展开。到达终点后停留 100 ms，再开始缩回。[演示页测试](tools/demo-handoff.mjs)在正常、半速和四分之一速下检查起步、到站和缩回。拖动时底色在到达端点后切换，复用原生复选框的提交与取消行为。以上为网页实现采用的参数。[交互测试](tools/verify-selector-motion.mjs)覆盖左右方向、非中心按压和快速拉到两端。
+- 轻点[开关](src/controls.js)时，松手后的第一帧就开始横移，水滴同时展开。自动横移的弹簧角频率为 32 rad/s，阻尼比为 0.9。到达终点后停留 100 ms，再开始缩回。[演示页测试](tools/demo-handoff.mjs)在正常、半速和四分之一速下检查起步、到站和缩回。拖动时底色在到达端点后切换，复用原生复选框的提交与取消行为。以上为网页实现采用的参数。[交互测试](tools/verify-selector-motion.mjs)覆盖左右方向、非中心按压和快速拉到两端。
 
 ## 其他交互
 
 - [滑块录屏](https://www.macstories.net/stories/ios-and-ipados-26-the-macstories-review/3/#sliders-and-loupes)和[第三方标签栏观测](https://github.com/shayann07/liquidglass/blob/main/docs/research/reference-measurements.md#the-held-lens)用于早期对照。当前独立标签栏以 64 设计单位为基准，静止镜片高 56，握持时高 78。宽度由两端标签的中心距离和玻璃实际放大倍率推算，让首尾水滴的圆端与外层同心。带搜索入口的导航栏单独沿用实机测量比例，栏高 62，握持时水滴高约 73.7。
-- [MacStories 的形变实录](https://www.macstories.net/stories/ios-and-ipados-26-the-macstories-review/6/#the-transforming-nature-of-liquid-glass)和 [UIKit 的标签栏演示](https://developer.apple.com/videos/play/wwdc2025/284/)用于观察收起、展开和工具栏。滚动收起的标签栏仍能按住拉开、滑选或进入搜索。
-- [面板指南](https://developer.apple.com/design/human-interface-guidelines/sheets)、[交互式返回](https://developer.apple.com/documentation/uikit/uinavigationcontroller/interactivecontentpopgesturerecognizer)、[缩放转场](https://developer.apple.com/documentation/uikit/uiviewcontroller/transition/zoom%28options%3Asourceviewprovider%3A%29)用于确定面板停靠、导航堆栈及缩略图返回的操作。相册会从当前选中图片返回对应缩略图，手势取消时保留当前轮廓与工具栏透明度。
+- [MacStories 的形变实录](https://www.macstories.net/stories/ios-and-ipados-26-the-macstories-review/6/#the-transforming-nature-of-liquid-glass)和 [UIKit 的标签栏演示](https://developer.apple.com/videos/play/wwdc2025/284/)用于观察收起、展开和工具栏。滚动收起的标签栏仍能按住拉开、滑选或进入搜索。通用组件展开时，搜索框、关闭按钮和标签栏共用 64 个设计单位的行高。滚动收起时，左右圆钮缩至 48 个设计单位。
+- [面板指南](https://developer.apple.com/design/human-interface-guidelines/sheets)、[交互式返回](https://developer.apple.com/documentation/uikit/uinavigationcontroller/interactivecontentpopgesturerecognizer)、[缩放转场](https://developer.apple.com/documentation/uikit/uiviewcontroller/transition/zoom%28options%3Asourceviewprovider%3A%29)用于确定面板停靠、导航堆栈及缩略图返回的操作。网页的底部面板用 800 ms 滑入，前 100 ms 完成约 63% 的行程，200 ms 时达到约 85%，最后 200 ms 缓慢走完约 0.42% 的行程。收起用 230 ms。导航返回键用 380 ms 显现、185 ms 隐去，途中反向时延续当前的缩放、透明度和模糊程度。相册会从当前选中图片返回对应缩略图，手势取消时保留当前轮廓与工具栏透明度。
 - [Apple 上下文菜单指南](https://developer.apple.com/design/human-interface-guidelines/context-menus)描述了可交互预览。相册中长按后松手保留预览和菜单，抬手产生的合成点击由组件拦截。再次点预览时，大图接过预览当帧的位置、宽高和圆角。横屏空间不足时预览与菜单左右排列。转场交接与焦点恢复见[触摸与键盘回归](tools/verify-preview.mjs)。
 - [iPhone 标记的颜色选择](https://support.apple.com/guide/iphone/write-and-draw-in-documents-iph893c6f8bf/26/ios/26)与 [UIColorPickerViewController](https://developer.apple.com/documentation/uikit/uicolorpickerviewcontroller)用于核对网格、光谱、滑块和透明度。色表按色相和明度生成。网页只在 sRGB 内选色，常用色存在本次实例中。
 - 整个功能区继承同一个明暗主题，局部背景采样默认关闭。后续优先研究同一功能区共同取样、统一切换的策略，避免滚动时同一行按钮明暗不一。

@@ -353,8 +353,8 @@ export class MorphSurface {
         // The already-rendered backdrop stays live without rasterizing a
         // different displacement map at every subpixel of contact.
         const edge = Math.min(f.w, f.h, 150);
-        // Pressing a stationary item lights the panel without enlarging
-        // its 750 x 450 pixel outline. Strain starts outside its bounds.
+        // A stationary press only lights the menu. Movement from that
+        // press stretches it even while tracking rows inside the glass.
         const distance = Math.hypot(dx, dy);
         const along = 0.068 / (1 + 0.09 * distance);
         const across = 0.062 / (1 + 0.46 * distance);

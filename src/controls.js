@@ -315,7 +315,7 @@ class GlassTrack extends Enhancement {
     if (this.travelling) {
       // Lift and travel start together on a quick tap. Only the pause
       // before retraction depends on the switch reaching its endpoint.
-      this.position.step(this.target, delta, this.isSwitch ? 38 : 23, 0.9);
+      this.position.step(this.target, delta, this.isSwitch ? 32 : 23, 0.9);
       if (Math.abs(this.target - this.position.x) < 0.003 && Math.abs(this.position.v) < 0.6) {
         this.position.reset(this.target);
         this.travelling = false;

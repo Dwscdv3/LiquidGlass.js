@@ -14,6 +14,8 @@
 
 在[尺寸实验](dist/LiquidGlass-phone.html#pressScale)里按住圆钮、胶囊或搜索栏，改变长边与短边，观察当前尺寸和三种放大规则的预测。[测量方法](DENSITY.md)说明为什么默认采用长边增加 16 个设计单位，以及哪些高度还只是推算。
 
+演示页的[页头和设置](index.html)与[组件目录](demo/catalog.js)直接使用这套组件。可以拖动页头标签切换视图，在外观菜单里切换深浅色，或在组件目录调整示例大小。目录外的导航和操作按钮会保持原有尺寸。
+
 1. 在相册向上滚动，观察顶部图片穿过按钮、底栏收起。按住收起的标签栏滑选，或点搜索。长按缩略图或点击右键，松手后点预览进入大图。也可以点开一张图片，左右滑动，双指放大或双击，再向下拉回对应缩略图。加号可临时选本机图片，不上传。
 2. 点右上角更多，试“排序”的子菜单、返回和“外观与布局”。在组件页按住菜单按钮滑到一行再放开。展开途中按 Escape 会从当前位置收回。点“逐帧对照”可切换菜单开合、拉伸回位和按压提亮。按“上一帧”和“下一帧”观察边缘与行距的先后变化。联网时网页会对齐 Apple 或 MacStories 原片实际显示的帧。
 3. 在液态动效页打开折射网格，按住分享按钮向四周拉。停住后观察背景弯曲，松手观察位置和网格恢复。加号可以分开或融合。只有显式的分合把手和实验室的“调整位置”模式允许移动。
@@ -138,38 +140,35 @@ group.addEventListener('click', (event) => {
 
 ### 滚动到顶栏下方的内容
 
-[顶栏渐变示例](dist/LiquidGlass-components.html?component=scroll-edges#components)可以分别调节模糊和变暗。保持标题与滚动区重叠，在标题上挂载 `edge`。滚动区仍可使用原生滚动或虚拟列表。
+[顶栏渐变示例](dist/LiquidGlass-components.html?component=scroll-edges#components)可以单独调节模糊和变暗。把 `data-lg="scroll"` 放在实际滚动的元素上，用 `data-lg-edge="gradient"` 开启色廊同款渐变。容器需要有受限高度。直接子元素中的第一个 `header` 在原本为静态定位时会自动吸顶。
 
 ```html
-<div style="position:relative;isolation:isolate">
-  <div id="feed" style="height:320px;overflow:auto">
-    <!-- 这里放可滚动内容 -->
-  </div>
-  <header id="bar" style="position:absolute;inset:0 0 auto;padding:18px"
-          data-lg="edge" data-lg-edge="gradient" data-lg-scroll="feed">
-    相册
-  </header>
+<div id="feed" data-lg="scroll" data-lg-edge="gradient" style="height:320px">
+  <header style="padding:18px">相册</header>
+  <!-- 这里放可滚动内容 -->
 </div>
 ```
 
 ```js
 const ui = enhance(document);
-const edge = ui.get(document.querySelector('#bar'));
-edge.setGradient({ blur: 12, dim: 0.15 });
+const feed = ui.get(document.querySelector('#feed'));
+feed.edge.setGradient({ blur: 8, dim: 0.3 });
 ```
 
-- `blur` 是顶端的近似模糊半径，默认 12 CSS px。`dim` 是顶端黑色遮罩的不透明度，范围 0 到 1，默认 0.15。省略的参数保留原值。把 `blur` 设为 0 会移除模糊层，两项都设为 0 则隐藏整个效果。标题文字、按钮和命中区保持独立。
-- 距离列表起点越远，渐变越明显，默认滚过 42 CSS px 时达到最大强度。页尾用 `side: 'bottom'`。也可以直接调用 `new GlassScrollEdge(bar, { scrollTarget: feed, style: 'gradient', distance: 64, blur: 18, dim: 0.2 })`，卸载时调用 `destroy()`。旧的 `soft` 和 `hard` 模式继续可用。
-- 在 `data-lg="navigation"` 的容器、带 `.lg-sheet-header` 的底部面板或 `data-lg="color"` 的输入框上添加 `data-lg-edge="gradient"` 即可启用，默认关闭。导航容器要有可滚动的内容和受限高度。切换页面时，每页保留独立的滚动位置，取消返回手势后也能回到原处。构造器也接受 `edge: true` 或 `edge: { blur: 16, dim: 0.12, distance: 36 }`。挂载后通过实例的 `edge?.setGradient(...)` 实时调节。浮动滚动条会避开标题。
-- `--lg-edge-extra` 控制效果越过标题下缘后继续淡出的距离，普通顶栏默认 24 px。模糊层需要能采样到下方内容，避免给标题单独设置 `opacity`、`filter` 或 `mask`。遇到有连续曲率裁切的外框，在裁切层内用一个共同容器包住标题和内容，再对共同容器设置 `will-change: opacity`。内置面板已做此处理。
+- `blur` 是顶端的近似模糊半径，默认 4 CSS px。`dim` 是顶端黑色遮罩的不透明度，范围 0 到 1，默认 0.4。省略的参数保留原值。把 `blur` 设为 0 会移除模糊层，两项都为 0 则隐藏效果。标题文字、按钮和点击区域保持独立。
+- `distance` 控制渐变达到最大强度所需的滚动距离，默认 46 CSS px。效果向标题下缘外再淡出 14 CSS px，可用 `--lg-edge-extra` 覆盖。构造时可以传 `new GlassScroll(port, { edge: true })` 或 `new GlassScroll(port, { header: bar, edge: { blur: 6, dim: 0.25, distance: 64 } })`。卸载时调用 `destroy()`。
+- 如果顶栏在滚动容器外，例如虚拟列表的固定标题，给滚动元素加 `data-lg-header="bar"` 并让 `id="bar"` 的标题覆盖在滚动内容上。也可只在标题上写 `data-lg="edge" data-lg-edge="gradient" data-lg-scroll="feed"`。两种挂载方式选一种。需要页尾效果时用 `new GlassScrollEdge(bar, { scrollTarget: port, style: 'gradient', side: 'bottom' })`。旧的 `soft` 和 `hard` 模式继续可用。
+- 列表、可折叠栏、导航容器、带 `.lg-sheet-header` 的底部面板和颜色选择器也支持 `data-lg-edge="gradient"` 或 `edge` 选项，默认关闭。挂载后用实例的 `edge?.setGradient(...)` 调节。已有组件负责选择实际滚动区域，无需在内部重复挂载。
+- 顶栏和滚动内容需要处于同一背景采样范围。避免给标题单独设置 `opacity`、`filter` 或 `mask`。面板要保留连续曲率外框裁剪，底色和滚动内容一起参与取样。出现分界线、文字重影或按钮折射消失时，参见[面板与滚动排障](PITFALLS.md#panels)。
 
 ## 既有 DOM、动态内容和主题
 
 - 在需要组件默认样式的容器上加 `class="lg-ui"`。`enhance(root)` 挂载显式标记的组件，并在根内为 `.lg-action`、`.lg-text` 等原生表单模板委托局部光照。`ui.scan(subtree)` 可重复调用。`observe: true` 跟踪子树插入、移动和移除。只修改已有元素的标记时，先 `ui.unmount(element)`，再 `ui.scan(element)`。观察中的挂载错误会冒泡为 `glasserror`。
 - `ui.get(element)` 和 `controlFor(element)` 返回通过声明式 API 挂载的实例。`glassFor(element)` 返回挂在该宿主上的底层玻璃。应用代码直接改动输入框的 `value`、`checked` 或选项后，调用对应实例的 `refresh()`。原生表单仍用 `input`、`change`、`reset` 和 `FormData`。
 - `GlassButton` 自动建立前景层。使用 `LiquidGlass` 时可把需要跟随的前景放进直接子节点 `<span data-glass-content>`。按钮、链接和 `role="button"` 自动采用按钮的放大规则，普通容器可显式标注 `data-glass-control`。单行文字和 `currentColor` 矢量图标可按触点局部提亮，多色矢量图、原生输入框及复杂排版保留浏览器绘制。
+- 需要记录选择时，用 `<select data-lg="picker">` 创建选项菜单。例如切换排序方式后，按钮显示新值，菜单内的对号跟随选中项，原生表单保留该值。需要执行命令时，用 `data-lg="menu"` 创建下拉菜单。例如从「新建」选择「新建相册」后，业务代码通过 `glassaction` 接收操作，按钮仍显示「新建」。
 - 菜单的触发器和目标面板放在同一文档或 Shadow Root。`aria-controls` 与 `data-lg-target` 都可以指定目标。子菜单是触发项的同级隐藏容器。带表单内容时选择 `data-lg="popover"`。`data-lg="context"` 支持右键、长按和 Shift + F10。选择动作发送可取消的 `glassaction`，可用 `event.preventDefault()` 或 `data-lg-keep-open` 保持菜单展开。
-- `data-lg-open="id"` 打开对应的 `<dialog id="id" data-lg="sheet">`。底部面板默认从屏幕下沿升起。设 `detent: 'medium'` 可先展开至半高。拖到更高的位置进入 `large`。`data-lg-dismiss` 或原生 `method="dialog"` 可关闭面板。
+- `data-lg-open="id"` 打开对应的 `<dialog id="id" data-lg="sheet">`。底部面板默认从屏幕下沿升起，前 200 ms 完成约 85% 的行程，全程 800 ms。展开途中可以直接拖动手柄或关闭面板。设 `detent: 'medium'` 可先展开至半高。拖到更高的位置进入 `large`。`data-lg-dismiss` 或原生 `method="dialog"` 可关闭面板。
 - 要使用[编辑相册示例](demo/examples.js)的固定标题栏，在底部面板或其表单内放置 `.lg-sheet-header`，从左到右依次放一个 `data-lg="button" data-lg-icon` 按钮、`h2` 和另一枚图标按钮。标题栏相对于面板定位。正文独立滚动，按钮和面板的上部圆角同心。
 - 在 Shadow Root 中也要加载组件 CSS，并对该根单独调用 `enhance(shadowRoot)`。直接调用构造器时自行保留实例并调用 `destroy()`。`ui.unmount(subtree)` 只解绑对应子树，`ui.destroy()` 断开整个控制器的观察与事件。
 - `setTheme(element, 'light' | 'dark' | 'auto')` 设置所属子树。独立镜片默认 `theme: 'inherit'`，按最近的 `data-lg-theme` 及系统偏好解析。弹层延续触发器的主题。库不持久化设置。示例站会保存用户选择的主题。
@@ -200,7 +199,9 @@ edge.setGradient({ blur: 12, dim: 0.15 });
 
 普通的 `data-lg="menu"` 默认使用 `transition: 'auto'`。玻璃按钮亮起并放大后，原来的玻璃向上或向下展开为菜单。长文字按钮沿用同一过渡，菜单保留常规行距。把手指从按钮滑到某一行即可松手选择。选中胶囊吸附到菜单项。按下即可看到选中底色，光照单独过渡。使用 `disabled` 或 `aria-disabled="true"` 可跳过一项。设为 `data-destructive` 的操作使用警示色，也可以通过普通 CSS 设置文字和图标颜色。按住后拖出菜单再松开，或点到留白、分隔线与禁用项时，菜单保持展开。重新在外部按下可以收起菜单。收回时图标先出现，玻璃残留的凸起随后收进按钮。选择器与日历使用相同的交接时序，返回时显示最新的值。上下文菜单保留触点或预览图作为起点。高度超过 82 个设计单位的普通菜单触发器保留通用轨迹。可指定 `transition: 'standard'` 使用通用轨迹，或用 `'pull-down'` 让大尺寸按钮也使用下拉轨迹。方向与可用空间仍由视口决定。
 
-下面是可独立使用的导航示例。`data-lg-tools` 和 `data-lg-scene` 按同名匹配。将 `data-lg-toolbar` 交给导航组件创建，不要在同一元素上再挂一个 `data-lg="toolbar"`。
+在菜单、气泡、底部面板或对话框内按住并移动时，玻璃从按下点开始响应。回到原触点，拉伸会消退。触摸可滚动的长菜单时，横拖可拉伸，竖滑仍然滚动内容。表单输入框和调整面板高度的把手保留自己的手势。
+
+[工具栏](demo/examples.js)既可嵌入导航栏，也可独立放在页面任意位置。下面的导航示例把两者放在同一行。`data-lg-tools` 和 `data-lg-scene` 按同名匹配。将 `data-lg-toolbar` 交给导航组件创建，不要在同一元素上再挂一个 `data-lg="toolbar"`。
 
 ```html
 <main class="lg-ui" data-lg="navigation" id="notes" data-lg-theme="dark">
@@ -344,6 +345,8 @@ lens.set({ cornerSmoothing: 0.55 })
 
 ## 开发与验证
 
+排查兼容性问题时先看[开发踩坑与浏览器兼容记录](PITFALLS.md)。新发现、复发或移除规避代码时，在同一批修改里更新对应条目和复测方法。
+
 ```powershell
 npm ci
 npm run build
@@ -358,6 +361,7 @@ npm run verify:all
 node tools/verify-all.mjs chrome-experimental
 node tools/benchmark-motion.mjs chrome
 node tools/benchmark-first-menu.mjs chrome
+node tools/benchmark-sheets.mjs chrome
 node tools/benchmark-phone.mjs chrome edge
 node tools/catalog.mjs
 npm run verify:reports
@@ -376,4 +380,4 @@ npm run package:local
 
 `npm run package:local` 使用 Python 3 标准库，将独立网页、运行库 ZIP、本地 npm 包和源码 ZIP 写入 `dist`，不发布到注册表。打包使用现有字体，更新字形前请看[字体说明](FONTS.md)。
 
-`npm test` 包括纯函数、渲染场与严格 TypeScript 编译。`npm run verify:reports` 使用仓库中的数据核对实测表格，无需联网或提供原始录屏。`npm run verify:all` 会构建项目，运行单元测试和报告校验，再用浏览器测试模块和离线入口。单项命令如 `node tools/verify-menu.mjs chrome`。`npm run verify:clips` 需要互联网访问。浮点窗口合成测量和本机显示环境见[复测方法](RESULTS.md#复测方法)。演示的可选快照渲染器内含 html2canvas 和它的许可证。
+`npm test` 包括纯函数、渲染场与严格 TypeScript 编译。`npm run verify:reports` 使用仓库中的数据核对实测表格和排障文档的本地链接，无需联网或提供原始录屏。`npm run verify:all` 会构建项目，运行单元测试和报告校验，再用浏览器测试模块和离线入口。单项命令如 `node tools/verify-menu.mjs chrome`。`npm run verify:clips` 需要互联网访问。浮点窗口合成测量和本机显示环境见[复测方法](RESULTS.md#复测方法)。演示的可选快照渲染器内含 html2canvas 和它的许可证。

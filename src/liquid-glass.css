@@ -559,19 +559,14 @@
 .lg-stepper input::-webkit-inner-spin-button {
   appearance: none;
 }
-.lg-picker button.lg-picker-button {
-  border-radius: calc(22px * var(--lg-scale, var(--lg-base-scale)));
-  font-weight: 500;
-  padding: calc(10px * var(--lg-scale, var(--lg-base-scale)))
-    calc(17px * var(--lg-scale, var(--lg-base-scale)));
-  --lg-picker-fill: var(--lg-fill, #80808a1f);
-  color: var(--lg-accent, #007aff);
-  transform: none;
-}
-/* The fallback button owns its fill only without a glass surface. A
-   stationary background would reappear as soon as the host is unhidden. */
+/* Plain pickers need a fill only when glass was explicitly disabled. */
 .lg-picker button.lg-picker-button:where(:not(:has(> [data-liquid-glass]))) {
-  background: var(--lg-picker-fill);
+  background: var(--lg-picker-fill, var(--lg-fill, #80808a1f));
+}
+/* Chrome can soften the projected icon over the receding backdrop.
+   Keep only the transient, standalone SVG on its own layer. */
+.lg-return-symbol:has(> svg) {
+  will-change: transform;
 }
 .lg-return-picker,
 .lg-picker:not(.lg-color-control) > .lg-picker-button > [data-glass-content] {
@@ -701,7 +696,8 @@
    detent it becomes more opaque, keeping long text legible. */
 .lg-overlay {
   position: fixed;
-  border: 1px solid var(--lg-border);
+  /* The reflection mask paints the rim at the edge of the padding box. */
+  border: 0;
   color: var(--lg-ink);
   padding: calc(24px * var(--lg-scale, var(--lg-base-scale)));
   width: min(90vw, calc(405px * var(--lg-scale, var(--lg-base-scale))));
@@ -715,11 +711,12 @@
   border-radius: var(--lg-panel-span, calc(42px * var(--lg-scale, var(--lg-base-scale))));
   corner-shape: var(--lg-panel-shape, superellipse(1.7));
   backdrop-filter: var(--lg-panel-field, blur(21px) saturate(1.45));
-  background: color-mix(
+  --lg-panel-wash: color-mix(
     in srgb,
     var(--lg-paper),
     var(--lg-panel-solid) calc(var(--lg-sheet-depth) * 100%)
   );
+  background: var(--lg-panel-wash);
   scrollbar-width: thin;
 }
 .lg-overlay::after {
@@ -745,7 +742,6 @@
   max-height: calc(100dvh - 30px);
   max-width: calc(100vw - 16px);
   translate: 0 var(--lg-sheet-down, 0px);
-  border: 0;
   overflow: clip;
 }
 /* Keep the two round actions centred on the nominal outer arcs.
@@ -854,6 +850,8 @@
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .lg-overlay {
+    --lg-panel-wash: light-dark(#fafafd, #202027);
+    border: 1px solid var(--lg-border);
     backdrop-filter: none;
     background: light-dark(#fafafd, #202027);
   }
@@ -879,9 +877,6 @@
 }
 .lg-overlay:is([data-kind='alert'], [data-kind='confirmation'])::backdrop {
   background: rgba(0, 0, 0, 0.48);
-}
-.lg-overlay:is([data-kind='alert'], [data-kind='confirmation'])[data-theme='dark'] {
-  border: 0;
 }
 .lg-overlay:is([data-kind='alert'], [data-kind='confirmation'])[data-theme='dark']::after {
   background: white;
@@ -1120,6 +1115,7 @@
   min-height: calc(54px * var(--lg-scale, var(--lg-base-scale)));
 }
 .lg-button,
+:where(.lg-picker:not(.lg-color-control)) > button.lg-picker-button,
 .lg-ui :is([data-lg='button'], [data-lg='menu'], [data-lg='popover']) {
   display: inline-flex;
   align-items: center;
@@ -1127,7 +1123,8 @@
   color: inherit;
   background: transparent;
   border: 0;
-  padding: calc(12px * var(--lg-scale, var(--lg-base-scale)))
+  /* Leave room for a 22-unit icon within the standard 44-unit capsule. */
+  padding: calc(11px * var(--lg-scale, var(--lg-base-scale)))
     calc(18px * var(--lg-scale, var(--lg-base-scale)));
   min-height: round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px);
   min-width: round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px);
@@ -1163,6 +1160,13 @@
   background:
     linear-gradient(125deg, #ffffff12, #ffffff00),
     color-mix(in srgb, var(--lg-solid, #0068df) 91%, transparent) !important;
+}
+/* Keep the centre behind the glyph saturated. Transmit more of the
+   refracted backdrop around the curved edge of primary icon buttons. */
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  .lg-button[data-primary][data-lg-icon] > [data-liquid-glass] > [data-glass-tint] {
+    mask-image: radial-gradient(closest-side, black 60%, #0009);
+  }
 }
 .lg-ui .lg-well {
   width: calc(38px * var(--lg-scale, var(--lg-base-scale)));
@@ -1678,8 +1682,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  width: calc(48px * var(--lg-unit));
-  height: calc(48px * var(--lg-unit));
+  aspect-ratio: 1;
+  height: 100%;
   min-width: 0;
   flex: none;
 }
@@ -1695,10 +1699,6 @@
   inset-inline-start: auto;
   inset-inline-end: 0;
   background: var(--lg-tab-tint);
-}
-.lg-tab-bar:not([data-searching]) .lg-tab-search .lg-tab-find {
-  width: 100%;
-  height: 100%;
 }
 .lg-tab-bar > [data-lg-accessory] {
   height: calc(48px * var(--lg-unit));
@@ -1765,17 +1765,26 @@
     --lg-material-ink: ButtonText;
   }
 }
+:where(.lg-scroll-port) {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .lg-edge-position {
   position: relative;
 }
 .lg-edge-container {
   z-index: 0;
 }
+.lg-scroll-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
 .lg-scroll-edge {
   --lg-edge-direction: to bottom;
   --lg-edge-color: var(--lg-edge-paper, #f9f9fc);
   position: absolute;
-  inset: 0 0 calc(-1 * var(--lg-edge-extra, 24px));
+  inset: 0 0 calc(-1 * var(--lg-edge-extra, var(--lg-edge-tail, 24px)));
   display: block;
   z-index: -2;
   user-select: none;
@@ -1791,19 +1800,27 @@
     transparent 100%
   );
 }
-/* The pinned heading and content retain the same positions at rest.
-   Only an opted-in scrollport extends behind the heading. */
-/* A continuous corner clip on the outer panel can replace nested
-   backdrop masks in Chromium. Give the header and scrolling content
-   one shared backdrop root inside that clip. Never isolate the header
-   on its own: its blur must be able to see the content. */
-.lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge > span),
-.lg-colors:has(> .lg-color-heading > .lg-scroll-edge > span) {
+/* Keep the continuous clip on the whole panel. Chromium needs a shared
+   backdrop root inside it for the gradient masks to work. Paint the wash
+   inside that root too, otherwise blurred translucent pixels blend back
+   over the unfiltered text. The static port's containing block is the
+   dialog, so these two layers never scroll with the content. */
+.lg-overlay:has(> .lg-sheet-scroll .lg-sheet-header > .lg-scroll-edge) {
+  background: transparent;
+}
+.lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge),
+.lg-colors:has(> .lg-color-heading > .lg-scroll-edge) {
   will-change: opacity;
 }
+.lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background: var(--lg-panel-wash);
+}
 :is(.lg-color-heading, .lg-sheet-header) > .lg-scroll-edge {
-  --lg-edge-extra: calc(23px * var(--lg-scale, var(--lg-base-scale)));
-  --lg-edge-blur: 16px;
   top: calc(-1 * var(--lg-corner-inset));
   inset-inline: calc(-1 * var(--lg-corner-inset));
 }
@@ -1850,7 +1867,7 @@
 }
 .lg-scroll-edge[data-side='bottom'] {
   --lg-edge-direction: to top;
-  inset: calc(-1 * var(--lg-edge-extra, 24px)) 0 0;
+  inset: calc(-1 * var(--lg-edge-extra, var(--lg-edge-tail, 24px))) 0 0;
 }
 .lg-scroll-edge[data-tone='dark'] {
   --lg-edge-color: var(--lg-edge-night, #0c0d12);
@@ -1859,6 +1876,7 @@
    Keep masks and opacity on the bands so the real page stays visible
    to backdrop-filter through the transparent parent. */
 .lg-scroll-edge[data-style='gradient'] {
+  --lg-edge-tail: 14px;
   backdrop-filter: none;
   mask-image: none;
   background: none;
@@ -1868,10 +1886,11 @@
   position: absolute;
   inset: 0 0 auto;
   height: 100%;
-  opacity: var(--lg-edge-progress);
+  /* Vary the radius during the scroll, keeping the sharp source
+     out of the interior of each blur band. */
   --lg-edge-step: 0.16;
   --lg-edge-stop: 65%;
-  backdrop-filter: blur(calc(var(--lg-edge-blur, 12px) * var(--lg-edge-step)));
+  backdrop-filter: blur(calc(var(--lg-edge-blur, 4px) * var(--lg-edge-step) * var(--lg-edge-progress)));
   mask-image: linear-gradient(var(--lg-edge-direction), black var(--lg-edge-stop), transparent);
 }
 .lg-scroll-edge[data-style='gradient'][data-side='bottom'] > span {
@@ -1893,7 +1912,7 @@
   position: absolute;
   inset: 0;
   background: linear-gradient(var(--lg-edge-direction), black, rgb(0 0 0 / 0.76) 34%, transparent);
-  opacity: calc(var(--lg-edge-progress) * var(--lg-edge-dim, 0.15));
+  opacity: calc(var(--lg-edge-progress) * var(--lg-edge-dim, 0.4));
 }
 .lg-scroll-edge[data-style='hard'] {
   --lg-edge-extra: 0px;
@@ -2525,8 +2544,21 @@ dialog.lg-photo-view::backdrop {
   outline-offset: 2px;
 }
 
-/* Keep the moving selection behind all authored content. Scrollable
-   menus retain native vertical panning. Reduce motion falls back to a snap. */
+/* Keep horizontal pulls available while the browser pans vertical overflow.
+   With no overflow, keep both axes. The overlay scrollbar is mounted only
+   while its port can scroll. Forced colors use the native scrollbars. */
+.lg-morph-viewport > .lg-menu,
+.lg-overlay,
+.lg-sheet-scroll {
+  touch-action: pan-y pinch-zoom;
+}
+@media (forced-colors: none) {
+  .lg-morph-viewport:not(:has(> .lg-scrollbar)) > .lg-menu,
+  .lg-overlay:not(:has(> .lg-scrollbar)),
+  .lg-overlay:not(:has(> .lg-scrollbar)) > .lg-sheet-scroll {
+    touch-action: pinch-zoom;
+  }
+}
 .lg-menu-layer[data-lg-slide] .lg-menu:not(.lg-popover) {
   touch-action: none;
 }
@@ -2564,6 +2596,7 @@ dialog.lg-photo-view::backdrop {
 /* Local contact light on the material. Keep it under the real controls
    and clip the light separately from the sampled backdrop. */
 :is(.lg-morph-viewport, .lg-overlay)[data-lg-spot]::before,
+.lg-overlay[data-lg-spot] > .lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge)::before,
 [data-lg-pulse='rail'][data-lg-spot]::after {
   content: '';
   position: absolute;
@@ -2580,12 +2613,14 @@ dialog.lg-photo-view::backdrop {
   transform: var(--lg-rail-transform, none);
 }
 :is(.lg-morph-viewport, .lg-overlay)[data-lg-spot='hdr']::before,
+.lg-overlay[data-lg-spot='hdr'] > .lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge)::before,
 [data-lg-pulse='rail'][data-lg-spot='hdr']::after {
   background: var(--lg-spot-source) center/cover;
   mask-image: var(--lg-spot-mask);
   opacity: 0.12;
 }
 :is(.lg-morph-viewport, .lg-overlay)[data-lg-spot='dark']::before,
+.lg-overlay[data-lg-spot='dark'] > .lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge)::before,
 [data-lg-pulse='rail'][data-lg-spot='dark']::after {
   opacity: 0.087;
 }
@@ -2593,6 +2628,10 @@ dialog.lg-photo-view::backdrop {
 .lg-ui .lg-action[data-lg-pulse='fill'][data-lg-spot] {
   background-image: var(--lg-spot-mask);
 }
+.lg-overlay[data-lg-spot]:has(> .lg-sheet-scroll .lg-sheet-header > .lg-scroll-edge)::before {
+  content: none;
+}
+.lg-overlay[data-lg-spot] > .lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge)::before,
 .lg-overlay[data-lg-spot]::before {
   z-index: -1;
   translate: 0 var(--lg-panel-scroll, 0px);

@@ -43,7 +43,10 @@ export class GlassNavigation extends Enhancement {
     host.prepend(this.bar);
     this.undo.push(() => this.bar.remove());
     const back = new GlassButton(this.back, { variant: 'regular' });
-    this.undo.push(() => back.destroy());
+    this.undo.push(() => {
+      this.backAnim?.cancel();
+      back.destroy();
+    });
     const tools = host.querySelector(':scope > [data-lg-toolbar]');
     if (tools) {
       const marker = document.createComment('toolbar');
@@ -58,7 +61,6 @@ export class GlassNavigation extends Enhancement {
         throw e;
       }
       this.undo.push(() => {
-        this.backAnim?.cancel();
         this.toolbar.destroy();
         marker.replaceWith(tools);
       });
@@ -104,7 +106,10 @@ export class GlassNavigation extends Enhancement {
       if (getComputedStyle(host).position === 'static') this.cls(host, 'lg-edge-position');
       this.layoutScroll = overlayScrollbar(this, host, host, () => [this.bar.offsetHeight, 8]);
     }
-    this.on(this.motion, 'change', () => this.finish());
+    this.on(this.motion, 'change', () => {
+      this.backAnim?.finish();
+      this.finish();
+    });
     this.push(
       this.scenes.some((s) => s.dataset.lgScene === initial) ? initial : this.scenes[0].dataset.lgScene
     );
@@ -115,38 +120,44 @@ export class GlassNavigation extends Enhancement {
   get current() {
     return this.stack.at(-1)?.scene;
   }
+  showBack(visible) {
+    const button = this.back;
+    if (visible === (!button.hidden && !button.inert)) return;
+    // A quick pop during entry (or a push during exit) starts at the
+    // current pose. Keep the button mounted but inert throughout exit.
+    const hidden = { opacity: 0, scale: 0.75, filter: 'blur(5px)' };
+    const shown = { opacity: 1, scale: 1, filter: 'none' };
+    let from = visible ? hidden : shown;
+    if (this.backAnim || button.style.scale) {
+      const { opacity, scale, filter } = getComputedStyle(button);
+      from = { opacity, scale, filter };
+    }
+    if (this.backAnim) {
+      this.backAnim.onfinish = null;
+      this.backAnim.cancel();
+    }
+    button.style.removeProperty('scale');
+    const finish = () => {
+      button.hidden = !visible;
+      button.inert = false;
+      this.backAnim?.cancel();
+      this.backAnim = null;
+    };
+    if (!this.front || this.motion.matches) return finish();
+    button.hidden = false;
+    button.inert = !visible;
+    this.backAnim = this.clock.animate(button, [from, visible ? shown : hidden], {
+      duration: visible ? 380 : 185,
+      easing: 'ease-out',
+      fill: 'both',
+    });
+    this.backAnim.onfinish = finish;
+  }
   activate(source) {
     const scene = this.current;
     this.title.textContent = scene.dataset.title || scene.dataset.lgScene;
-    if (this.toolbar) {
-      const visible = this.depth > 1;
-      const show = this.back.hidden === visible;
-      this.backAnim?.cancel();
-      if (this.depth === 1 || show) this.back.style.removeProperty('scale');
-      if (show && this.front && !this.motion.matches) {
-        const frames = [
-          { opacity: 0, scale: 0.75, filter: 'blur(5px)' },
-          { opacity: 1, scale: 1, filter: 'none' },
-        ];
-        this.back.hidden = false;
-        this.back.inert = !visible;
-        this.backAnim = this.clock.animate(this.back, visible ? frames : frames.reverse(), {
-          duration: visible ? 380 : 185,
-          easing: 'ease-out',
-          fill: 'both',
-        });
-        this.backAnim.onfinish = () => {
-          this.back.hidden = !visible;
-          this.back.inert = false;
-          this.backAnim.cancel();
-          this.backAnim = null;
-        };
-      } else {
-        this.back.inert = false;
-        this.back.hidden = !visible;
-      }
-      this.toolbar.show(scene.dataset.lgScene, { immediate: !this.front });
-    } else this.back.hidden = this.depth === 1;
+    this.showBack(this.depth > 1);
+    this.toolbar?.show(scene.dataset.lgScene, { immediate: !this.front });
     this.host.toggleAttribute('data-lg-swipe', this.swipe && this.depth > 1);
     for (const el of this.scenes) {
       el.inert = el !== scene;
@@ -218,10 +229,8 @@ export class GlassNavigation extends Enhancement {
       this.edge.previewDistance = this.backDistance * (1 - t) + this.frontDistance * t;
       this.edge.paint();
     }
-    if (this.toolbar && this.contact?.started) {
-      this.followToolbar(this.contact, 1 - t);
-      this.back.style.scale = String(1 - 0.136 * (1 - t));
-    } else if (this.toolbar && this.back.style.scale)
+    if (this.toolbar && this.contact?.started) this.followToolbar(this.contact, 1 - t);
+    if ((this.contact?.started || this.back.style.scale) && !this.back.inert)
       this.back.style.scale = String(1 - 0.136 * (1 - t));
   }
   followToolbar(contact, distance) {
@@ -284,10 +293,8 @@ export class GlassNavigation extends Enhancement {
       scene.hidden = scene.inert = scene !== this.current;
     }
     this.front = this.behind = null;
-    if (this.toolbar) {
-      this.back.style.removeProperty('scale');
-      this.toolbar.cancelPull();
-    }
+    this.back.style.removeProperty('scale');
+    this.toolbar?.cancelPull();
     this.host.removeAttribute('data-lg-moving');
     for (const prop of this.cssKeys) this.host.style.removeProperty(prop);
     if (this.edge) this.restoreScroll();

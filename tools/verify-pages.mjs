@@ -69,6 +69,17 @@ try {
         'rgb(255, 255, 255)'
       );
     }
+    for (const selector of [
+      'header nav.lg-tabs',
+      'header .lg-picker-button',
+      '#code',
+      '#compare-toggle',
+      '.catalog-scale .lg-picker-button',
+      '#catalog-filters [aria-pressed="true"]',
+      '.album-launch',
+    ]) {
+      assert.equal(await page.locator(selector + ' > [data-liquid-glass]').count(), 1, selector);
+    }
     const repo = page.locator('header .project-repo');
     assert.equal(await repo.getAttribute('href'), 'https://github.com/Dwscdv3/LiquidGlass.js');
     assert(await repo.isVisible());
@@ -135,14 +146,21 @@ try {
     await page.keyboard.press('Escape');
     await page.waitForSelector('.lg-menu-layer:popover-open', { state: 'hidden' });
     await page.click('#code');
+    await page.waitForSelector('#snippet.lg-overlay:modal');
     assert.match(await page.textContent('#sample'), /enhance/);
     await page.click('#close');
     await page.click('[data-category="all"]');
     assert.equal(await page.locator('.case-card:visible').count(), topics.length);
     await page.click('.album-launch');
     await page.click('#album-back');
-    await page.click('[data-page="lab"]');
+    await page.waitForSelector('header [data-page="components"][aria-pressed="true"]');
+    await page.locator('[data-page="components"]').press('ArrowRight');
     await page.waitForSelector('#glass [data-liquid-glass]', { state: 'attached' });
+    assert.equal(await page.getAttribute('[data-page="lab"]', 'aria-pressed'), 'true');
+    await page.waitForSelector('#lab .lg-range #refraction');
+    await page.goBack();
+    await page.waitForSelector('#components:not([hidden])');
+    assert.equal(await page.getAttribute('[data-page="components"]', 'aria-pressed'), 'true');
     await page.click('[data-page="motion"]');
     await page.click('#motion-grid');
     await page.click('[data-page="hdr"]');

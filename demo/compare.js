@@ -2,7 +2,7 @@ import { contactStages } from './contact-reference.js';
 import { opens, frameDuration, sampleMenu, sourceRect, menuRect } from './menu-reference.js';
 import { MorphSurface } from '../src/morph.js';
 import { paintPlanters } from './planters.js';
-import { GlassButton } from '../src/button.js';
+import { GlassButton, enhance } from '../src/liquid-glass.js';
 import { watchTheme } from '../src/theme.js';
 
 const clip =
@@ -67,9 +67,9 @@ const tracks = {
 export function comparison(root, icon) {
   root.innerHTML = `
     <div class="compare-caption"><h2>逐帧对照</h2>
-      <button type="button" id="stop-compare">收起</button>
+      <button type="button" data-lg="button" id="stop-compare">收起</button>
     </div>
-    <div class="compare-tabs" role="group" aria-label="选择对照动作">
+    <div data-lg="segment" class="compare-tabs" role="group" aria-label="选择对照动作">
       ${Object.entries(tracks)
         .map(
           ([name, track]) =>
@@ -99,16 +99,16 @@ export function comparison(root, icon) {
       <div class="compare-unit">
         <div class="compare-box" id="compare-player">
           <video id="compare-video" muted playsinline preload="none" aria-label="Apple 的原始菜单演示"></video>
-          <button type="button" id="load-comparison">联网对照 Apple 原片</button>
+          <button type="button" data-lg="button" id="load-comparison" data-primary>联网对照 Apple 原片</button>
         </div>
         <span id="compare-source-name"></span>
       </div>
       <div class="compare-controls">
-        <div><output id="compare-clock"></output><button type="button" id="play-compare">播放</button></div>
-        <input type="range" id="compare-time" aria-label="菜单动效时间轴" min="0" max="1940" step="1">
+        <div><output id="compare-clock"></output><button type="button" data-lg="button" id="play-compare" data-primary>播放</button></div>
+        <input type="range" data-lg="slider" id="compare-time" aria-label="菜单动效时间轴" min="0" max="1940" step="1">
         <div class="compare-prompts">
-          <button type="button" data-step="-1">上一帧</button>
-          <button type="button" data-step="1">下一帧</button>
+          <button type="button" data-lg="button" data-step="-1">上一帧</button>
+          <button type="button" data-lg="button" data-step="1">下一帧</button>
         </div>
         <p id="compare-report"></p>
       </div>
@@ -123,6 +123,10 @@ export function comparison(root, icon) {
   const play = $('#play-compare'),
     report = $('#compare-report'),
     box = $('.compare-box');
+  const ui = enhance(root);
+  const actions = $('.compare-prompts');
+  const selector = ui.get($('.compare-tabs'));
+  const timeline = ui.get(range);
   paintPlanters($('.demo-planters'));
   const surface = new MorphSurface(layer, panel);
   const opt = new GlassButton(source, {
@@ -170,6 +174,7 @@ export function comparison(root, icon) {
     view.render(t);
     $('#compare-clock').textContent = t.toFixed(3) + ' s';
     range.value = Math.round(1000 * (t - start));
+    timeline.refresh();
     if (seek && remote) {
       // Seek inside a frame, away from a codec boundary, then correct to
       // its actual presentation timestamp even while paused.
@@ -289,8 +294,7 @@ export function comparison(root, icon) {
     start = track.start;
     end = track.end;
     root.dataset.scene = name;
-    for (const button of root.querySelectorAll('button[data-track]'))
-      button.setAttribute('aria-pressed', String(button.dataset.track === name));
+    selector.select(Object.keys(tracks).indexOf(name), { silent: true });
     for (const other of Object.values(views)) other.stage.hidden = other !== view;
     const [x, y, w, h, videoWidth] = track.crop;
     for (const b of root.querySelectorAll('.compare-box')) b.style.aspectRatio = w + '/' + h;
@@ -303,25 +307,28 @@ export function comparison(root, icon) {
     report.textContent = track.note + ' 点击原片后联网，上方倍速同时控制两侧播放。';
     range.max = Math.round(1000 * (end - start));
     range.setAttribute('aria-label', track.title + '时间轴');
-    const actions = $('.compare-prompts');
-    for (const old of actions.querySelectorAll('[data-frame]')) old.remove();
+    for (const old of actions.querySelectorAll('[data-frame]')) {
+      ui.unmount(old);
+      old.remove();
+    }
     for (const [ms, title] of track.prompts) {
       const cue = document.createElement('button');
       cue.type = 'button';
+      cue.dataset.lg = 'button';
       cue.dataset.frame = ms;
       cue.textContent = title;
       cue.onclick = () => seek(start + ms / 1000);
       actions.append(cue);
     }
+    ui.scan(actions);
     resize();
     view.refresh();
     draw(track.at);
     play.textContent = '播放';
   }
-  for (const button of root.querySelectorAll('button[data-track]'))
-    button.onclick = () => {
-      if (track !== tracks[button.dataset.track]) setTrack(button.dataset.track);
-    };
+  $('.compare-tabs').addEventListener('glassselect', ({ detail }) => {
+    setTrack(selector.buttons[detail.index].dataset.track);
+  });
   new ResizeObserver(resize).observe(box);
   setTrack('menu');
   function close() {

@@ -57,11 +57,13 @@ try {
             const a = sheet.animation;
             a.pause();
             a.currentTime = 0;
-            window.openFrame = {
-              start: dialog.getBoundingClientRect().top,
-              height: innerHeight,
-              keys: a.effect.getKeyframes(),
-            };
+            const duration = a.effect.getTiming().duration;
+            const samples = [0, 100, 200, 400, 600, duration].map((ms) => {
+              a.currentTime = ms;
+              return dialog.getBoundingClientRect().top;
+            });
+            window.openFrame = { duration, samples, height: innerHeight, keys: a.effect.getKeyframes() };
+            a.currentTime = 0;
             a.play();
           },
           { once: true }
@@ -73,8 +75,25 @@ try {
       await p.click('#launch');
       await rest();
       const opening = await p.evaluate(() => openFrame);
+      const [start, at100, at200, mid, tail, end] = opening.samples;
+      const distance = start - end;
+      console.log(
+        key,
+        'sheet opening progress (%) at 0/100/200/400/600/end ms',
+        opening.samples.map((top) => +(((start - top) * 100) / distance).toFixed(2))
+      );
       assert(
-        opening.start >= opening.height && opening.keys.length === 3 && !opening.keys[0].clipPath,
+        start >= opening.height &&
+          opening.keys.every((key) => !key.clipPath) &&
+          opening.duration === 800 &&
+          at100 - end > 0.35 * distance &&
+          at100 - end < 0.4 * distance &&
+          at200 - end > 0.13 * distance &&
+          at200 - end < 0.17 * distance &&
+          mid - end > 0.02 * distance &&
+          mid - end < 0.04 * distance &&
+          tail - end > 1 &&
+          tail - end < 0.0055 * distance,
         JSON.stringify(opening)
       );
       const medium = await height();
@@ -211,8 +230,32 @@ try {
       await d.waitFor({ state: 'hidden' });
       assert.equal(await d.evaluate((e) => e.returnValue), 'ok');
       assert.equal(await p.evaluate(() => document.activeElement.id), 'launch');
-      await p.click('#launch');
+      // Reverse the long entrance twice, then grab the still-moving grip.
+      const jumps = await d.evaluate((el) => {
+        const top = () => el.getBoundingClientRect().top;
+        const pause = (ms) => {
+          sheet.animation.pause();
+          sheet.animation.currentTime = ms;
+          return top();
+        };
+        sheet.show(launch);
+        const opening = pause(160);
+        sheet.close();
+        const closing = pause(0);
+        const returning = pause(76);
+        sheet.show(launch);
+        const reopened = pause(0);
+        const grip = pause(210);
+        return [Math.abs(opening - closing), Math.abs(returning - reopened), grip];
+      });
+      assert(jumps[0] < 0.1 && jumps[1] < 0.1, JSON.stringify(jumps));
+      const catchGrip = await hold();
+      assert(Math.abs((await d.boundingBox()).y - jumps[2]) < 0.1);
+      await catchGrip(-12);
+      assert(Math.abs((await d.boundingBox()).y - jumps[2] + 12) < 0.2);
+      await p.mouse.up();
       await rest();
+      assert.equal(await height(), medium);
       await p.evaluate(() =>
         document
           .querySelector('dialog')

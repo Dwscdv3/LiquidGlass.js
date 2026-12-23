@@ -1,5 +1,5 @@
 import { cornerGeometry, radiusOf } from '../src/contour.js';
-import { defaults } from '../src/liquid-glass.js';
+import { defaults, enhance } from '../src/liquid-glass.js';
 
 // Plot in nominal-radius units so the 45 degree intercept stays fixed.
 function arc({ span, power }) {
@@ -48,7 +48,7 @@ export function cornerInspector(glass) {
       '名义半径 ' + nominal + ' px · 过渡宽度 ' + span.toFixed(1) + ' px · 指数 ' + power.toFixed(2);
     zoom.value = slider.value;
     const value = Math.round(+zoom.value * 100) + '%';
-    zoom.style.setProperty('--pct', value);
+    ui.get(zoom).refresh();
     $('#curve-value').value = value;
   };
   const set = (value) => {
@@ -56,12 +56,12 @@ export function cornerInspector(glass) {
     slider.dispatchEvent(new Event('input'));
     render();
   };
+  const ui = enhance(dialog);
   zoom.addEventListener('input', () => set(zoom.value));
   $('#curve-zero').onclick = () => set(0);
   $('#curve-default').onclick = () => set(defaults.cornerSmoothing);
   $('#inspect-corner').onclick = () => {
     render();
-    dialog.showModal();
+    ui.get(dialog).show($('#inspect-corner'));
   };
-  $('#curve-close').onclick = () => dialog.close();
 }

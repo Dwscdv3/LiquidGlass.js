@@ -30,7 +30,7 @@ const data = await measureWindow(
   async ({ p, frame, sample }) => {
     const controls = p.locator(standard ? area + ' [data-lg=button]' : area + ' > button');
     for (const theme of ['dark', 'light']) {
-      await p.selectOption('#appearance', theme);
+      await p.selectOption('#appearance', theme, { force: true });
       await frame(160);
       for (const i of [0, 1]) {
         const name = theme + '-' + names[i];

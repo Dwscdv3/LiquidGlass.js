@@ -22,8 +22,8 @@ RUNTIME = (
 DEMOS = ('LiquidGlass.html', 'LiquidGlass-album.html',
          'LiquidGlass-components.html', 'LiquidGlass-motion.html', 'LiquidGlass-phone.html')
 TOP = (
-    '.gitattributes', '.gitignore', '.prettierrc.json', 'README.md', 'GUIDE.md', 'FONTS.md', 'MOTION.md',
-    'COMPONENTS.md', 'RESULTS.md', 'DENSITY.md', 'index.html', 'package.json', 'package-lock.json',
+    '.gitattributes', '.gitignore', '.prettierrc.json', 'AGENTS.md', 'README.md', 'GUIDE.md', 'FONTS.md', 'MOTION.md',
+    'COMPONENTS.md', 'RESULTS.md', 'PITFALLS.md', 'DENSITY.md', 'index.html', 'package.json', 'package-lock.json',
     'measurements.json', 'motion-measurements.json', 'phone-luminance.csv', 'phone-rim.csv',
     'HDR-PHONE.md', 'demo/phone-data.json', 'demo/phone-cues.json', 'demo/phone-color.json',
     'demo/phone-tab.json', 'demo/phone-crest.json', 'phone-active.csv',

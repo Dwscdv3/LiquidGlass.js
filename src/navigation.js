@@ -1,3 +1,4 @@
+import { headerEdge } from './edge.js';
 import { overlayScrollbar } from './scrollbar.js';
 import { Enhancement, element, emit, restoreAttr, action, activeIn } from './dom.js';
 import { GlassMenu } from './menu.js';
@@ -5,10 +6,11 @@ export { GlassNavigation } from './nav-stack.js';
 
 // Collapse a bar when scrolling away and expand it on the next upward gesture.
 export class GlassCollapse extends Enhancement {
-  constructor(host, { bar = host.querySelector('[data-lg-bar]'), distance = 22 } = {}) {
+  constructor(host, { bar = host.querySelector('[data-lg-bar]'), distance = 22, edge } = {}) {
     super(host);
     if (!bar) throw TypeError('Expected [data-lg-bar]');
     this.bar = bar;
+    this.edge = headerEdge(this, bar, host, edge);
     this.cls(host, 'lg-collapsing');
     overlayScrollbar(this, host, host, () => {
       const style = getComputedStyle(host);
