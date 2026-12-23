@@ -57,6 +57,10 @@ export function fusionField(s, x, y, out = {}) {
   );
   const nx = s.ia * out.nx + s.ib * out.ny,
     ny = s.ic * out.nx + s.id * out.ny;
+  return normalizeField(out, nx, ny);
+}
+
+function normalizeField(out, nx, ny) {
   const inv = 1 / (Math.sqrt(nx * nx + ny * ny) || 1);
   out.d *= inv;
   out.nx = nx * inv;
@@ -116,6 +120,42 @@ function repeatPixel(planes, base, span) {
   for (const plane of planes) plane.fill(plane[index], index + 1, base + span.to);
 }
 
+// A capsule's distance comes from the signed x/y offsets to its medial
+// segment. Precompute each axis once per map, including the inverse press
+// transform. Keep the scalar evaluation order and precision: cancelling
+// the half-width translations can flip a texel at a rounding boundary.
+function capsuleAxis(count, size, origin, length, span, center, inverse) {
+  const values = new Float64Array(count);
+  const half = length / 2;
+  for (let i = 0; i < count; i++) {
+    const p = ((i + 0.5) * size) / count;
+    const u = inverse == null ? p - origin - half : inverse * (p - center) + half - half;
+    values[i] = Math.sign(u) * Math.max(0, Math.abs(u) - half + span);
+  }
+  return values;
+}
+
+function rasterField(s, width, height, w, h) {
+  const scalar = (x, y, out) => fusionField(s, ((x + 0.5) * w) / width, ((y + 0.5) * h) / height, out);
+  const { span, matrix, ia, id } = s;
+  if (s.power !== 2 || span !== Math.min(s.w, s.h) / 2 || (matrix && (matrix[1] || matrix[2])))
+    return scalar;
+  const columns = capsuleAxis(width, w, s.x, s.w, span, s.cx, ia);
+  const rows = capsuleAxis(height, h, s.y, s.h, span, s.cy, id);
+  return (x, y, out) => {
+    const u = columns[x],
+      v = rows[y];
+    // On the medial segment use the same tie-break as sampleField.
+    if (!u && !v) return scalar(x, y, out);
+    const len = Math.sqrt(u * u + v * v);
+    out.crest = 1;
+    out.d = span - len;
+    out.nx = u / len;
+    out.ny = v / len;
+    return matrix ? normalizeField(out, ia * out.nx, id * out.ny) : out;
+  };
+}
+
 export function paintFusion(
   coverage,
   reflection,
@@ -134,7 +174,8 @@ export function paintFusion(
   { rimScale = 1, rimAA = 0 } = {}
 ) {
   const contours = shapes.map((s) => fusionContour(s, smoothing));
-  const first = contours[0],
+  const fields = contours.map((s) => rasterField(s, width, height, w, h));
+  const first = fields[0],
     count = contours.length;
   // Vertical symmetry of horizontally aligned controls saves a second
   // evaluation of the field. Rim lighting remains directional on each half.
@@ -148,6 +189,9 @@ export function paintFusion(
       : 0;
   const neck = { width: spacing, slope: 0 };
   const rows = mirror ? Math.ceil(height / 2) : height;
+  // A dark button's Gaussian rounds to zero by d = 2 even at its
+  // brightest. Account for the deepest inward AA offset of rimSample.
+  const rimLimit = dark ? Math.min(13, 2 * rimScale + 0.81 * rimAA) : 13;
   const span = flatSpan(contours, width, w, h, spacing);
   const bytes = span && [coverage, reflection, displacement];
   const planes =
@@ -155,18 +199,17 @@ export function paintFusion(
       ? bytes.map((b) => new Uint32Array(b.buffer, b.byteOffset, width * height))
       : null;
   const start = planes ? span.from : -1;
-  const a = { d: 0, nx: 0, ny: 0 },
-    b = { d: 0, nx: 0, ny: 0 };
+  const a = { d: 0, nx: 0, ny: 0, crest: 1 },
+    b = { d: 0, nx: 0, ny: 0, crest: 1 };
   for (let y = 0; y < rows; y++) {
     const py = ((y + 0.5) * h) / height,
       reflected = height - 1 - y;
     if (radius) neckProfile(py - h / 2, radius, spacing, neck);
     for (let x = 0; x < width; x++) {
-      const px = ((x + 0.5) * w) / width,
-        i = (y * width + x) * 4;
-      let f = fusionField(first, px, py, a);
+      const i = (y * width + x) * 4;
+      let f = first(x, y, a);
       for (let k = 1; k < count; k++) {
-        const g = fusionField(contours[k], px, py, f === a ? b : a);
+        const g = fields[k](x, y, f === a ? b : a);
         f = join(f, g, neck.width, f, neck.slope);
       }
       const d = f.d;
@@ -184,7 +227,7 @@ export function paintFusion(
       coverage[i] = coverage[i + 1] = coverage[i + 2] = gate;
       coverage[i + 3] = Math.round(255 * alpha);
       writeVector(displacement, i, dx * offset, dy * offset);
-      if (alpha && d < 13)
+      if (alpha && d < rimLimit)
         reflection[i + 3] = Math.round(
           255 * alpha * rimSample(d, dx, dy, dark, false, f.crest, rimScale, rimAA)
         );
@@ -193,7 +236,7 @@ export function paintFusion(
         coverage[j] = coverage[j + 1] = coverage[j + 2] = gate;
         coverage[j + 3] = coverage[i + 3];
         writeVector(displacement, j, dx * offset, -dy * offset);
-        if (alpha && d < 13)
+        if (alpha && d < rimLimit)
           reflection[j + 3] = Math.round(
             255 * alpha * rimSample(d, dx, -dy, dark, false, f.crest, rimScale, rimAA)
           );
