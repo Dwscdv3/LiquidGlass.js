@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
+import { difference } from './rgb-difference.mjs';
 import { PNG } from 'pngjs';
 await mkdir('.test-output', { recursive: true });
 const { server, url } = await serve();
@@ -129,6 +130,7 @@ try {
     assert(result.lit.err < result['reference-clip'].err * 0.72 && result.lit.err < result.native.err);
     assert(result.lit.coverage > 88 && result.lit.coverage < 110);
     assert(Math.abs(result['svg-mask'].coverage - result.svg.coverage) < 4);
+    await gradients(browser, key);
     await gestures(browser, key);
     for (const dpr of [1, 3]) await symbols(browser, key, dpr);
   });
@@ -233,6 +235,86 @@ async function symbols(browser, key, dpr) {
     await p.evaluate(() => ui.destroy());
     assert.equal(await p.locator('svg.lg-symbol').count(), 0);
     assert.equal(await p.locator('#own').textContent(), 'OK');
+  } finally {
+    await p.close();
+  }
+}
+// Compare the whole radial profile. Small glyphs sample too few points
+// to catch a colour error close to the edge of the light field.
+async function gradients(browser, key) {
+  const p = await browser.newPage({ viewport: { width: 320, height: 140 } });
+  try {
+    await p.goto(url + '/test/blank.html');
+    await p.evaluate(async () => {
+      const { pressLamp, localPosition } = await import('/src/contact-light.js');
+      document.body.style.cssText = 'margin:0;background:#576171';
+      const label = document.createElement('div');
+      label.textContent = 'Menu';
+      label.style.cssText = 'font:16px/20px sans-serif;position:relative';
+      document.body.append(label);
+      const lamp = pressLamp(document.createElement('span'), label);
+      const field = { r: 320, cx: 0, cy: 10, zoomX: 1, zoomY: 1 };
+      const samples = [];
+      const colors = [
+        '#000',
+        '#18191c',
+        '#fff',
+        '#007aff',
+        '#0063d9',
+        '#f00',
+        '#0f0',
+        '#00f',
+        '#0ff',
+        '#f0f',
+        '#ff0',
+        '#00fffc66',
+        'transparent',
+        'color(display-p3 0 1 0)',
+      ];
+      for (const color of colors) {
+        label.style.color = color;
+        for (const signal of [0.1, 0.3, 0.45, 0.7, 1]) {
+          lamp.paint('standard', signal, 1, false, field);
+          const actual = getComputedStyle(label).getPropertyValue('--lg-ink-color');
+          const pos = localPosition(field, label.querySelector('[data-lg-glyph]'));
+          const center = 'color-mix(in srgb,white ' + signal * 100 + '%,currentColor)';
+          const reference = 'radial-gradient(' + pos + ',' + center + ',currentColor 100%)';
+          const row = document.createElement('div');
+          row.style.cssText = 'height:2px;color:' + color;
+          row.style.backgroundImage = actual;
+          if (!row.style.backgroundImage) throw Error('Invalid ink gradient');
+          row.dataset.reference = reference;
+          samples.push(row);
+          if (actual.includes('in oklab') === color.startsWith('color('))
+            throw Error('Wrong gradient interpolation for ' + color);
+        }
+      }
+      label.style.color = '#007aff';
+      for (const [profile, hdr] of [
+        ['accent', false],
+        ['standard', true],
+        ['accent', true],
+      ]) {
+        lamp.paint(profile, 0.5, 1, hdr, field);
+        const gradient = label.style.getPropertyValue('--lg-ink-color');
+        if (!gradient.startsWith('radial-gradient(') || gradient.includes('in oklab'))
+          throw Error('Expected original gradient for ' + profile + ' HDR=' + hdr);
+      }
+      lamp.disable();
+      document.body.replaceChildren(...samples);
+      if (document.body.offsetHeight !== innerHeight) throw Error('Ink rows do not fill the frame');
+    });
+    const shot = async (suffix) =>
+      PNG.sync.read(
+        await p.screenshot({ path: '.test-output/' + key + '-ink-gradient-' + suffix + '.png' })
+      ).data;
+    const actual = await shot('actual');
+    await p.evaluate(() => {
+      for (const row of document.body.children) row.style.backgroundImage = row.dataset.reference;
+    });
+    const diff = difference(actual, await shot('reference'));
+    console.log(key, 'ink profiles', diff);
+    assert(diff.p99 <= 3 && diff.max <= 5, JSON.stringify(diff));
   } finally {
     await p.close();
   }

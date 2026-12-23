@@ -249,7 +249,7 @@
 
 在 GraphiteDawnD3D11 下，短菜单的缩放文字即使只剩不到 1 px 的模糊，仍可能为 `$2DBlur28[LocalMatrix[Image(0)+Passthrough]]` 编译一次很慢的像素着色器。只在已经判定无需滚动的滑选菜单开合期间暂设 `overflow-y: hidden`，保持原模糊和剪裁。不要禁用长菜单和静止菜单的滚动，也不要统计所有含 `2DBlur28` 的管线来代替该变体。用[收焦截图](tools/verify-menu-focus.mjs)和[着色器跟踪](RESULTS.md#菜单着色器跟踪)复测。慢帧可让浏览器跳过某些姿态，第二、三次展开仍可能遇到新编译。
 
-点击时还会经过[光斑](src/contact-field.js)、[投射遮罩](src/contact-light.js)和[触发按钮底色](src/menu-handoff.js)。白色光斑用八个色标保留半亮位置，投射遮罩的两个共线色标让两处共用同一档径向渐变。只对交接期间短暂存在的底色图层提示透明度合成。不要把前景文字的渐变强制改成 sRGB 插值，蓝色文字曾偏移 29 个色阶。用[按压与交接对照](tools/compare-contact.mjs)和真实点击组复测。
+点击时还会经过[光斑](src/contact-field.js)、[投射遮罩](src/contact-light.js)和[触发按钮底色](src/menu-handoff.js)。白色光斑用八个色标保留半亮位置，投射遮罩的两个共线色标让两处共用同一档径向渐变。只对交接期间短暂存在的底色图层提示透明度合成。普通文字直接换成两色标 sRGB 渐变，蓝色曾偏移 29 个色阶。现在在 Oklab 路径上取八个色标，靠近原字色处分布更密。宽色域、HDR 载体和蓝色强调样式保留原路径。用[整条颜色曲线](tools/verify-ink.mjs)、[按压与交接对照](tools/compare-contact.mjs)和真实点击组复测。
 
 复开更快时，约 19～35 ms 会画出首次可能跳过的胶囊姿态。文字与余光的裁切从超椭圆切回正圆再切回超椭圆，可能临时编译带 `AnalyticClip` 的混合管线。只在启用平滑的开合动画起步时让内层保留近圆裁切，反向、停稳和带箭头的气泡沿用各自的轮廓。直接改半径即便不到 0.01 CSS px，也可能改变外框抗锯齿。用[固定姿态测试](tools/verify-menu-focus.mjs)核对内外两层。
 

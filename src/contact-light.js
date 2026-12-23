@@ -345,6 +345,13 @@ export function localPosition(field, source) {
   );
 }
 
+// Sample the original Oklab curve at the stops, then interpolate short
+// segments in sRGB. Tighter spacing near currentColor protects saturated
+// blue and nearly transparent ends. Eight stops share the light field's
+// shader. A direct two-stop sRGB fade shifts blue glyphs by up to 29/255.
+const inkStops = [35.8, 66.8, 83.8, 92.4, 97.2, 99.2]
+  .map((t) => 'color-mix(in oklab,var(--lg-ink-lit),currentColor ' + t + '%) ' + t + '%')
+  .join(',');
 export function pressLamp(el, label) {
   let clear, style;
   function disable() {
@@ -386,10 +393,15 @@ export function pressLamp(el, label) {
     const center = accent
       ? lit
       : 'color-mix(in srgb,white ' + (mix * 100).toFixed(2) + '%,currentColor)';
-    label.style.setProperty(
-      '--lg-ink-color',
-      'radial-gradient(' + p + ',' + center + ',currentColor 100%)'
-    );
+    // Read the actual colour immediately after localPosition's layout
+    // read. It can change during a hold. Keep the unbounded interpolation
+    // for wide gamut, HDR carriers and the recorded blue accent.
+    let stops = ',' + center;
+    if (!hdr && !accent && getComputedStyle(clear.plane).color.startsWith('rgb')) {
+      label.style.setProperty('--lg-ink-lit', center);
+      stops = ' in srgb,var(--lg-ink-lit),' + inkStops;
+    }
+    label.style.setProperty('--lg-ink-color', 'radial-gradient(' + p + stops + ',currentColor 100%)');
   }
   return { paint, disable, remove: disable };
 }
