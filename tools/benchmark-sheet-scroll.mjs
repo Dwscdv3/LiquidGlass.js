@@ -4,14 +4,18 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { browsers } from './browsers.mjs';
 import { serve } from './serve.mjs';
-import { startTrace, finishTrace, frameTimes } from './compositor-trace.mjs';
+import { startTrace, finishTrace, frameTimes, shaderCompiles, coveredMs } from './compositor-trace.mjs';
 
 const base = process.env.GLASS_BENCH_BASE;
 const rounds = Number(process.env.GLASS_BENCH_RUNS ?? 3);
 const deviceScaleFactor = Number(process.env.GLASS_BENCH_DPR ?? 1.5);
+const native = process.env.GLASS_BENCH_NATIVE === '1';
+const overlap = process.env.GLASS_BENCH_OVERLAP === '1';
+const profile = process.env.GLASS_BENCH_TRACE === '1';
 const viewport = { width: 1680, height: 1050 };
 assert(!base || /^(HEAD|[0-9a-f]{7,40})$/.test(base));
 assert(Number.isInteger(rounds) && rounds > 0);
+assert(Number.isFinite(deviceScaleFactor) && deviceScaleFactor > 0);
 const sources = new Map();
 if (base) {
   const git = (...args) => execFileSync('git', args, { windowsHide: true });
@@ -24,22 +28,78 @@ const round = (v) => +v.toFixed(1);
 
 function stats(events, phase) {
   const mark = (name) => events.find((e) => e.name === name).ts;
-  const trim = phase === 'slide' ? 0 : 150000;
-  const start = mark(phase) + trim;
-  const end = phase === 'slide' ? start + 800000 : mark(phase + '-end') - trim;
+  const opening = phase === 'slide' || phase === 'overlap';
+  const start = opening ? mark('slide') + (phase === 'overlap' ? 200000 : 0) : mark(phase) + 150000;
+  const end = opening ? mark('slide') + 800000 : mark(phase + '-end') - 150000;
   const times = frameTimes(events, 'Display::FrameDisplayed', start, end);
   assert(times.length >= 3, 'Missing display events for ' + phase);
-  const gaps = times
-    .slice(1)
-    .map((v, i) => (v - times[i]) / 1000)
-    .sort((a, b) => a - b);
+  const gaps = times.slice(1).map((v, i) => (v - times[i]) / 1000);
+  if (profile) {
+    const index = gaps.indexOf(Math.max(...gaps));
+    const startGap = times[index],
+      endGap = times[index + 1];
+    const shaders = shaderCompiles(events, start, end);
+    const within = shaders.filter((e) => e.ts < endGap && e.ts + e.dur > startGap);
+    console.log('Longest gap', phase, {
+      startMs: round((startGap - start) / 1000),
+      durationMs: round((endGap - startGap) / 1000),
+      phaseFXC: shaders.length,
+      gapFXCms: coveredMs(within, startGap, endGap),
+      labels: [...new Set(within.map((e) => e.label))],
+    });
+  }
+  gaps.sort((a, b) => a - b);
   return {
     phase,
     frames: times.length,
     fps: round(((times.length - 1) * 1e6) / (times.at(-1) - times[0])),
     p95ms: round(gaps[Math.ceil(0.95 * gaps.length) - 1]),
     maxMs: round(gaps.at(-1)),
+    ...(phase === 'overlap' && { firstScrollMs: round((mark('scrolled') - mark('slide')) / 1000) }),
   };
+}
+
+// The default medium sheet spends the first upward wheel event expanding.
+// Reopen at large for the overlapping test and target the moving scrollport
+// only after it has passed the pointer. Check both delivery and distance.
+async function openingScroll(p, cdp, dialog, port, opener) {
+  const point = { x: 840, y: 840 };
+  await port.evaluate((el) => {
+    el.addEventListener('scroll', function started() {
+      if (el.scrollTop > 0) {
+        performance.mark('scrolled');
+        el.removeEventListener('scroll', started);
+      }
+    });
+  });
+  await startTrace(cdp, { raster: profile });
+  await opener.click({ delay: 62 });
+  await p.waitForFunction(
+    ({ x, y }) => {
+      const t = performance.getEntriesByName('slide')[0]?.startTime;
+      return (
+        performance.now() - t >= 120 &&
+        document.elementFromPoint(x, y)?.closest('#sheet-edit .lg-sheet-scroll')
+      );
+    },
+    point,
+    { timeout: 2500 }
+  );
+  await cdp.send('Input.synthesizeScrollGesture', {
+    ...point,
+    yDistance: -1200,
+    speed: 1200,
+    gestureSourceType: 'mouse',
+    preventFling: true,
+  });
+  const events = await finishTrace(cdp);
+  const moved = await port.evaluate((el) => el.scrollTop);
+  assert(Math.abs(moved - 1200) < 3, 'Incomplete scroll during entry: ' + moved);
+  assert.equal(await dialog.getAttribute('data-detent'), 'large');
+  assert.match(await dialog.evaluate((el) => getComputedStyle(el).backdropFilter), /url\(/);
+  const result = stats(events, 'overlap');
+  assert(result.firstScrollMs > 0 && result.firstScrollMs < 800, 'No scroll during entry');
+  return result;
 }
 
 async function run(browser, source) {
@@ -78,13 +138,19 @@ async function run(browser, source) {
     // Pay process startup and first gesture costs separately in benchmark-sheets.
     await opener.click({ delay: 62 });
     await p.waitForTimeout(1050);
-    await dialog.evaluate(async (el) => {
+    await dialog.evaluate(async (el, overlap) => {
       const { controlFor } = await import('/src/kit.js');
       controlFor(el).close('', true);
+      if (overlap) controlFor(el).detent('large');
       el.addEventListener('glassopen', () => performance.mark('slide'), { once: true });
-    });
+    }, overlap);
     await p.waitForTimeout(450);
     const cdp = await p.context().newCDPSession(p);
+    if (overlap) {
+      const result = await openingScroll(p, cdp, dialog, port, opener);
+      assert.deepEqual(errors, []);
+      return [{ source, ...result }];
+    }
     const mark = (name) =>
       p.evaluate((name) => {
         performance.mark(name);
@@ -93,7 +159,7 @@ async function run(browser, source) {
     const styleTime = async () =>
       (await cdp.send('Performance.getMetrics')).metrics.find((m) => m.name === 'RecalcStyleDuration')
         .value;
-    await startTrace(cdp);
+    await startTrace(cdp, { raster: profile });
     await opener.click({ delay: 62 });
     await p.waitForTimeout(1000);
     const grip = await dialog.locator('.lg-grip').boundingBox();
@@ -147,44 +213,48 @@ async function run(browser, source) {
 }
 
 try {
-  await browsers(async (browser) => {
-    const { gpu } = await (await browser.newBrowserCDPSession()).send('SystemInfo.getInfo');
-    console.log(gpu.devices[0].deviceString, viewport, { deviceScaleFactor, rounds });
-    const order = base ? [base, 'working'] : ['working'];
-    const rows = [];
-    // A second open can still trigger cold GPU work. Exercise the entire
-    // sequence once before measuring either revision, in a separate page.
-    console.log('Warm-up', JSON.stringify(await run(browser, 'working')));
-    for (let i = 0; i < rounds; i++) {
-      for (const source of order) {
-        const result = await run(browser, source);
-        console.log(JSON.stringify(result));
-        rows.push(...result);
+  await browsers(
+    async (browser) => {
+      const { gpu } = await (await browser.newBrowserCDPSession()).send('SystemInfo.getInfo');
+      console.log(gpu.devices[0].deviceString, viewport, { deviceScaleFactor, native, overlap, rounds });
+      const order = base ? [base, 'working'] : ['working'];
+      const rows = [];
+      // A second open can still trigger cold GPU work. Exercise the entire
+      // sequence once before measuring either revision, in a separate page.
+      console.log('Warm-up', JSON.stringify(await run(browser, 'working')));
+      for (let i = 0; i < rounds; i++) {
+        for (const source of order) {
+          const result = await run(browser, source);
+          console.log(JSON.stringify(result));
+          rows.push(...result);
+        }
+        order.reverse();
       }
-      order.reverse();
-    }
-    console.log('Medians');
-    console.table(
-      order.flatMap((source) =>
-        ['slide', 'drag', 'scroll'].map((phase) => {
-          const sample = rows.filter((row) => row.source === source && row.phase === phase);
-          const median = (key) => {
-            const values = sample.map((r) => r[key]).sort((a, b) => a - b);
-            return round((values[Math.floor((rounds - 1) / 2)] + values[Math.floor(rounds / 2)]) / 2);
-          };
-          return {
-            source,
-            phase,
-            frames: median('frames'),
-            fps: median('fps'),
-            p95ms: median('p95ms'),
-            maxMs: median('maxMs'),
-            ...(phase === 'drag' && { styleMs: median('styleMs') }),
-          };
-        })
-      )
-    );
-  });
+      console.log('Medians');
+      console.table(
+        order.flatMap((source) =>
+          (overlap ? ['overlap'] : ['slide', 'drag', 'scroll']).map((phase) => {
+            const sample = rows.filter((row) => row.source === source && row.phase === phase);
+            const median = (key) => {
+              const values = sample.map((r) => r[key]).sort((a, b) => a - b);
+              return round((values[Math.floor((rounds - 1) / 2)] + values[Math.floor(rounds / 2)]) / 2);
+            };
+            return {
+              source,
+              phase,
+              frames: median('frames'),
+              fps: median('fps'),
+              p95ms: median('p95ms'),
+              maxMs: median('maxMs'),
+              ...(phase === 'drag' && { styleMs: median('styleMs') }),
+              ...(phase === 'overlap' && { firstScrollMs: median('firstScrollMs') }),
+            };
+          })
+        )
+      );
+    },
+    native ? ['--force-device-scale-factor=' + deviceScaleFactor] : []
+  );
 } finally {
   server.close();
 }

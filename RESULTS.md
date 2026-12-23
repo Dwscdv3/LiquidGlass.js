@@ -185,6 +185,30 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_BASE="a1cc5bd"; $env:GLASS_BENCH_RUNS
 
 Chrome 在 DPR 1、1.25、1.5、2、3 和深浅主题下，半高面板的边缘误差 P95 均为 1/255，最大值为 15/255。两种模糊强度的宽按钮合计 P95 为 2/255，最大值为 78/255。稀疏误差集中在高对比交界处。小尺寸、关闭模糊的底层镜片和三通道水滴没有套用磨砂大板的采样预算。
 
+#### 进程缩放与边滑入边滚动
+
+加入按模糊分档的位移图后，用 `a1cc5bd` 和 `dd6a793` 重跑四轮。只模拟页面 DPR 时，Chrome 的滑入、拖动和滚动分别从 28.6、32.0、27.9 提升到 60.0、55.4、60.0 FPS，Edge 从 27.8、30.0、26.5 提升到 59.4、56.7、58.9 FPS。滚动间隔 P95 从 50.3 ms 降至 33.2、33.0 ms。Edge 一轮拖动中有 250.5 ms 的间隔。
+
+下面额外强制浏览器进程使用 150% 缩放，页面 DPR 仍为 1.5。第二条命令单独测滑入时滚动，保留同一份长表单和触发按钮。预开后将停靠高度设成全高。等 `glassopen` 后至少 120 ms 且内容区已滑过输入坐标，再向该处发送速度 1200 CSS px/s、总长 1200 px 的滚轮手势。校验实际距离与首个非零滚动事件。计时窗口固定为动画的 200～800 ms，包含首次滚动前的等待。各列为四轮中位数。
+
+```powershell
+pwsh -NoProfile -Command '$env:GLASS_BENCH_BASE="a1cc5bd"; $env:GLASS_BENCH_RUNS="4"; $env:GLASS_BENCH_NATIVE="1"; node tools/benchmark-sheet-scroll.mjs chrome edge'
+pwsh -NoProfile -Command '$env:GLASS_BENCH_BASE="a1cc5bd"; $env:GLASS_BENCH_RUNS="4"; $env:GLASS_BENCH_NATIVE="1"; $env:GLASS_BENCH_OVERLAP="1"; node tools/benchmark-sheet-scroll.mjs chrome edge'
+```
+
+| 浏览器与手势 | 原 FPS | 新 FPS | 原 P95 (ms) | 新 P95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Chrome 半高滑入 | 25.6 | 58.7 | 50.5 | 33.3 |
+| Chrome 手柄拖动 | 30.0 | 52.0 | 50.0 | 33.6 |
+| Chrome 停稳滚动 | 27.8 | 60.0 | 50.2 | 25.2 |
+| Chrome 滑入时滚动 | 25.2 | 55.7 | 50.5 | 25.3 |
+| Edge 半高滑入 | 28.3 | 58.7 | 50.2 | 25.3 |
+| Edge 手柄拖动 | 30.0 | 55.6 | 49.8 | 33.5 |
+| Edge 停稳滚动 | 26.4 | 58.9 | 50.3 | 25.2 |
+| Edge 滑入时滚动 | 23.6 | 60.0 | 58.4 | 17.1 |
+
+从 `glassopen` 到首次非零滚动，Chrome 从 362.4 降至 264.8 ms，Edge 从 388.3 降至 253.6 ms。这里包含脚本等待输入位置露出的时间。新库两边各有一轮分别出现了 133.8、233.3 ms 的长帧。打开 `GLASS_BENCH_TRACE=1` 单独复测，每段会输出最长帧间隔与 FXC 重叠的时间和管线名。Chrome 预热页的 283.1 ms 间隔中有 259.26 ms 在编译，Edge 预热页 300.6 ms 中有 269.53 ms。Edge 后一页又遇到 233.1 ms 间隔，其中 218.1 ms 有 `$2DBlur12` 编译。未跟踪的慢帧无法事后归因。
+
 ### 模糊与采样
 
 背景模糊和折射位移图各有一套采样过程。模糊由浏览器处理。位移图由库生成，屏幕上相邻两点的位移越接近，或背后的颜色变化越平缓，降低位移图精度的误差通常越小。仅凭面积无法区分一块清晰的放大镜与一块磨砂面板。
