@@ -22,7 +22,6 @@
 | [上下文菜单](https://www2.dwscdv3.com/LiquidGlass.js/?component=context-menus#components) | context-menus | `context` |
 | [选项菜单](https://www2.dwscdv3.com/LiquidGlass.js/?component=pop-up-buttons#components) | pop-up-buttons | `picker` |
 | [下拉菜单](https://www2.dwscdv3.com/LiquidGlass.js/?component=pull-down-buttons#components) | pull-down-buttons | `menu` |
-| [编辑菜单](https://www2.dwscdv3.com/LiquidGlass.js/?component=edit-menus#components) | edit-menus | `edit` |
 
 ## 滑动与选择
 
@@ -40,6 +39,7 @@
 | --- | --- | --- |
 | [标签栏](https://www2.dwscdv3.com/LiquidGlass.js/?component=tab-bars#components) | tab-bars | `tabs` |
 | [搜索框](https://www2.dwscdv3.com/LiquidGlass.js/?component=search-fields#components) | search-fields | `search` |
+| [文本输入](https://www2.dwscdv3.com/LiquidGlass.js/?component=text-fields#components) | text-fields | `caret` |
 | [导航栏](https://www2.dwscdv3.com/LiquidGlass.js/?component=navigation-bar#components) | navigation-bar | `navigation` |
 | [工具栏](https://www2.dwscdv3.com/LiquidGlass.js/?component=toolbars#components) | toolbars | `toolbar`、`menu` |
 | [顶栏渐变](https://www2.dwscdv3.com/LiquidGlass.js/?component=scroll-edges#components) | scroll-edges | `scroll`、`button`、`slider` |

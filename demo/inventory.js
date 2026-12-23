@@ -1,4 +1,4 @@
-// Each entry demonstrates a live glass surface, transition or droplet.
+// Each entry maps a live example to its primary control.
 export const sections = [
   {
     key: 'menus',
@@ -10,7 +10,6 @@ export const sections = [
       ['context-menus', '上下文菜单', 'context'],
       ['pop-up-buttons', '选项菜单', 'picker'],
       ['pull-down-buttons', '下拉菜单', 'menu'],
-      ['edit-menus', '编辑菜单', 'edit'],
     ],
   },
   {
@@ -30,6 +29,7 @@ export const sections = [
     items: [
       ['tab-bars', '标签栏', 'tabs'],
       ['search-fields', '搜索框', 'search'],
+      ['text-fields', '文本输入', 'caret'],
       ['navigation-bar', '导航栏', 'navigation'],
       ['toolbars', '工具栏', 'toolbar'],
       ['scroll-edges', '顶栏渐变', 'edge'],

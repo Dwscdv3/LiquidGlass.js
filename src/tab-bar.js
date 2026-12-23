@@ -6,6 +6,7 @@ import { GlassTabs } from './tabs.js';
 import { GlassButton } from './button.js';
 import { clamp } from './optics.js';
 import { glyph, symbols } from './symbols.js';
+import { bindClear, refreshClear } from './clear-button.js';
 
 const surface = {
   interactive: false,
@@ -166,6 +167,8 @@ export class GlassTabBar extends Enhancement {
     done.setAttribute('aria-label', '关闭搜索');
     input.before(wrap);
     searchContent(wrap, icon, input);
+    this.clear = bindClear(this, input);
+    this.clear.inert = true;
     wrap.after(done);
     this.undo.push(() => {
       wrap.replaceWith(input);
@@ -209,6 +212,8 @@ export class GlassTabBar extends Enhancement {
     this.rail.inert = open;
     input.inert = !open;
     this.cancel.inert = !open;
+    this.clear.inert = !open;
+    refreshClear(this.clear, input);
     (open ? input : this.find).focus({ preventScroll: true });
     this.wake();
     emit(this.host, 'glasssearch', { open, value: input.value });
@@ -239,7 +244,10 @@ export class GlassTabBar extends Enhancement {
     this.rtl = getComputedStyle(this.host).direction === 'rtl';
     this.host.style.setProperty('--lg-rail', this.railWidth + 'px');
     this.host.style.setProperty('--lg-unit', this.unit);
-    if (this.field) this.find.disabled = this.field.disabled;
+    if (this.field) {
+      this.find.disabled = this.field.disabled;
+      refreshClear(this.clear, this.field);
+    }
     this.tabs.refresh();
     this.paint();
   }

@@ -85,23 +85,26 @@ const ui = enhance(document.querySelector('.lg-ui'))
 
 调用 `enhance(document.body)` 或 `new GlassSearch(input, { theme: "dark" })`。保留原输入框，自动加入放大镜和清除键。可用 `data-lg="tokens"` 或 `{ tokens: true }` 启用标签。自动完成面板放在输入框的外层，使建议列表在按下时保持原位。直接改值后调用 `refresh()` 同步清除键。
 
-### 可选的圆头光标
+### 圆头光标与清除键
 
-在搜索框、标签搜索框或编辑菜单的输入元素上加 `data-lg-caret`。普通文本框和多行输入框可以单独标记 `data-lg="caret"`。对所在区域调用 `enhance()` 即可。
+给 `data-lg="search"` 和 `data-lg="tokens"` 加 `data-lg-caret` 可启用圆头光标。普通文本框和多行输入框用 `data-lg="caret"`，另加 `data-lg-clear` 可为单行输入启用清除键。对所在区域调用 `enhance()` 即可。
 
 ```html
 <section class="lg-ui" style="--lg-caret-color: #007aff; --lg-caret-width: 3px">
   <input type="search" data-lg="search" data-lg-caret aria-label="搜索">
+  <input class="lg-text" data-lg="caret" data-lg-clear aria-label="标题">
   <textarea data-lg="caret" aria-label="备注"></textarea>
 </section>
 ```
 
-直接构造时可用 `new GlassSearch(input, { caret: true })`、`new GlassEditMenu(field, { caret: true })` 或 `new GlassCaret(field)`。同一输入框只挂载一次。用脚本改值后，可调用光标实例的 `refresh()`。外层负责挂载时，销毁外层会一并移除光标。
+直接构造时可用 `new GlassSearch(input, { caret: true })`、`new GlassCaret(input, { clear: true })` 或 `new GlassCaret(textarea)`。同一输入框只挂载一次。用脚本改值后，可调用光标实例的 `refresh()`。外层负责挂载时，销毁外层会一并移除光标。
 
-- 默认跟随主题强调色，宽度为两个设计单位，随 `--lg-scale` 取整。上例的颜色与宽度覆盖写在父容器上，省略即可使用默认值。
+- 光标默认使用随深浅主题切换的蓝色，上下各比字形测量框多 1 CSS px。宽度为两个设计单位，随 `--lg-scale` 取整。上例的颜色与宽度覆盖写在父容器上，省略即可使用默认值。
 - 输入和方向键立即定位。在同一行点按新位置时，光标短距离滑到落点。停止输入后渐隐渐现。系统要求减少动态效果时保持静止。
 - 文本、选区、输入法和撤销都由原生表单控件处理。选中文字时隐藏圆头光标，输入法组词、强制颜色模式或无法可靠定位时交由浏览器绘制。密码框保持原生。当前只增强横排的文本、搜索、电话、网址输入框及 `textarea`，需要 `createValueRange()` 和 CSS 锚点定位，缺少支持时自动回退。
-- 在[搜索框和编辑菜单示例](demo/examples.js)中试试中英混排、点击插入、拖选和连续换行。定位与截图复测见[输入框排障](PITFALLS.md#ink)。
+- 搜索框、标签栏搜索和启用清除键的单行输入都使用实心圆与镂空叉。有内容且可编辑时显示。点按后焦点留在输入框内，可在 `beforeinput` 事件中取消清除。标签栏外侧的关闭按钮只负责退出搜索。
+- 拖选、右键和 Shift+F10 保留浏览器行为。旧的 `data-lg="edit"` 不再自动弹出菜单。已有代码仍可显式调用 `GlassEditMenu.show()`。
+- 在[文本输入与搜索示例](demo/examples.js)中试试中英混排、点击插入、拖选和连续换行。定位与截图复测见[输入框排障](PITFALLS.md#ink)。
 
 ## 同排工具栏与自动融合
 

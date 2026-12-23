@@ -155,6 +155,10 @@ try {
       assert.equal(await feed.locator('[data-cover]:visible').count(), 2);
       await input.fill('未命名');
       assert.ok(await feed.locator('.picture-empty').isVisible());
+      await lookup.locator('.lg-clear').click();
+      assert.equal(await input.inputValue(), '');
+      assert(await input.evaluate((el) => el === document.activeElement && bar.searching));
+      assert(!(await lookup.locator('.lg-clear').isVisible()));
       await p.keyboard.press('Escape');
       await wait();
       assert.equal(await feed.locator('[data-cover]:visible').count(), 12);

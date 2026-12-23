@@ -11,6 +11,49 @@ const { server, url } = await serve();
 const dir = '.test-output/';
 await mkdir(dir, { recursive: true });
 
+async function checkTextSelection(page, field, offline) {
+  await field.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await field.boundingBox();
+  await page.mouse.move(x + 10, y + height / 4);
+  await page.mouse.down();
+  await page.mouse.move(x + width * 0.4, y + height / 4, { steps: 6 });
+  await page.mouse.up();
+  // Cancelable events expose preventDefault without opening an OS menu.
+  await field.evaluate(async (field, offline) => {
+    const check = (el) => {
+      const opts = { bubbles: true, cancelable: true };
+      for (const event of [
+        new PointerEvent('pointerup', opts),
+        new PointerEvent('contextmenu', { ...opts, button: 2 }),
+        new KeyboardEvent('keydown', { ...opts, key: 'F10', shiftKey: true }),
+        new KeyboardEvent('keydown', { ...opts, key: 'ContextMenu' }),
+      ]) {
+        if (!el.dispatchEvent(event)) throw Error('Intercepted ' + (event.key || event.type));
+        if (document.activeElement !== el || el.selectionStart === el.selectionEnd)
+          throw Error('Lost native selection in ' + el.dataset.lg);
+        if (document.querySelector('.lg-menu-layer:popover-open')) throw Error('Unexpected menu');
+      }
+    };
+    check(field);
+    if (offline) return;
+    const { enhance } = await import('/src/liquid-glass.js');
+    const legacy = field.cloneNode(true);
+    legacy.dataset.lg = 'edit';
+    field.after(legacy);
+    const ui = enhance(legacy);
+    if (legacy.hasAttribute('aria-haspopup') || legacy.hasAttribute('aria-expanded'))
+      throw Error('An untouched text field should not announce a popup');
+    legacy.focus();
+    legacy.setSelectionRange(0, 2);
+    check(legacy);
+    const edit = ui.get(legacy);
+    edit.show();
+    if (!edit.menu.opened) throw Error('Explicit edit menu did not open');
+    ui.destroy();
+    legacy.remove();
+  }, offline);
+}
+
 async function run(browser, key, offline = false) {
   const p = await browser.newPage({
     viewport: { width: 1320, height: 880 },
@@ -504,15 +547,9 @@ async function run(browser, key, offline = false) {
   await active.getByText('按名称').click();
   await closed();
   assert.equal(await q('pop-up-buttons', 'select').inputValue(), '按名称');
-  const field = q('edit-menus', 'textarea');
-  await field.focus();
-  await field.evaluate((t) => t.setSelectionRange(0, 2));
-  await p.keyboard.press('Shift+F10');
-  await open();
-  await active.getByText('删除').click();
-  await closed();
-  assert(!(await field.inputValue()).includes('湖面'));
   await select('navigation');
+  assert(await q('text-fields', 'input.lg-text[data-lg=caret][data-lg-clear]').isVisible());
+  await checkTextSelection(p, q('text-fields', 'textarea[data-lg=caret]'), offline);
   const edge = area('scroll-edges');
   const feed = edge.locator('#edge-feed');
   const gradient = edge.locator('.lg-scroll-edge');

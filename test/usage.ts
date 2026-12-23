@@ -90,6 +90,7 @@ menu.close({ immediate: true });
 new GlassButton(button, { styled: false });
 new GlassSlider(input).refresh();
 new GlassCaret(document.createElement('textarea')).refresh();
+new GlassCaret(input, { clear: true }).clear?.focus();
 new GlassCalendar(input, { firstDay: 1 }).refresh();
 new GlassDialog(document.createElement('dialog'), { transition: 'zoom' }).show(button);
 new GlassPhotoViewer(view).open(button);

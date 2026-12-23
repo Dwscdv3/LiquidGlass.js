@@ -1,4 +1,5 @@
-import { Enhancement, activeIn, element, reduceMotion } from './dom.js';
+import { Enhancement, activeIn, element, reduceMotion, uid } from './dom.js';
+import { bindClear, refreshClear } from './clear-button.js';
 
 // OpaqueRange uses the editor's shaping, bidi layout, wrapping and scroll
 // offset. It stays live until disconnected. Never mirror the user's text.
@@ -52,7 +53,7 @@ function position(field, index) {
     !box.width ||
     !box.height ||
     css.writingMode !== 'horizontal-tb' ||
-    css.anchorName !== '--lg-editor'
+    css.anchorName !== (field.dataset.lgClearAnchor || '--lg-editor')
   )
     return;
   const multiline = field.localName === 'textarea';
@@ -79,10 +80,25 @@ function position(field, index) {
 }
 
 export class GlassCaret extends Enhancement {
-  constructor(field) {
+  constructor(field, { clear = field.hasAttribute('data-lg-clear') } = {}) {
     super(field);
     if (!field.matches('input,textarea')) throw TypeError('Expected an input or textarea');
-    if (!field.createValueRange || !CSS.supports('width: anchor-size(width)')) return;
+    if (!CSS.supports('width: anchor-size(width)')) return;
+    if (
+      clear &&
+      field.matches('input:is([type=text],[type=search],:not([type]),[type=tel],[type=url])') &&
+      !field.closest('.lg-search-content') &&
+      CSS.supports('anchor-name: attr(data-lg-clear-anchor type(<custom-ident>))')
+    ) {
+      // Non-focused fields also expose a clear button. Reusing one anchor
+      // would attach every button (and the caret) to the last field in scope.
+      const anchor = '--' + uid('editor');
+      this.attr(field, 'data-lg-clear-anchor', anchor);
+      this.clear = bindClear(this, field);
+      this.clear.classList.add('lg-clear-field');
+      this.clear.style.positionAnchor = anchor;
+    }
+    if (!field.createValueRange) return;
     this.on(field, 'focus', () => this.start());
     this.on(field, 'blur', () => this.stop());
     this.on(field, 'compositionstart', () => {
@@ -120,6 +136,7 @@ export class GlassCaret extends Enhancement {
     )
       return;
     const layer = (this.layer = element('span', 'lg-caret-layer'));
+    if (this.clear) layer.style.positionAnchor = this.clear.style.positionAnchor;
     layer.setAttribute('aria-hidden', 'true');
     layer.hidden = true;
     this.bar = element('span', 'lg-caret');
@@ -147,6 +164,7 @@ export class GlassCaret extends Enhancement {
     this.last = null;
   }
   refresh() {
+    if (this.clear && !this.dead) refreshClear(this.clear, this.host);
     if (!this.layer || this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;

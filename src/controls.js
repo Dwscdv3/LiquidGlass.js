@@ -1,7 +1,16 @@
 import { bindControlLight } from './control-light.js';
 import { buttonMaterial } from './settings.js';
 import { scaleOf, pressLength } from './metrics.js';
-import { Enhancement, element, action, emit, reduceMotion, searchContent, addClass } from './dom.js';
+import {
+  Enhancement,
+  element,
+  action,
+  emit,
+  reduceMotion,
+  searchContent,
+  addClass,
+  updateInput,
+} from './dom.js';
 import { Spring, illumination, liftLayer } from './motion.js';
 import { Droplet, SliderPull, SwitchTint, liftTimeScale, sliderFill } from './droplet.js';
 import { dropletLens } from './droplet-optics.js';
@@ -9,12 +18,11 @@ import { clamp } from './optics.js';
 import { makeBackdrop } from './backdrop.js';
 import { GlassMenu } from './menu.js';
 import { GlassCaret } from './caret.js';
+import { bindClear, refreshClear } from './clear-button.js';
 import { GlassTabs } from './tabs.js';
 import { white4x } from './white.js';
 
-export function updateInput(input) {
-  for (const type of ['input', 'change']) input.dispatchEvent(new Event(type, { bubbles: true }));
-}
+export { updateInput };
 export function wrap(instance, cls) {
   const input = instance.host;
   const shell = element('span', 'lg-control ' + cls);
@@ -512,9 +520,8 @@ export class GlassSearch extends Enhancement {
     super(input);
     this.shell = wrap(this, 'lg-search');
     this.tokens = tokens ? [] : null;
-    this.clear = action('×', 'lg-clear');
-    this.clear.setAttribute('aria-label', '清除');
-    const row = searchContent(this.shell, input, this.clear);
+    const row = searchContent(this.shell, input);
+    this.clear = bindClear(this, input, () => this.setTokens([]));
     try {
       this.glass = this.ensureGlass(this.shell, {
         ...(this.shell.closest('.lg-ui.lg-toolbar')
@@ -540,13 +547,6 @@ export class GlassSearch extends Enhancement {
       if (e.target === row && !input.matches(':disabled')) input.focus();
     });
     this.on(input, 'input', () => this.refresh());
-    this.on(this.clear, 'click', () => {
-      if (input.matches(':disabled') || input.readOnly) return;
-      input.value = '';
-      this.setTokens([]);
-      updateInput(input);
-      input.focus();
-    });
     this.on(input, 'keydown', (e) => {
       if (e.isComposing || !tokens || input.readOnly || input.matches(':disabled')) return;
       const value = input.value.trim();
@@ -580,11 +580,10 @@ export class GlassSearch extends Enhancement {
     emit(this.host, 'glasstokens', { values: this.tokens.slice() });
   }
   refresh() {
-    this.clear.hidden = !this.host.value && !this.tokens?.length;
+    refreshClear(this.clear, this.host, this.tokens?.length);
     this.caret?.refresh();
     const disabled = this.host.matches(':disabled');
     if (disabled) this.glass.feedback.reset();
-    this.clear.disabled = disabled || this.host.readOnly;
     for (const chip of this.shell.querySelectorAll('.lg-token')) chip.disabled = this.clear.disabled;
   }
 }

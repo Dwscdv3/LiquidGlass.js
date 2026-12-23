@@ -60,14 +60,25 @@ export class GlassCollapse extends Enhancement {
   }
 }
 
-// A selection menu based on the author's native textarea/text input. Text
-// never leaves the browser unless the user explicitly chooses Copy.
+// Explicit show() only. Selecting text or invoking the native context menu
+// must leave focus and selection in the field.
 export class GlassEditMenu extends Enhancement {
   constructor(input, { caret = input.hasAttribute('data-lg-caret'), ...options } = {}) {
     super(input);
     if (!input.matches('textarea,input[type=text],input[type=search]'))
       throw TypeError('Select a plain text field');
-    const panel = (this.panel = element('div', 'lg-edit'));
+    if (caret) {
+      this.caret = new GlassCaret(input);
+      this.undo.push(() => this.caret.destroy());
+    }
+    this.options = options;
+  }
+  // Even a closed GlassMenu sets aria-haspopup and aria-expanded. Leave
+  // legacy data-lg="edit" fields untouched until an explicit API request.
+  get menu() {
+    if (this.explicitMenu || this.dead) return this.explicitMenu;
+    const input = this.host;
+    const panel = element('div', 'lg-edit');
     panel.hidden = true;
     this.host.after(panel);
     this.undo.push(() => panel.remove());
@@ -82,11 +93,11 @@ export class GlassEditMenu extends Enhancement {
       item.dataset.value = value;
       panel.append(item);
     }
-    this.menu = new GlassMenu(
+    this.explicitMenu = new GlassMenu(
       input,
       panel,
       {
-        ...options,
+        ...this.options,
         glass: false,
         activation: 'manual',
         side: 'top',
@@ -119,10 +130,6 @@ export class GlassEditMenu extends Enhancement {
       },
       { width: 236, radius: 24 }
     );
-    if (caret) {
-      this.caret = new GlassCaret(input);
-      this.undo.push(() => this.caret.destroy());
-    }
     this.on(input, 'glassbeforeopen', () => {
       this.start = input.selectionStart;
       this.end = input.selectionEnd;
@@ -138,27 +145,15 @@ export class GlassEditMenu extends Enhancement {
         input.setSelectionRange(...this.after);
       }
     });
-    this.on(input, 'contextmenu', (e) => {
-      if (e.shiftKey) return;
-      e.preventDefault();
-      this.show(e.clientX, e.clientY);
-    });
-    this.on(input, 'pointerup', (e) => {
-      if (e.button === 0 && input.selectionStart !== input.selectionEnd) this.show(e.clientX, e.clientY);
-    });
-    this.on(input, 'keydown', (e) => {
-      if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
-        e.preventDefault();
-        this.show();
-      }
-    });
+    return this.explicitMenu;
   }
   show(x, y) {
+    if (this.dead) return;
     const r = this.host.getBoundingClientRect();
     this.menu.open({ point: { x: x ?? r.left + r.width / 2, y: (y ?? r.top + 12) - 18 } });
   }
   destroy() {
-    this.menu.destroy();
+    this.explicitMenu?.destroy();
     super.destroy();
   }
 }

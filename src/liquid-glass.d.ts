@@ -278,7 +278,14 @@ export class GlassCalendar extends FormControl {
   readonly menu: GlassMenu;
   readonly button: HTMLButtonElement;
 }
-export class GlassCaret extends FormControl<HTMLInputElement | HTMLTextAreaElement> {}
+export interface CaretOptions {
+  /** Add a clear button to a single-line text field. */
+  clear?: boolean;
+}
+export class GlassCaret extends FormControl<HTMLInputElement | HTMLTextAreaElement> {
+  constructor(field: HTMLInputElement | HTMLTextAreaElement, options?: CaretOptions);
+  readonly clear?: HTMLButtonElement;
+}
 export interface SearchOptions extends GlassOptions {
   caret?: boolean;
   tokens?: boolean;
@@ -442,7 +449,7 @@ export interface ControlOptions {
   picker: PickerOptions;
   date: CalendarOptions;
   color: ColorWellOptions;
-  caret: Record<string, never>;
+  caret: CaretOptions;
   search: SearchOptions;
   tokens: SearchOptions;
   wheel: { rowHeight?: number };

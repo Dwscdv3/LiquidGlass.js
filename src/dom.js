@@ -30,6 +30,9 @@ export function action(label, cls = '') {
   node.type = 'button';
   return node;
 }
+export function updateInput(input) {
+  for (const type of ['input', 'change']) input.dispatchEvent(new Event(type, { bubbles: true }));
+}
 export function emit(host, type, detail) {
   return host.dispatchEvent(new CustomEvent(type, { bubbles: true, cancelable: true, detail }));
 }

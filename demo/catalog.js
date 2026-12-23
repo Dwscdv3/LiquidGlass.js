@@ -114,7 +114,6 @@ function setupCard(card, slug) {
     }[e.detail.value];
     if (message) report(message);
   });
-  card.addEventListener('glasscopy', (e) => report('已复制 ' + e.detail.length + ' 个字符。'));
   card.addEventListener('glasserror', () => report('当前环境无法完成此操作。'));
   card.addEventListener('glassselect', (e) => {
     const { index, item } = e.detail;
@@ -351,7 +350,8 @@ export function catalog(root, icon) {
     if (!e.isComposing) refresh();
   });
   query.addEventListener('compositionend', refresh);
-  const target = new URL(location.href).searchParams.get('component');
+  const requested = new URL(location.href).searchParams.get('component');
+  const target = requested === 'edit-menus' ? 'text-fields' : requested;
   if (topics.some((t) => t.slug === target)) {
     query.value = target;
     search.refresh();
