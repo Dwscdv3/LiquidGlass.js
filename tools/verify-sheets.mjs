@@ -5,6 +5,44 @@ import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
 const { server, url } = await serve();
 await mkdir('.test-output', { recursive: true });
+
+async function checkIdleDetent(page) {
+  const result = await page.evaluate(async () => {
+    const { GlassDialog } = await import('/src/liquid-glass.js');
+    if (!window.requestIdleCallback) return null;
+    const dialog = document.createElement('dialog');
+    document.body.append(dialog);
+    const sheet = new GlassDialog(dialog, { detent: 'medium' });
+    // Let the first, medium preparation finish before changing the detent.
+    // Multiple changes within one task should only prepare the final target.
+    const idle = () => new Promise((resolve) => requestIdleCallback(() => resolve()));
+    const mask = () => dialog.style.getPropertyValue('--lg-panel-mask');
+    const height = () => Number(dialog.querySelector('feImage')?.getAttribute('height'));
+    try {
+      await idle();
+      const medium = height();
+      let prepared = 0;
+      const prepare = sheet.optics.prepare.bind(sheet.optics);
+      sheet.optics.prepare = (...args) => {
+        prepared++;
+        return prepare(...args);
+      };
+      for (const detent of ['large', 'medium', 'large']) sheet.detent(detent);
+      await idle();
+      const before = mask();
+      const pending = [prepared, height(), dialog.open];
+      sheet.show();
+      return { medium, pending, same: !!before && mask() === before, actual: dialog.clientHeight };
+    } finally {
+      sheet.destroy();
+      dialog.remove();
+    }
+  });
+  if (!result) return;
+  assert.deepEqual(result.pending, [1, result.actual, false]);
+  assert(result.medium > 0 && result.medium < result.actual && result.same);
+}
+
 try {
   await browsers(async (browser, key) => {
     const p = await browser.newPage({
@@ -39,6 +77,7 @@ try {
     try {
       await p.goto(url + '/test/blank.html');
       await p.addStyleTag({ url: url + '/src/liquid-glass.css' });
+      if (!['webkit', 'firefox'].includes(key)) await checkIdleDetent(p);
       await p.addStyleTag({
         content: `body{margin:0;height:100dvh;background:repeating-linear-gradient(132deg,#c43355 0 37px,#5741aa 37px 101px,#3cb1c7 101px 195px)}
  #launch{position:absolute;bottom:36px;right:35px;background:white;border:none;padding:10px 18px;border-radius:30px}
@@ -357,7 +396,9 @@ try {
       await shot('error');
       console.log(
         errors,
-        await d.evaluate((el) => [el.dataset.state, el.dataset.detent, el.clientHeight, window.events])
+        await d.evaluateAll((dialogs) =>
+          dialogs.map((el) => [el.dataset.state, el.dataset.detent, el.clientHeight, window.events])
+        )
       );
       throw error;
     } finally {

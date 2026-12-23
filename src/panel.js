@@ -169,8 +169,8 @@ export class SheetGesture {
     // Precompute the standard sheet's vector and reflection textures while
     // idle. The first real layout still checks author sizes, scale and theme.
     let idle;
-    const schedule = () => {
-      if (owner.kind !== 'sheet' || !window.requestIdleCallback || idle != null) return;
+    this.prepareWhenIdle = () => {
+      if (owner.dead || owner.kind !== 'sheet' || !window.requestIdleCallback || idle != null) return;
       idle = requestIdleCallback(() => {
         idle = undefined;
         if (host.open || !host.isConnected || host.closest('[hidden]')) return;
@@ -180,7 +180,7 @@ export class SheetGesture {
         if (width > 0) owner.optics.prepare(width, Math.round(this.target()), scale);
       });
     };
-    schedule();
+    this.prepareWhenIdle();
     owner.undo.push(() => {
       if (idle != null) cancelIdleCallback(idle);
     });
@@ -188,7 +188,7 @@ export class SheetGesture {
       if (host.open) {
         this.reset();
         owner.optics.refresh();
-      } else schedule();
+      } else this.prepareWhenIdle();
     };
     owner.on(window, 'resize', resize);
     if (window.visualViewport) owner.on(window.visualViewport, 'resize', resize);
@@ -343,7 +343,13 @@ export class SheetGesture {
     } else this.snap();
   }
   snap() {
-    if (!this.host.open) return;
+    // A closed sheet can change detents after its initial preparation.
+    // Read the final target once when idle. Otherwise showModal loads
+    // the old mask before the click handler builds the new one.
+    if (!this.host.open) {
+      this.prepareWhenIdle();
+      return;
+    }
     this.syncDetent();
     if (this.drag) return;
     const target = this.target();
