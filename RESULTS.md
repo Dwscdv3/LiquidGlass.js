@@ -299,6 +299,17 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_NATIVE="1"; $env:GLASS_BENCH_OVERLAP=
 
 使用[加载对照](tools/benchmark-prewarm.mjs)的新色块位置后，16 个进程加载期的绘制尝试与呈现次数均相差不超过一帧。Chrome 预热组加载中最长间隔为 608.6 ms，Edge 为 351.9 ms。不保证动画进度条持续流畅。单独执行 `prewarmGlass({surfaces:['sheet']})` 不包含固定等待，见[接入方式](GUIDE.md#加载时预热菜单和面板)。
 
+在上面八个预热进程中，按下到完成滚动期间均出现 `CoverBoundsRenderStep[RegularCover]` 和 `AnalyticRRectRenderStep` 的 `SolidColor SrcOver AnalyticClip` 编译。在原有的顶栏预热帧里，让一个填充图标和一个滑块跨过同一圆角边界。再次启动 16 个新进程，八个预热样本的交互窗口均未见上述两条管线，六次不再出现任何 FXC，另两次分别有 15.2 和 18.2 ms 的 `$1DBlur12` 透明度编译。没有增加预热帧数。
+
+这批带裁切的复测中，对照组的滑入也比上一批慢。每款浏览器各有一轮或更多轮只有一次呈现，按约定不计算对照 P95。下面各列仍为四轮中位数，只在本表同一浏览器内比较。额外裁切消除了两种编译，不能据跨批次帧率判断它对整段交互的净收益。
+
+| 浏览器与策略 | 预热调用 | 按下到首次滚动 | 按下后最长间隔 | 其中 FXC 并集 | 滑入中 FPS | 滑入中 P95 | 滑入中最长间隔 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chrome 等待 | — | 1053.4 | 383.5 | 342.6 | 3.3 | — | 380.4 |
+| Chrome 网页预热 | 1622.2 | 512.7 | 149.9 | 0 | 31.7 | 50.3 | 50.3 |
+| Edge 等待 | — | 1089.1 | 458.1 | 246.2 | 5.8 | — | 405.0 |
+| Edge 网页预热 | 2083.3 | 488.9 | 141.7 | 0 | 30.8 | 49.9 | 50.1 |
+
 在新的 PowerShell 会话运行以下命令。保存原始跟踪需要设置 `GLASS_BENCH_NAME`。若另设 `GLASS_BENCH_BASE`，则基线和工作区都会进行预热，基线也需要支持这个接口。设置 `GLASS_BENCH_TIMELINE=1` 可另采集主线程、布局和栅格细节，会增加采集成本。
 
 ```powershell
@@ -307,7 +318,7 @@ $env:GLASS_BENCH_WARM_MS='4500'
 $env:GLASS_BENCH_DPR='1.5'
 $env:GLASS_BENCH_NATIVE='1'
 $env:GLASS_BENCH_RUNS='4'
-$env:GLASS_BENCH_NAME='sheetfinal'
+$env:GLASS_BENCH_NAME='sheetclip'
 $env:GLASS_BENCH_TRACE='1'
 node tools/benchmark-sheet-scroll.mjs chrome edge
 ```

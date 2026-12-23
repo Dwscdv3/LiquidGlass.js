@@ -21,6 +21,17 @@ function header(root, density) {
   const mark = element('div');
   mark.style.cssText =
     'position:absolute;inset:6px 47% 6px 6px;border-radius:18px;background:radial-gradient(circle at 20% 30%, #fff8, #fff1 65%, transparent)';
+  // Keep a rounded thumb and a filled path crossing the same clip. The
+  // scrolling sheet can need both solid-colour pipelines after the blur
+  // kernels are ready. Draw these in the existing header sample.
+  const clip = element('div');
+  clip.style.cssText =
+    'position:absolute;top:6px;left:79px;overflow:hidden;border-radius:24px;width:122px;height:77px';
+  const thumb = element('div');
+  thumb.style.cssText = 'position:absolute;inset:2px -6px -3px 28px;border-radius:13px;background:#fab5';
+  const icon = glyph('M1 1Q21 5 4 22L24 10Q1 23 22 1L0 10Z');
+  icon.style.cssText = 'position:absolute;left:-2px;top:-1px;width:57px;height:48px;fill:#fff8';
+  clip.append(thumb, icon);
   const bar = element('div');
   bar.style.cssText = 'position:relative;z-index:0;width:160px;height:102px';
   for (const [sigma, height] of [
@@ -36,7 +47,7 @@ function header(root, density) {
     if (height === 100) band.style.opacity = '0.98';
     bar.append(band);
   }
-  port.append(mark, bar);
+  port.append(mark, clip, bar);
   root.append(port);
   return port;
 }
