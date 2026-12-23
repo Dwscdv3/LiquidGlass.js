@@ -1,12 +1,14 @@
 // Compare the working tree with an already-local revision. No app server,
 // account, stored browser settings or real gallery media are used.
 // node tools/benchmark-gallery.mjs --base=9e69841 [--separate | --dense]
-import { startTrace, finishTrace, frameTimes } from './compositor-trace.mjs';
+// --library substitutes only the two LiquidGlass runtime assets in memory.
+import { startTrace, finishTrace, displayWindow } from './compositor-trace.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
 import { galleryFixture, galleryOrigin, galleryWeb, routeGallery } from './gallery-fixture.mjs';
+import { galleryRuntime } from './gallery-runtime.mjs';
 
 const { values } = parseArgs({
   options: {
@@ -19,14 +21,17 @@ const { values } = parseArgs({
     separate: { type: 'boolean' },
     dense: { type: 'boolean' },
     experimental: { type: 'boolean' },
+    library: { type: 'boolean' },
+    native: { type: 'boolean' },
   },
 });
-const { base, channel, separate, dense, experimental } = values;
+const { base, channel, separate, dense, experimental, library, native } = values;
 const viewport = { width: Number(values.width), height: Number(values.height) };
 const runs = Number(values.runs),
   deviceScaleFactor = Number(values.dpr);
 assert.ok(/^(HEAD|[0-9a-f]{7,40})$/.test(base));
 assert.ok(Number.isInteger(runs) && runs > 0);
+assert.ok(Number.isFinite(deviceScaleFactor) && deviceScaleFactor > 0);
 const cache = new Map();
 function readBase(name) {
   if (!cache.has(name))
@@ -40,6 +45,9 @@ function readBase(name) {
     );
   return cache.get(name);
 }
+
+const runtime = library && (await galleryRuntime());
+const candidate = library ? 'library' : 'working';
 
 // Synthesize one requested page at a time. An enormous mock array or file
 // cache would measure fixture overhead instead of the virtual list.
@@ -85,14 +93,11 @@ function measures(events) {
     ['draw', 'Display::DrawAndSwap'],
     ['present', 'Display::FrameDisplayed'],
   ]) {
-    const times = frameTimes(events, event, start, end);
-    assert.ok(times.length >= 3, 'No compositor samples for ' + event);
-    const spans = times
-      .slice(1)
-      .map((v, i) => (v - times[i]) / 1000)
-      .sort((a, b) => a - b);
-    result[key + 'Fps'] = round(((times.length - 1) * 1e6) / (times.at(-1) - times[0]));
-    result[key + 'P95ms'] = round(spans[Math.ceil(0.95 * spans.length) - 1]);
+    const { fps, p95ms, maxMs } = displayWindow(events, start, end, event);
+    assert.ok(p95ms != null, 'Too few compositor samples for ' + event);
+    result[key + 'Fps'] = fps;
+    result[key + 'P95ms'] = p95ms;
+    result[key + 'MaxMs'] = maxMs;
   }
   return result;
 }
@@ -106,10 +111,20 @@ async function run(browser, source) {
   });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  await routeGallery(page, fixture(), errors, source === 'working' ? undefined : readBase);
+  // Use exactly the same app shell on both sides of a library comparison.
+  const loaded = new Set();
+  const readCandidate = library
+    ? (name) => {
+        if (!runtime.has(name)) return readBase(name);
+        loaded.add(name);
+        return runtime.get(name);
+      }
+    : undefined;
+  await routeGallery(page, fixture(), errors, source === candidate ? readCandidate : readBase);
   try {
     await page.goto(galleryOrigin);
     await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth);
+    if (library && source === candidate) assert.deepEqual(loaded, new Set(runtime.keys()));
     const grid = page.locator('.grid-wrap');
     const at = async (y) =>
       grid.evaluate((el, y) => {
@@ -162,23 +177,27 @@ const browser = await chromium.launch({
   channel,
   headless: true,
   ignoreDefaultArgs: ['--force-color-profile=srgb'],
-  args: experimental ? ['--enable-experimental-web-platform-features'] : [],
+  args: [
+    ...(experimental ? ['--enable-experimental-web-platform-features'] : []),
+    ...(native ? ['--force-device-scale-factor=' + deviceScaleFactor] : []),
+  ],
 });
 try {
   const { gpu } = await (await browser.newBrowserCDPSession()).send('SystemInfo.getInfo');
   console.log(channel, browser.version(), gpu.devices[0].deviceString, viewport, {
     deviceScaleFactor,
+    native: !!native,
     experimental: !!experimental,
   });
   const all = [];
   for (let i = 0; i < runs; i++) {
-    for (const ref of i % 2 ? ['working', base] : [base, 'working']) {
+    for (const ref of i % 2 ? [candidate, base] : [base, candidate]) {
       const row = await run(browser, ref);
       all.push(row);
-      console.log(JSON.stringify(row));
+      console.log(JSON.stringify(row, (k, v) => (/^(draw|present)/.test(k) ? round(v) : v)));
     }
   }
-  for (const ref of [base, 'working']) {
+  for (const ref of [base, candidate]) {
     const rows = all.filter((r) => r.source === ref);
     const median = (key) => {
       const values = rows.map((r) => r[key]).sort((a, b) => a - b);
@@ -188,7 +207,10 @@ try {
       'median',
       ref,
       Object.fromEntries(
-        ['drawFps', 'drawP95ms', 'presentFps', 'presentP95ms'].map((k) => [k, median(k)])
+        ['drawFps', 'drawP95ms', 'drawMaxMs', 'presentFps', 'presentP95ms', 'presentMaxMs'].map((k) => [
+          k,
+          median(k),
+        ])
       )
     );
   }
