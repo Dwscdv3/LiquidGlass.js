@@ -209,10 +209,18 @@ async function check(browser, key, dpr) {
       const lens = lenses[id];
       const pane = (lens.backdrop || lens.lens).pane;
       const oldFilter = pane.style.backdropFilter;
-      pane.style.backdropFilter = 'none';
+      // Removing the backdrop altogether can change the compositor's
+      // rounding on the gradient behind the text. Keep the layer for
+      // the centre comparison, but remove all blur and displacement.
+      pane.style.backdropFilter = id === 'tabs' || id === 'segment' ? 'blur(0px)' : 'none';
       return oldFilter;
     }, name);
     assert(pane.includes('url('));
+    const identity = thumb ? null : await screenshot(selector, name + '-identity', 10);
+    if (identity)
+      await p.evaluate((id) => {
+        lenses[id].backdrop.pane.style.backdropFilter = 'none';
+      }, name);
     await p.waitForTimeout(110);
     const original = await screenshot(selector, name + '-plain', 10);
     const diff = difference(baseline, original);
@@ -220,7 +228,7 @@ async function check(browser, key, dpr) {
     if (name === 'tabs' || name === 'segment') {
       // Native text should be unchanged in the centre even as the rim
       // bends the same live backdrop. Allow one code for compositing.
-      const core = difference(baseline, original, 0.12);
+      const core = difference(baseline, identity, 0.12);
       assert(core.max <= 1, name + ' blurred the centre ' + JSON.stringify(core));
       diff.coreMax = core.max;
     }
