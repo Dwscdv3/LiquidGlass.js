@@ -4,27 +4,7 @@ import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
-
-function difference(a, b) {
-  assert.equal(a.length, b.length);
-  const diffs = [];
-  let sum = 0;
-  for (let i = 0; i < a.length; i += 4) {
-    const d = Math.max(
-      Math.abs(a[i] - b[i]),
-      Math.abs(a[i + 1] - b[i + 1]),
-      Math.abs(a[i + 2] - b[i + 2])
-    );
-    sum += d;
-    diffs.push(d);
-  }
-  diffs.sort((x, y) => x - y);
-  return {
-    mean: +(sum / diffs.length).toFixed(4),
-    p99: diffs[Math.floor(diffs.length * 0.99)],
-    max: diffs.at(-1),
-  };
-}
+import { difference } from './rgb-difference.mjs';
 
 const { server, url } = await serve();
 try {

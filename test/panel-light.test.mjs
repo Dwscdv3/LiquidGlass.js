@@ -5,6 +5,7 @@ import {
   lightReach,
   pressWash,
   materialMask,
+  radial,
   releaseField,
   releaseTime,
 } from '../src/contact-field.js';
@@ -51,6 +52,27 @@ test('buttons share the release clock with panels without rewinding a spread in 
       assert(Math.abs(sample.strength - before.strength * fade * density) < 1e-8);
       assert.equal(sample.spread, 0.5);
       assert.equal(sample.cx, 50);
+    }
+  }
+});
+
+test('contact falloff stays within one alpha step and preserves its measured half-width', () => {
+  const original = [1, 0.96, 0.83, 0.64, 0.44, 0.25, 0.11, 0.032, 0];
+  for (const power of [0.13, 0.52, 1]) {
+    for (const floor of [false, true]) {
+      const gradient = radial('circle at center', power, floor);
+      const stops = Array.from(gradient.matchAll(/\/ ([.\d]+)\)( \d+%)?/g));
+      assert.equal(stops.length, 8);
+      assert.equal(stops[2][2], ' 25%');
+      assert.equal(stops[3][2], ' 50%');
+      const samples = stops.map((s) => +s[1]);
+      const half = samples[2] * 0.15 + samples[3] * 0.85;
+      assert(Math.abs(half - (floor ? 1 - power / 2 : power / 2)) <= 0.000051);
+      samples.splice(3, 0, (samples[2] + samples[3]) / 2);
+      for (const [i, value] of original.entries()) {
+        const target = floor ? 1 - power * value : power * value;
+        assert(Math.abs(samples[i] - target) < 1 / 255);
+      }
     }
   }
 });

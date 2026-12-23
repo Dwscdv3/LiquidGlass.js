@@ -2,6 +2,7 @@
 // Playwright's page DPR leaves the compositor at its original scale.
 import { PNG } from 'pngjs';
 import { browsers } from './browsers.mjs';
+import { difference } from './rgb-difference.mjs';
 import { serve } from './serve.mjs';
 import assert from 'node:assert/strict';
 
@@ -82,19 +83,8 @@ try {
         const stride = width * height * scale * 4;
         assert.equal(data.length, distances.length * stride);
         const rows = distances.map((distance, index) => {
-          const histogram = new Uint32Array(256);
-          let sum = 0,
-            max = 0;
-          for (let i = index * stride; i < (index + 1) * stride; i += 4) {
-            let d = 0;
-            for (let j = i; j < i + 3; j++) d = Math.max(d, Math.abs(data[j] - reference.shot.data[j]));
-            histogram[d]++;
-            max = Math.max(max, d);
-            sum += d;
-          }
-          let n = 0;
-          const p99 = histogram.findIndex((v) => (n += v) >= (0.99 * stride) / 4);
-          return { distance, mean: +((sum * 4) / stride).toFixed(3), p99, max };
+          const row = (pixels) => pixels.subarray(index * stride, (index + 1) * stride);
+          return { distance, ...difference(row(data), row(reference.shot.data)) };
         });
         console.log(key, scale, rows);
         for (const r of rows) assert(r.mean < 1.5 && r.p99 <= 9 && r.max <= 16, JSON.stringify(r));

@@ -383,6 +383,16 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_TRACE="1"; $env:GLASS_BENCH_INPUT="cl
 
 [收焦对照](tools/verify-menu-focus.mjs)在 143、200、216 ms 固定姿态，对照旧滚动样式和去掉模糊的版本。两款浏览器各测 DPR 1、1.5、2、3，变更前后每像素 RGB 最大绝对差的 P99 不超过 2/255，最大 5/255。另确认长菜单能用 End 键滚至末尾。
 
+#### 点击光照与菜单交接
+
+按压的白色渐变将 25%、37.5%、50% 三个接近共线的色标合并为两个。调整两端透明度后，半亮处仍在 46.25%，整条折线的最大覆盖率差小于 1/255。常用色标只序列化一次。九个色标在这台机器上会编译 `RadialGradientBuffer`。八个色标使用 `RadialGradient8`。投射遮罩把恒定的中心显式延长到半径零，避开 `ConicalGradient4`。在原斜坡的 80% 和 20% 透明度处补两个共线色标，与白色光斑共用八色标管线。只保留三个色标时会额外编译 `AnalyticRRectRenderStep + LocalMatrix[RadialGradient4+PreAlpha]`。带色彩转换的文字渐变另算。
+
+在项目根目录运行下面的[截图对照](tools/compare-contact.mjs)，两侧都用固定动画时钟。对普通和蓝色文字各取按下 96 ms、松手后 80 ms，再检查圆钮按下和菜单展开第 16、32、64、112 ms。Chrome 和 Edge 各测浅色 1×、2× 和深色 1.5×、3×。72 组中每组最大 RGB 通道差的均值不超过 0.054，P99 不超过 1，最大差 3。曾尝试把字形颜色插值改成 sRGB，蓝色文字最大差 29，已撤回。
+
+```powershell
+pwsh -NoProfile -Command '$env:GLASS_BENCH_BASE="34aab95"; node tools/compare-contact.mjs chrome edge'
+```
+
 ### 从按压到菜单收回
 
 [触摸回放基准](tools/benchmark-phone.mjs)打开实机对照页，切换到「直接操作」。从触摸省略号的 `pointerdown` 开始计算，等菜单稳定后按 Escape 收回，连续运行三轮。它包含触发按钮先亮起、抬升和回落的时间。这里使用离线页面和全新浏览器进程。下面列出各阶段最大的动画回调间隔，单位为毫秒。

@@ -121,7 +121,12 @@ export function projectContact(parent, soft = false) {
   layer.style.cssText = 'position:absolute;inset:0;pointer-events:none;mask-size:100% 100%';
   const spot = document.createElement('span');
   spot.style.cssText = 'position:absolute;pointer-events:none;transform-origin:0 0';
-  if (soft) spot.style.maskImage = 'radial-gradient(ellipse closest-side,#000 57%,transparent 110%)';
+  // Starting at zero avoids a two-point conical shader. The 80% and
+  // 20% stops lie on the same line and share the press field's 5–8 stop
+  // pipeline instead of compiling a new gradient during the handoff.
+  if (soft)
+    spot.style.maskImage =
+      'radial-gradient(ellipse closest-side,#000 0%,#000 57%,#000c 67.6%,#0003 99.4%,#0000 110%)';
   const planes = Array.from({ length: 2 }, () => {
     const el = document.createElement('span');
     el.style.cssText = 'position:absolute;inset:0';

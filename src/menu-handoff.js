@@ -31,7 +31,9 @@ export function handoff(host, glass) {
         const plane = document.createElement('div');
         plane.style.cssText =
           'position:absolute;inset:0;border-radius:inherit;corner-shape:inherit;mask-size:100% 100%';
-        Object.assign(plane.style, { backgroundColor, backgroundImage });
+        // Composite only the temporary paint planes. Baking alpha into
+        // their gradients adds a cold shader at the round-to-shoulder handoff.
+        Object.assign(plane.style, { backgroundColor, backgroundImage, willChange: 'opacity' });
         if (below) pane.before(plane);
         else pane.after(plane);
         layers.push({ plane, opacity });

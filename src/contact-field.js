@@ -122,12 +122,23 @@ export function materialMask(field, wash, opacity) {
   return field.mask + ',linear-gradient(rgb(255 255 255 / ' + base + ') 0 100%)';
 }
 
-const ramp = [1, 0.96, 0.83, 0.64, 0.44, 0.25, 0.11, 0.032, 0];
+// Merge the nearly collinear 25/37.5/50% stops. The adjusted endpoints
+// preserve the 46.25% half-width to four decimals and keep coverage within
+// one 8-bit step. A ninth stop switches Graphite to a buffer gradient.
+const ramp = [1, 0.96, 0.8332, 0.4412, 0.25, 0.11, 0.032, 0];
+function whiteStops(power, floor) {
+  return ramp
+    .map((v, i) => {
+      const a = floor ? 1 - v * power : v * power;
+      const pos = i === 2 ? ' 25%' : i === 3 ? ' 50%' : '';
+      return 'rgb(255 255 255 / ' + a.toFixed(4) + ')' + pos;
+    })
+    .join(',');
+}
+const contactStops = whiteStops(1, false);
 export function radial(position, power = 1, floor = false) {
-  const stops = ramp.map(
-    (v) => 'rgb(255 255 255 / ' + (floor ? 1 - v * power : v * power).toFixed(4) + ')'
-  );
-  return 'radial-gradient(' + position + ',' + stops.join(',') + ')';
+  const stops = power === 1 && !floor ? contactStops : whiteStops(power, floor);
+  return 'radial-gradient(' + position + ',' + stops + ')';
 }
 
 // Furthest point of a symmetric continuous-corner outline. The far
