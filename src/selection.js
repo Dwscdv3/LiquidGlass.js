@@ -16,6 +16,23 @@ function enabledIndex(options, index, direction = 1) {
   return -1;
 }
 
+export function paintWheelRows(rows, center, previous, reduced) {
+  if (center === previous) return;
+  // Tilt and opacity saturate three rows away. Include the entire swept
+  // interval on a jump: skipped rows must flip from +60° to -60° too.
+  const start = previous == null ? 0 : Math.max(0, Math.ceil(Math.min(previous, center) - 3));
+  const end =
+    previous == null ? rows.length : Math.min(rows.length, Math.ceil(Math.max(previous, center) + 3));
+  for (let i = start; i < end; i++) {
+    const a = clamp(i - center, -3, 3);
+    const style = rows[i].style;
+    style.transform = reduced
+      ? 'none'
+      : 'perspective(320px) rotateX(' + -a * 20 + 'deg) scale(' + (1 - Math.abs(a) * 0.055) + ')';
+    style.opacity = clamp(1 - Math.abs(a) * 0.265, 0.14, 1);
+  }
+}
+
 // The select remains in the form. Options in the wheel reflect its value and
 // disabled state. A single scrollable list allows native touch momentum.
 export class GlassWheel extends Enhancement {
@@ -33,6 +50,11 @@ export class GlassWheel extends Enhancement {
       select.getAttribute('aria-label') || select.labels?.[0]?.textContent.trim() || '选择'
     );
     this.shell.append(list);
+    this.motion = reduceMotion();
+    this.on(this.motion, 'change', () => {
+      this.center = undefined;
+      this.paint();
+    });
     this.on(list, 'scroll', () => {
       if (!this.scrolling) {
         this.scrolling = requestAnimationFrame(() => {
@@ -105,6 +127,12 @@ export class GlassWheel extends Enhancement {
     this.rebuild();
   }
   rebuild() {
+    // Hidden options keep their native indices but consume no scroll space.
+    // Build both directions here, including after option or optgroup edits.
+    this.rows = [];
+    this.positions = [];
+    this.center = this.active = undefined;
+    this.list.removeAttribute('aria-activedescendant');
     this.list.replaceChildren(
       ...Array.from(this.host.options, (option, i) => {
         const item = element('div', '', option.label);
@@ -113,48 +141,45 @@ export class GlassWheel extends Enhancement {
         item.setAttribute('aria-disabled', String(disabled(option)));
         item.hidden = option.hidden;
         item.id = uid('option');
+        this.positions.push(item.hidden ? -1 : this.rows.length);
+        if (!item.hidden) {
+          item.setAttribute('aria-selected', 'false');
+          this.rows.push(item);
+        }
         return item;
       })
     );
     this.refresh();
   }
   nearest() {
-    const visible = Array.from(this.list.children).filter((c) => !c.hidden);
-    const index = clamp(Math.round(this.list.scrollTop / this.height), 0, visible.length - 1);
-    return enabledIndex(
-      this.host.options,
-      Number(visible[index]?.dataset.index ?? -1),
-      this.list.scrollTop < this.lastTop ? -1 : 1
-    );
+    const center = this.list.scrollTop / this.height;
+    const row = this.rows[clamp(Math.round(center), 0, this.rows.length - 1)];
+    if (!row) return -1;
+    return enabledIndex(this.host.options, +row.dataset.index, center < this.center ? -1 : 1);
   }
   paint() {
     if (this.dead) return;
-    const y = this.list.scrollTop;
-    this.lastTop = y;
-    let n = 0;
-    for (const item of this.list.children) {
-      if (item.hidden) continue;
-      const diff = n++ - y / this.height;
-      const selected = +item.dataset.index === this.host.selectedIndex;
-      if (selected) this.list.setAttribute('aria-activedescendant', item.id);
-      item.setAttribute('aria-selected', String(selected));
-      const a = clamp(diff, -3, 3);
-      item.style.transform = reduceMotion().matches
-        ? 'none'
-        : 'perspective(320px) rotateX(' + -a * 20 + 'deg) scale(' + (1 - Math.abs(a) * 0.055) + ')';
-      item.style.opacity = clamp(1 - Math.abs(a) * 0.265, 0.14, 1);
-    }
+    const center = this.list.scrollTop / this.height;
+    paintWheelRows(this.rows, center, this.center, this.motion.matches);
+    this.center = center;
+    // Keyboard selection changes before the smooth scroll reaches its row.
+    const active = this.rows[this.positions[this.host.selectedIndex]];
+    if (active === this.active) return;
+    this.active?.setAttribute('aria-selected', 'false');
+    this.active = active;
+    if (active) {
+      active.setAttribute('aria-selected', 'true');
+      this.list.setAttribute('aria-activedescendant', active.id);
+    } else this.list.removeAttribute('aria-activedescendant');
   }
   scroll(index, immediate) {
-    const item = this.list.children[index];
-    if (!item || !this.list.clientHeight) return;
-    const top =
-      Array.from(this.list.children)
-        .filter((c) => !c.hidden)
-        .indexOf(item) * this.height;
+    if (!this.list.clientHeight) return;
+    const position = this.positions[index];
+    if (position == null) return this.paint();
+    const top = Math.max(0, position) * this.height;
     if (Math.abs(this.list.scrollTop - top) > 0.5) {
       this.programmatic = true;
-      this.list.scrollTo({ top, behavior: immediate || reduceMotion().matches ? 'instant' : 'smooth' });
+      this.list.scrollTo({ top, behavior: immediate || this.motion.matches ? 'instant' : 'smooth' });
     }
     this.paint();
   }
@@ -162,9 +187,10 @@ export class GlassWheel extends Enhancement {
     this.height =
       this.rowHeight === undefined ? 38 * scaleOf(this.shell) : clamp(this.rowHeight, 28, 64);
     if (this.rowHeight !== undefined) this.shell.style.setProperty('--lg-wheel-row', this.height + 'px');
-    this.list.tabIndex = disabled(this.host) ? -1 : 0;
-    this.list.inert = disabled(this.host);
-    this.list.setAttribute('aria-disabled', String(disabled(this.host)));
+    const inert = disabled(this.host);
+    this.list.tabIndex = inert ? -1 : 0;
+    this.list.inert = inert;
+    this.list.setAttribute('aria-disabled', String(inert));
     this.scroll(this.host.selectedIndex, true);
   }
   choose(i) {

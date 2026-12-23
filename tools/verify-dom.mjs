@@ -296,6 +296,67 @@ try {
     assert(await p.isVisible('#pane-b'));
     assert(!(await p.isVisible('#pane-a')));
     await api(() => window.kit.destroy());
+    // A small scroll must not rewrite the full list. Count affected options
+    // instead of asserting a wall-clock threshold on shared test machines.
+    const step = await api(() => {
+      document.body.innerHTML =
+        '<form class="lg-ui"><select data-lg="wheel" name="month"></select></form>';
+      const select = document.querySelector('select');
+      const options = Array.from({ length: 1000 }, (_, i) => new Option(i, i, i === 500, i === 500));
+      options[2].hidden = true;
+      options[501].disabled = true;
+      select.append(...options);
+      window.kit = LiquidGlassJS.enhance(document, { wheel: { rowHeight: 40 } });
+      const list = document.querySelector('.lg-wheel-roll');
+      const observer = new MutationObserver(() => {});
+      observer.observe(list, {
+        attributes: true,
+        subtree: true,
+        attributeFilter: ['aria-selected', 'style'],
+      });
+      select.selectedIndex = 502;
+      kit.get(select).refresh();
+      const touched = new Set(observer.takeRecords().map((record) => record.target));
+      observer.disconnect();
+      return { touched: touched.size, first: list.firstElementChild.style.transform };
+    });
+    assert(step.touched > 0 && step.touched <= 8, JSON.stringify(step));
+    assert(step.first.includes('rotateX(60deg)'), JSON.stringify(step));
+    const selectedRow = () =>
+      wheel.evaluate((list) => {
+        const rows = list.querySelectorAll('[aria-selected=true]');
+        return [
+          rows.length,
+          rows[0]?.id === list.getAttribute('aria-activedescendant'),
+          Number(rows[0]?.dataset.index),
+          Math.round(list.scrollTop / 40),
+          new FormData(document.querySelector('form')).get('month'),
+        ];
+      });
+    assert.deepEqual(await selectedRow(), [1, true, 502, 501, '502']);
+    await p.emulateMedia({ reducedMotion: 'reduce' });
+    await p.waitForFunction(
+      () => document.querySelector('.lg-wheel-roll').firstElementChild.style.transform === 'none'
+    );
+    await wheel.press('ArrowUp');
+    assert.deepEqual(await selectedRow(), [1, true, 500, 499, '500']);
+    await wheel.press('End');
+    assert.deepEqual(await selectedRow(), [1, true, 999, 998, '999']);
+    await api(() => document.querySelector('form').reset());
+    await p.waitForFunction(() => document.querySelector('[data-index="500"][aria-selected=true]'));
+    assert.deepEqual(await selectedRow(), [1, true, 500, 499, '500']);
+    await api(() => {
+      document.querySelector('select').options[2].hidden = false;
+    });
+    assert.deepEqual(await selectedRow(), [1, true, 500, 500, '500']);
+    await api(() => {
+      const select = document.querySelector('select');
+      select.selectedIndex = -1;
+      kit.get(select).refresh();
+    });
+    assert.equal(await wheel.getAttribute('aria-activedescendant'), null);
+    assert.equal(await wheel.locator('[aria-selected=true]').count(), 0);
+    await api(() => window.kit.destroy());
     assert.deepEqual(errors, []);
     console.log(
       key,
