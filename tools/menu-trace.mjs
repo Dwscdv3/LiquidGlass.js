@@ -117,6 +117,10 @@ export function summarizeMenuRuns(runs, { stage = 'pixel' } = {}) {
       const fields = ['readyMs', 'prewarmMs', 'waitMs', 'abortLagMs'];
       if (rows.some((r) => r.draws != null)) fields.push('frames', 'draws', 'drawWaitMs');
       if (rows.some((r) => r.abortToPresentMs != null)) fields.push('abortToPresentMs');
+      if (rows.some((r) => r.revealToInputMs != null)) {
+        fields.push('revealToInputMs');
+        if (trace === 'full') fields.push('revealFXCms');
+      }
       if (trace === 'full') fields.push('fxc', 'sync', 'async', 'fxcMs', 'tailFXCms', 'waitFXCms');
       loading.push({
         source,

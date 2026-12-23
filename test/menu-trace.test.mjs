@@ -90,6 +90,16 @@ test('loading traces split asynchronous compiler work at dispatch and clip concu
     waitFXCms: 70,
   });
   assert.deepEqual(summarizeLoadingTrace(events, { timing: true }), { frames: 3, waitMs: 80 });
+  for (const input of ['cold-down', 'sheet-down', 'cold-open']) {
+    const shown = [...events, mark(input, 175), compile(171, 38, 5)];
+    const frame = summarizeLoadingTrace(shown);
+    assert.equal(frame.fxc, 3);
+    assert.equal(frame.fxcMs, 110);
+    assert.equal(frame.revealToInputMs, 35);
+    assert.equal(frame.revealFXCms, 24);
+    assert(!('revealFXCms' in summarizeLoadingTrace(shown, { timing: true })));
+  }
+  assert.throws(() => summarizeLoadingTrace([...events, mark('sheet-down', 120)]), /before/);
   const aborted = [...events, mark('warm-abort', 48)];
   assert.equal(summarizeLoadingTrace(aborted).abortToPresentMs, null);
   const attempts = summarizeLoadingTrace([...events, mark('Display::DrawAndSwap', 80)]);

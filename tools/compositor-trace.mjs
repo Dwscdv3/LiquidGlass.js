@@ -158,8 +158,20 @@ export function summarizeLoadingTrace(events, { timing = false } = {}) {
     const [next] = frameTimes(events, 'Display::FrameDisplayed', end, Infinity);
     result.abortToPresentMs = next == null ? null : +((next - aborted) / 1000).toFixed(2);
   }
+  // An opaque modal may defer the actual application's first paint.
+  // Isolate any compiles after removal was requested. This interval also
+  // contains the harness's font, animation and input scheduling waits.
+  const input =
+    events.find((e) => e.name === 'cold-down' || e.name === 'sheet-down')?.ts ??
+    events.find((e) => e.name === 'cold-open')?.ts;
+  if (input != null) {
+    assert(input >= end, 'Interaction began before the loader was dismissed');
+    result.revealToInputMs = +((input - end) / 1000).toFixed(2);
+  }
   if (timing) return result;
-  const shaders = shaderCompiles(events, start, end);
+  const all = shaderCompiles(events, start, input ?? end);
+  const shaders = all.filter((e) => e.ts < end);
+  if (input != null) result.revealFXCms = coveredMs(all, end, input);
   return {
     ...result,
     fxc: shaders.length,
