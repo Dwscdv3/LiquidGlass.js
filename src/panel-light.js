@@ -9,7 +9,11 @@ import { white4x } from './white.js';
 
 // CSS px, in the local coordinate system of a surface. No viewport, screen
 // or DPR term. The radius describes the bright core, not a cutoff.
-const stops = [0, 0.18, 0.36, 0.55, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.3, 2.65, 3.1, 3.6, 4.2];
+const fullStops = [0, 0.18, 0.36, 0.55, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.3, 2.65, 3.1, 3.6, 4.2];
+// Fit the 15-stop material over the full drag range. Release only scales
+// the radius and intensity. Include both the centre and transparent end
+// in Graphite's eight stops to avoid a separate buffer gradient.
+const controlStops = [0, 0.28, 0.64, 1.64, 2.08, 2.51, 3.22, 4.2];
 const gaussian = (x) => Math.exp(-0.5 * x * x);
 const valid = (v, fallback) => (Number.isFinite(v) && v > 0 ? v : fallback);
 
@@ -61,7 +65,7 @@ function radial(x, y, r, stops) {
     ')'
   );
 }
-function ramp(profile, ink = false, gain = 1, shade = false) {
+function ramp(profile, stops, ink = false, gain = 1, shade = false) {
   const rgb = shade ? '0 0 0' : '255 255 255';
   return stops
     .map((d) => {
@@ -218,12 +222,13 @@ export class PanelLight {
     const gain = this.control && node.dataset.lgPulse === 'fill' ? (dark ? 0.15 : 0.32) : 1;
     // Ordinary buttons darken on contact. Keep the release wave subtractive as well.
     const shade = this.control && node.dataset.lgPulse === 'fill' && node.matches('button');
+    const stops = this.control && !hdr ? controlStops : fullStops;
     node.style.setProperty(
       '--lg-spot-mask',
-      radial(px, py, profile.width, ramp(profile, false, gain, shade))
+      radial(px, py, profile.width, ramp(profile, stops, false, gain, shade))
     );
     if (this.ink.length) {
-      const light = ramp(profile, true);
+      const light = ramp(profile, fullStops, true);
       for (let i = 0; i < this.ink.length; i++) {
         const b = positions[i];
         const el = this.ink[i].el;
