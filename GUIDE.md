@@ -383,6 +383,8 @@ node tools/verify-all.mjs chrome-experimental
 node tools/benchmark-motion.mjs chrome
 node tools/benchmark-first-menu.mjs chrome
 node tools/benchmark-sheets.mjs chrome
+node tools/benchmark-sheet-scroll.mjs chrome edge
+node tools/verify-sheet-vectors.mjs chrome edge
 node tools/benchmark-phone.mjs chrome edge
 node tools/catalog.mjs
 npm run verify:reports

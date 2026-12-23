@@ -34,6 +34,7 @@ const names = [
   'verify-contact',
   'verify-lenses',
   'verify-sheets',
+  'verify-sheet-vectors',
   'verify-adaptation',
   'verify-bar',
   'verify-tab-reference',
