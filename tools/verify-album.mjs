@@ -51,14 +51,6 @@ async function run(browser, key, offline) {
   const chosen = () => bar.locator('[data-lg-accessory] strong').textContent();
   const action = home.locator('.lg-menu-layer:popover-open');
   const waitMenu = () => p.waitForSelector('#album .lg-menu-layer:popover-open[data-state=open]');
-  const click = async (locator) => {
-    // Closing a top-layer photo may have scheduled a scroll restoration.
-    // Wait for the hit-test target to stop shifting before tapping it.
-    await locator.tap({ trial: true });
-    const b = await locator.boundingBox();
-    if (!b) throw Error('missing tap target');
-    await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
-  };
   const drag = async (dx, dy, cancel = false) => {
     await touch('touchStart', [[cx, cy]]);
     for (let i = 1; i <= 8; i++) await touch('touchMove', [[cx + (dx * i) / 8, cy + (dy * i) / 8]]);
@@ -80,7 +72,7 @@ async function run(browser, key, offline) {
     assert.equal(await items.count(), 16);
     const first = await items.first().locator('img').getAttribute('alt');
     const second = await items.nth(1).locator('img').getAttribute('alt');
-    await click(items.first());
+    await items.first().tap();
     await waitOpen();
     assert.equal(await p.getAttribute(current, 'alt'), first);
     await shot('photo');
@@ -162,14 +154,16 @@ async function run(browser, key, offline) {
     await drag(1, cy * 0.55);
     await waitClose();
     assert.equal(await items.nth(1).evaluate((el) => document.activeElement === el), true);
-    await click(home.locator('#album-more'));
+    // Locator.tap checks stability after scroll restoration and performs
+    // the tap in one operation. A separate trial can issue a second touch.
+    await home.locator('#album-more').tap();
     await waitMenu();
     await shot('menu');
     await action.getByText('排序', { exact: true }).first().click();
     await action.getByText('按名称', { exact: true }).click();
     await action.waitFor({ state: 'hidden' });
     assert.equal(await items.count(), 16);
-    await click(home.locator('#album-more'));
+    await home.locator('#album-more').tap();
     await waitMenu();
     await action.getByText('外观与布局', { exact: true }).click();
     const options = p.locator('#album-options');
@@ -198,7 +192,7 @@ async function run(browser, key, offline) {
     await shot('scrolled');
     await flow.evaluate((el) => (el.scrollTop = 0));
     await p.waitForTimeout(600);
-    await click(bar.locator('.lg-tab-find'));
+    await bar.locator('.lg-tab-find').tap();
     const search = bar.locator('input');
     await search.fill('海');
     const matches = await items.count();
@@ -210,7 +204,7 @@ async function run(browser, key, offline) {
       PNG.sync.write({ width: 64, height: 48, data: Buffer.alloc(64 * 48 * 4, 255) })
     );
     const chooser = p.waitForEvent('filechooser');
-    await click(home.locator('#album-add'));
+    await home.locator('#album-add').tap();
     await (await chooser).setFiles([{ name: '本机小图.png', mimeType: 'image/png', buffer: file }]);
     await p.waitForFunction(() => document.querySelector('#album-pictures img')?.alt === '本机小图');
     assert.equal(await items.count(), 1);
@@ -218,11 +212,11 @@ async function run(browser, key, offline) {
     await p.waitForTimeout(410);
     await shot('local');
     await p.emulateMedia({ reducedMotion: 'reduce' });
-    await click(items.first());
+    await items.first().tap();
     await waitOpen();
     await p.keyboard.press('Escape');
     await waitClose();
-    await click(home.locator('#album-back'));
+    await home.locator('#album-back').tap();
     await p.waitForSelector('#components:not([hidden])');
     assert.equal(await home.isVisible(), false);
     assert.deepEqual(errors, []);

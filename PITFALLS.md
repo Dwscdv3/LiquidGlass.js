@@ -216,7 +216,7 @@
 | I07　开关落点前水滴消失，拖到边缘就提交，滑块点击瞬移 | 轻点松手即横移，到站停留后再缩回。拖动时的颜色预览和表单提交分开。滑块保持圆头，越界拉伸带上图标。查[选择器时序](tools/verify-selector-motion.mjs)、[滑轨](src/droplet.js)及[表单](tools/verify-dom.mjs)。 |
 | I08　滚动条挤压内容，遮住顶栏或在面板底部切掉反光 | 让内部端口滚动，外框保持固定。悬浮条避开标题与圆角。对照增删长内容前后的宽度，测试半高、全高、拖动中断和反向收回。查[滚动条](tools/verify-scrollbar.mjs)、[面板](tools/verify-sheets.mjs)及[导航](tools/verify-stack.mjs)。 |
 | I09　滚到图片上主题来回切换，或移动节点后同一次交互触发两遍 | 默认继承功能区主题，背景自适应显式开启。对动态 DOM 重复扫描应幂等，移除时清理监听、贴图、待执行回调及生成节点。查[主题](tools/verify-theme.mjs)、[自适应](tools/verify-adaptation.mjs)和[生命周期](tools/verify-lifecycle.mjs)。 |
-| I10　同一控件在演示与库里外观、速度不同 | 优先复用组件模板和公开参数。页面只做必要的排版。检查深浅主题、动画倍率、普通和主色按钮、菜单单行文字、工具栏融合与展开后最新值。对照[完整组件页](tools/verify-components.mjs)与[相册](tools/verify-album.mjs)。 |
+| I10　同一控件在演示与库里外观、速度不同 | 优先复用组件模板和公开参数。页面只做必要的排版。检查深浅主题、动画倍率、普通和主色按钮、菜单单行文字、工具栏融合与展开后最新值。对照[完整组件页](tools/verify-components.mjs)与[相册](tools/verify-album.mjs)。相册退回网格后的触摸用一次 `locator.tap()` 等待稳定并点击。避免试点后再按坐标点一次，额外的触摸会干扰连点判定。 |
 
 <a id="perf"></a>
 ## 性能与交付
