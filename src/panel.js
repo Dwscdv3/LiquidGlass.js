@@ -6,6 +6,8 @@ import { white4x } from './white.js';
 import { action, element } from './dom.js';
 import { Spring, bindSurface } from './motion.js';
 
+const sheetMapStep = 62;
+
 function scopedProperties(owner, names) {
   const style = owner.host.style;
   const initial = names.map((name) => [
@@ -57,11 +59,13 @@ export class PanelOptics {
     owner.on(media, 'change', light);
     // The sheet's scroller is a sibling of the handle. The glass,
     // highlight and grip stay in the dialog's fixed coordinate space.
-    if (!this.sheet)
+    if (!this.sheet) {
       owner.on(host, 'scroll', () => this.set('--lg-panel-scroll', host.scrollTop + 'px'), {
         passive: true,
       });
-    owner.on(window, 'resize', () => this.refresh());
+      // SheetGesture already refreshes after measuring the new detents.
+      owner.on(window, 'resize', () => this.refresh());
+    }
     this.observer = new ResizeObserver(() => this.refresh());
     this.observer.observe(host);
     owner.undo.push(() => {
@@ -80,24 +84,31 @@ export class PanelOptics {
   prepare(w, h, scale) {
     const moving = this.moving;
     const dark = (this.alert || this.sheet) && this.host.dataset.theme === 'dark';
-    const key = [w, scale, moving ? Math.round(h / 62) : h, devicePixelRatio, !!moving, dark].join('/');
+    const band = moving ? Math.round(h / sheetMapStep) * sheetMapStep : h;
+    const key = [w, scale, band, devicePixelRatio, !!moving, dark].join('/');
     this.field.resize(w, h);
     if (this.key === key) return;
     this.key = key;
-    const radius = Math.min(36 * scale, w / 7, h / 3);
+    const maxRadius = 36 * scale;
+    const radius = Math.min(maxRadius, w / 7, h / 3);
     const { span, power } = cssContour(w, h, radius);
     this.set('--lg-panel-radius', radius + 'px');
     this.set('--lg-panel-span', span + 'px');
     this.set('--lg-panel-shape', power === 2 ? 'round' : 'superellipse(' + Math.log2(power) + ')');
+    // Reuse the same raster in either direction instead of encoding the
+    // first height visited in each band. Only snap where even the shortest
+    // height leaves room for two full shoulders and the bevel. feImage
+    // itself always covers the live box, and settled sheets use exact maps.
+    const mapHeight = moving && band - sheetMapStep / 2 >= 4 * maxRadius ? band : h;
     const ratio = Math.min(
       dark ? 3 : 1.5,
       devicePixelRatio,
-      Math.sqrt((moving ? 34000 : dark ? 950000 : 230000) / (w * h))
+      Math.sqrt((moving ? 34000 : dark ? 950000 : 230000) / (w * mapHeight))
     );
     // Match the edge depth of the larger default sheet. A fixed 18 px
     // displacement almost disappears under the blurred translucent fill.
     const unit = this.sheet ? scale : 1;
-    const maps = makeMaps(w, h, span, Math.min(24 * unit, h / 4), ratio, false, power, false, {
+    const maps = makeMaps(w, mapHeight, span, Math.min(24 * unit, h / 4), ratio, false, power, false, {
       neutralRim: true,
       pull: dark && this.sheet,
       depth: 16.25 * unit,
@@ -123,6 +134,7 @@ export class SheetGesture {
     this.down = new Spring(0);
     owner.undo.push(() => {
       this.stop();
+      host.removeEventListener('wheel', this.wheel);
       grip.remove();
       if (content.parentNode === host) content.replaceWith(...content.childNodes);
     });
@@ -152,7 +164,7 @@ export class SheetGesture {
         const scale = scaleOf(host);
         const width = Math.min(innerWidth - 18, Math.round(548 * scale));
         this.measure();
-        if (width > 0) owner.optics.prepare(width, this.target(), scale);
+        if (width > 0) owner.optics.prepare(width, Math.round(this.target()), scale);
       });
     };
     schedule();
@@ -172,23 +184,11 @@ export class SheetGesture {
     });
     owner.on(owner.motion, 'change', resize);
     // First upward scroll expands the panel before scrolling its contents.
-    owner.on(
-      host,
-      'wheel',
-      (e) => {
-        if (
-          host.dataset.detent !== 'medium' ||
-          e.deltaY < 2 ||
-          this.drag ||
-          e.ctrlKey ||
-          e.target.closest('textarea,input,select')
-        )
-          return;
-        if (e.cancelable) e.preventDefault();
-        owner.detent('large');
-      },
-      { passive: false }
-    );
+    this.wheel = (e) => {
+      if (e.deltaY < 2 || this.drag || e.ctrlKey || e.target.closest('textarea,input,select')) return;
+      if (e.cancelable) e.preventDefault();
+      owner.detent('large');
+    };
     owner.on(
       host,
       'touchstart',
@@ -230,6 +230,7 @@ export class SheetGesture {
   reset() {
     this.stop();
     this.measure();
+    this.syncDetent();
     if (this.owner.kind !== 'sheet') {
       this.host.style.removeProperty('--lg-sheet-height');
       this.medium = Math.min(this.medium, this.host.scrollHeight + 2);
@@ -241,13 +242,22 @@ export class SheetGesture {
   target() {
     return this.host.dataset.detent === 'medium' ? this.medium : this.large;
   }
+  syncDetent() {
+    const medium = this.host.dataset.detent === 'medium';
+    if (medium === this.expandable) return;
+    this.expandable = medium;
+    this.grip.setAttribute('aria-expanded', String(!medium));
+    // A non-passive listener blocks native wheel scrolling even when its
+    // callback returns immediately. Only the medium sheet can consume it.
+    if (medium) this.host.addEventListener('wheel', this.wheel, { passive: false });
+    else this.host.removeEventListener('wheel', this.wheel);
+  }
   paint() {
     const h = this.height.x;
     const depth = clamp((h - this.medium) / Math.max(1, this.large - this.medium), 0, 1);
     this.set('--lg-sheet-height', h.toFixed(2) + 'px');
     this.set('--lg-sheet-depth', depth.toFixed(3));
     this.set('--lg-sheet-down', this.down.x.toFixed(2) + 'px');
-    this.grip.setAttribute('aria-expanded', String(this.host.dataset.detent === 'large'));
   }
   start(e) {
     if (!e.isPrimary || e.button !== 0 || this.host.dataset.state === 'closing') return;
@@ -320,7 +330,9 @@ export class SheetGesture {
     } else this.snap();
   }
   snap() {
-    if (!this.host.open || this.drag) return;
+    if (!this.host.open) return;
+    this.syncDetent();
+    if (this.drag) return;
     const target = this.target();
     if (this.owner.motion.matches || (this.height.x === target && !this.down.x)) {
       this.height.reset(target);
