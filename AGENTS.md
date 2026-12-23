@@ -1,3 +1,22 @@
-# 维护开发记录
+# 项目开发约定
 
-排查渲染、浏览器兼容、交互、性能或交付问题时，先查 [PITFALLS.md](PITFALLS.md)。发现新坑、调整规避措施、复发或确认可以移除规避代码时，在同一批改动里更新对应条目和回归方法。按文末格式区分实测结果和推测，保留已解决问题的复现条件。
+开始工作时，若项目根目录有 `AGENTS.local.md`，请一并阅读。它记录本机环境与发布步骤，已在项目的 `.gitignore` 中排除，不提交、不打包。任何文档都不记录密钥值。
+
+## 按任务查阅
+
+| 任务 | 先看哪里 |
+| --- | --- |
+| 启动服务、打开演示 | [README.md](README.md) |
+| 接入组件、增强现有 DOM、查参数与事件 | [接入指南](GUIDE.md) 和 [TypeScript 声明](src/liquid-glass.d.ts) |
+| 改动组件示例或公开接口 | [组件目录](COMPONENTS.md) 由 [目录脚本](tools/catalog.mjs) 生成。改 [清单](demo/inventory.js)、[示例](demo/examples.js) 或 [库导出](src/liquid-glass.js) 后运行 `node tools/catalog.mjs` |
+| 调整手势、菜单过渡、水滴或连续曲率 | [动效依据与复测](MOTION.md) |
+| 调整默认大小、按压放大或像素对齐 | [尺寸实测](DENSITY.md) |
+| 校准亮度、高光、折射颜色 | [手机录屏测量](HDR-PHONE.md) 和 [浏览器 HDR 对照](RESULTS.md#hdr-与实验开关) |
+| 排查浏览器兼容和历史回归 | [踩坑记录](PITFALLS.md) 按症状查找，条目中有实现与回归测试入口 |
+| 定位掉帧、比较渲染路径 | [Chromium 实测](RESULTS.md)、[面板基准](tools/benchmark-sheets.mjs)及[冷启动对照](RESULTS.md#面板冷启动对照)、[首次展开菜单](tools/benchmark-first-menu.mjs)、[色廊滚动](tools/benchmark-gallery.mjs) |
+| 调整字体、子集和再分发 | [字体说明](FONTS.md) |
+| 测试、打包、更新演示 | [开发与验证](GUIDE.md#开发与验证)、[发布静态站点](GUIDE.md#发布静态站点)、[本地打包与测试](GUIDE.md#本地打包与测试) |
+
+## 维护开发记录
+
+发现新坑、调整规避措施、旧问题复发或确认可以移除规避代码时，在同一批改动里更新 [PITFALLS.md](PITFALLS.md#maintain) 对应条目和回归方法。区分实测结果与推测，保留已解决问题的复现条件。运行 `npm run verify:reports` 核对测量记录、排障链接和本页索引。

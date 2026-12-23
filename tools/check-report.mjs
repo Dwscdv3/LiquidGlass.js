@@ -506,20 +506,35 @@ console.log(
 const pitfalls = await read('PITFALLS.md');
 const ids = [...pitfalls.matchAll(/^(?:### |\| )([A-Z]\d{2,})\s/gm)].map((m) => m[1]);
 assert.equal(new Set(ids).size, ids.length, 'Duplicate PITFALLS.md entry');
-const links = new Set(
-  [...pitfalls.matchAll(/\]\(([^)]+)\)/g)]
-    .map((m) => m[1])
-    .filter((link) => !/^([a-z]+:|\/\/)/i.test(link))
-);
-for (const link of links) {
-  const [file, anchor] = link.split('#');
-  if (file) await access(new URL('../' + file, import.meta.url));
-  if (!anchor) continue;
-  const doc = file ? await read(file) : pitfalls;
-  const headings = [...doc.matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replaceAll(' ', '-'));
-  assert(
-    doc.includes('id="' + anchor + '"') || headings.includes(anchor),
-    'Broken PITFALLS.md link ' + link
+async function checkLocalLinks(name, source) {
+  const links = new Set(
+    [...source.matchAll(/\]\(([^)]+)\)/g)]
+      .map((m) => m[1])
+      .filter((link) => !/^([a-z]+:|\/\/)/i.test(link))
   );
+  for (const link of links) {
+    const [file, anchor] = link.split('#');
+    if (file) await access(new URL('../' + file, import.meta.url));
+    if (!anchor) continue;
+    const doc = file ? await read(file) : source;
+    const headings = [...doc.matchAll(/^#+ (.+)$/gm)].map((m) =>
+      m[1].toLowerCase().replaceAll(' ', '-')
+    );
+    assert(
+      doc.includes('id="' + anchor + '"') || headings.includes(anchor),
+      'Broken link in ' + name + ' to ' + link
+    );
+  }
+  return links.size;
 }
-console.log('Verified', ids.length, 'pitfalls and', links.size, 'distinct local links.');
+const pitfallLinks = await checkLocalLinks('PITFALLS.md', pitfalls);
+const indexLinks = await checkLocalLinks('AGENTS.md', await read('AGENTS.md'));
+console.log(
+  'Verified',
+  ids.length,
+  'pitfalls,',
+  pitfallLinks,
+  'local references and',
+  indexLinks,
+  'project index links.'
+);

@@ -8,6 +8,7 @@ __pycache__/
 *.py[cod]
 .env
 .env.*
+/AGENTS.local.md
 *.mp4
 *.mov
 *.webm

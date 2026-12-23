@@ -1,8 +1,8 @@
 // Chromium compositor timings use microseconds on the same clock as
 // performance.mark. Do not substitute animation callbacks for display events.
-export function startTrace(cdp) {
+export function startTrace(cdp, { raster = false } = {}) {
   return cdp.send('Tracing.start', {
-    categories: 'viz,blink.user_timing',
+    categories: 'viz,blink.user_timing' + (raster ? ',gpu,disabled-by-default-gpu.service' : ''),
     transferMode: 'ReturnAsStream',
   });
 }
