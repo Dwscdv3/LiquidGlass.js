@@ -337,6 +337,12 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_TRACE="1"; $env:GLASS_BENCH_INPUT="cl
 
 [Skia 绑定未就绪的异步管线时会等待](https://github.com/google/skia/blob/9512aca3e71f1f5b9d8148e3936b43e7213d3c91/src/gpu/graphite/dawn/DawnGraphicsPipeline.cpp#L815-L855)。这条提交的时间边界与此吻合。跟踪没有直接记录 `WaitAny` 调用或独占 GPU 执行时间。[二维模糊按采样容量分档](https://github.com/google/skia/blob/9512aca3e71f1f5b9d8148e3936b43e7213d3c91/src/core/SkBlurEngine.cpp#L1496-L1544)，两轴等宽时 5×5 核落在 28 档。CSS 模糊的 σ 还受缩放影响，无法直接从名称推算。
 
+关掉内容失焦后，重型 `Image(0)` 变体消失。分别去掉阴影、磨砂、前镜片或后镜片仍会触发。把高斯模糊拆成横纵两遍也能避开，但在强制 2× 缩放时观察到额外的 1D 编译。最终只让无滚动的滑选菜单在开合时使用 `overflow-y: hidden`。保持相同文字曲线，停稳还原 `auto`。
+
+仅改这一项前后各 12 组，每组展开三次。原来 12 组都在前两次遇到该像素着色器，编译 170～289 ms。调整后未再观察到。直接调用第二次展开的最长呈现间隔中位数，Chrome 从 99.8 降至 33.7 ms，Edge 从 233.0 降至 33.8 ms。第一次展开仍要编译其他管线，最长间隔中位数反而从 249.8、266.6 升至 316.4、316.5 ms。点击组还涉及触点光照和按钮交接。不能用单条着色器的时长推算首次打开加速。
+
+[收焦对照](tools/verify-menu-focus.mjs)在 143、200、216 ms 固定姿态，对照旧滚动样式和去掉模糊的版本。两款浏览器各测 DPR 1、1.5、2、3，变更前后每像素 RGB 最大绝对差的 P99 不超过 2/255，最大 5/255。另确认长菜单能用 End 键滚至末尾。
+
 ### 从按压到菜单收回
 
 [触摸回放基准](tools/benchmark-phone.mjs)打开实机对照页，切换到「直接操作」。从触摸省略号的 `pointerdown` 开始计算，等菜单稳定后按 Escape 收回，连续运行三轮。它包含触发按钮先亮起、抬升和回落的时间。这里使用离线页面和全新浏览器进程。下面列出各阶段最大的动画回调间隔，单位为毫秒。

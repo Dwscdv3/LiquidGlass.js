@@ -2712,6 +2712,15 @@ dialog.lg-photo-view::backdrop {
 .lg-menu-layer[data-lg-slide] .lg-menu:not(.lg-popover) {
   touch-action: none;
 }
+/* Slide selection already requires that the rows fit. A scrollable layer
+   around the zooming text can send Chromium down a costly blur path on
+   first open. Keep clipping and the same focus curve. Restore native
+   overflow at rest, including when content grows without resizing the box. */
+.lg-menu-layer[data-lg-slide]:is([data-state='opening'], [data-state='closing'])
+  .lg-morph-viewport
+  > .lg-menu:not(.lg-popover) {
+  overflow-y: hidden;
+}
 .lg-menu-capsule {
   position: absolute;
   top: 0;
