@@ -37,6 +37,7 @@ const names = [
   'verify-sheets',
   'verify-sheet-vectors',
   'verify-adaptation',
+  'verify-edge-kernel',
   'verify-bar',
   'verify-tab-reference',
   'verify-theme',

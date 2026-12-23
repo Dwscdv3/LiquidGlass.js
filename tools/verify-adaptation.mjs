@@ -109,7 +109,7 @@ async function checkGradients(page, url, key) {
       return {
         top: header.getBoundingClientRect().top - header.parentElement.getBoundingClientRect().top,
         blur: getComputedStyle(veil.lastElementChild).backdropFilter,
-        dim: +getComputedStyle(veil, '::after').opacity,
+        dim: +getComputedStyle(veil, '::after').backgroundImage.match(/rgba\(0, 0, 0, ([\d.]+)\)/)[1],
         fade: veil.offsetHeight - header.offsetHeight,
       };
     });

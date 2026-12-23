@@ -1,4 +1,5 @@
 import { Enhancement, element } from './dom.js';
+import { autoLens } from './backdrop.js';
 import { clamp } from './optics.js';
 import { watchBackdrop } from './adaptation.js';
 import { resolveTheme, watchTheme } from './theme.js';
@@ -57,8 +58,12 @@ export class GlassScrollEdge extends Enhancement {
     this.on(scroll === document.scrollingElement ? window : scroll, 'scroll', invalidate, {
       passive: true,
     });
-    this.on(window, 'resize', invalidate);
-    this.observer = new ResizeObserver(invalidate);
+    const resize = () => {
+      this.syncKernel();
+      invalidate();
+    };
+    this.on(window, 'resize', resize);
+    this.observer = new ResizeObserver(resize);
     this.observer.observe(scroll);
     this.observer.observe(host);
     if (adaptive)
@@ -85,6 +90,16 @@ export class GlassScrollEdge extends Enhancement {
       veil.dataset.style = 'gradient';
       veil.style.removeProperty('opacity');
     }
+    // Stay in the separable range of Chromium's blur engine. Re-evaluate
+    // on zoom/resize, never read layout on a scroll or a gesture frame.
+    if (this.kernel === undefined) {
+      this.kernel = autoLens() === 'svg' && CSS.supports('opacity', 'calc(exp(0) * 1px / 1px)');
+      veil.toggleAttribute('data-lg-kernel', this.kernel);
+      // Zoom can leave either the CSS size or the physical size unchanged.
+      // Keep the host in CSS pixels and observe its overlay in device pixels.
+      if (this.kernel) this.observer.observe(veil, { box: 'device-pixel-content-box' });
+      this.syncKernel();
+    }
     if (blur != null) {
       this.blur = blur;
       veil.style.setProperty('--lg-edge-blur', blur + 'px');
@@ -101,6 +116,11 @@ export class GlassScrollEdge extends Enhancement {
     // Reuse the last scroll sample when a range input changes the effect.
     if (this.progress == null) this.paint();
     else this.render(this.progress);
+  }
+  syncKernel() {
+    if (!this.kernel || this.dead) return;
+    const density = devicePixelRatio * (this.host.currentCSSZoom || 1);
+    this.veil.style.setProperty('--lg-edge-min', Math.SQRT1_2 / density + 'px');
   }
   paint() {
     if (this.dead) return;
@@ -122,6 +142,7 @@ export class GlassScrollEdge extends Enhancement {
     else this.veil.style.opacity = alpha;
   }
   refresh() {
+    this.syncKernel();
     this.paint();
     this.environment?.refresh();
   }

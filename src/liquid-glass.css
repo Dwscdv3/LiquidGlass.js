@@ -2040,8 +2040,18 @@ button.lg-clear.lg-clear-field {
      out of the interior of each blur band. */
   --lg-edge-step: 0.16;
   --lg-edge-stop: 65%;
-  backdrop-filter: blur(calc(var(--lg-edge-blur, 4px) * var(--lg-edge-step) * var(--lg-edge-progress)));
+  --lg-edge-sigma: calc(var(--lg-edge-blur, 4px) * var(--lg-edge-step) * var(--lg-edge-progress));
+  backdrop-filter: blur(var(--lg-edge-sigma));
   mask-image: linear-gradient(var(--lg-edge-direction), black var(--lg-edge-stop), transparent);
+}
+/* Subpixel blurs can compile a separate 2D shader for a single frame.
+   Below 1/sqrt(2) raster px, blend the smallest separable kernel with the
+   original at each band. Approximate the falloff of the first Gaussian
+   neighbour. A quadratic fade leaves a visible haze on fine stripes. */
+.lg-scroll-edge[data-style='gradient'][data-lg-kernel] > span {
+  --lg-edge-ratio: clamp(0.2, var(--lg-edge-sigma) / var(--lg-edge-min), 1);
+  backdrop-filter: blur(max(var(--lg-edge-sigma), var(--lg-edge-min)));
+  opacity: calc(2 / (1 + exp(1 / (var(--lg-edge-ratio) * var(--lg-edge-ratio)) - 1)));
 }
 .lg-scroll-edge[data-style='gradient'][data-side='bottom'] > span {
   top: auto;
@@ -2061,8 +2071,15 @@ button.lg-clear.lg-clear-field {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(var(--lg-edge-direction), black, rgb(0 0 0 / 0.76) 34%, transparent);
-  opacity: calc(var(--lg-edge-progress) * var(--lg-edge-dim, 0.4));
+  /* Put alpha in the stops. A separate opacity can compile a cold blend
+     shader, and promoting this layer can change the text AA behind it. */
+  --lg-edge-shade: calc(var(--lg-edge-progress) * var(--lg-edge-dim, 0.4));
+  background: linear-gradient(
+    var(--lg-edge-direction),
+    rgb(0 0 0 / var(--lg-edge-shade)),
+    rgb(0 0 0 / calc(0.76 * var(--lg-edge-shade))) 34%,
+    transparent
+  );
 }
 .lg-scroll-edge[data-style='hard'] {
   --lg-edge-extra: 0px;
