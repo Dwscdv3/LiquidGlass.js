@@ -358,6 +358,10 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_TRACE="1"; $env:GLASS_BENCH_INPUT="cl
 
 [跟踪脚本](tools/benchmark-first-menu.mjs)从实际进入 `open()` 起计，点击组另测 `pointerdown` 到 `open()`。页面 DPR 2，未强制进程缩放。首个呈现事件可能仍是前一帧。最长间隔取随后相邻的 `Display::FrameDisplayed`，另记回调间隔、JS 绘制和渲染主线程任务。[分析器](tools/menu-trace.mjs)统计与窗口相交的 `CompileShaderFXC`，对并行工作线程取时间并集。按同一进程、同一线程的事件包含关系取管线标签，按同管线中模块编译后的首个 D3D11 着色器创建事件判断阶段。没有足够证据时保留空值。其他后端不一定有 FXC 事件。
 
+交替比较两个版本时加 `GLASS_BENCH_BASE`，使用本地 Git 提交号。面板和菜单脚本在进程启动前将两个版本的 JS、CSS [读入内存](tools/benchmark-source.mjs)，使用相同路由。菜单每次都启动新浏览器，同一轮的第二、三次展开复用该浏览器。设 `GLASS_BENCH_TRACE=display` 只录呈现和页面标记，避免详细 GPU、布局和栅格化跟踪的额外负担。此模式不报告编译次数。
+
+`waitMs` 从按下或直接调用开始，统计直到最后一次呈现的最长等待，计入首个呈现前的时间，保留跨越 `open()` 的间隔。停稳后额外等待的回调没有新呈现时不计入。`waitFXCms` 是这个间隔内 FXC 编译覆盖时间的并集。`inputToRestMs` 到 JS 动画停稳为止，包含自动点击时手动指定的按住时间，不能当成屏幕上最后一帧的时间。
+
 下面是短菜单调整前的中位数。Chrome 159.0.8154.108，Edge 159.0.4402.78，Windows 无头，RTX 4060 Laptop，GraphiteDawnD3D11，时长单位 ms。每种操作独立测三轮，各列单独取中位数。
 
 | 首次展开 | 首个呈现 | 最长呈现间隔 | 此间 FXC 并集 | 主线程最长任务 | 到停稳 |

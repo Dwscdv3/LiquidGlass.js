@@ -1,7 +1,7 @@
 // Complete catalogue behind a modal sheet. Compare only the library, with
 // identical page content, native wheel input and real grip pointer events.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { compareSources } from './benchmark-source.mjs';
 import { browsers } from './browsers.mjs';
 import { serve } from './serve.mjs';
 import {
@@ -19,16 +19,9 @@ const native = process.env.GLASS_BENCH_NATIVE === '1';
 const overlap = process.env.GLASS_BENCH_OVERLAP === '1';
 const profile = process.env.GLASS_BENCH_TRACE === '1';
 const viewport = { width: 1680, height: 1050 };
-assert(!base || /^(HEAD|[0-9a-f]{7,40})$/.test(base));
 assert(Number.isInteger(rounds) && rounds > 0);
 assert(Number.isFinite(deviceScaleFactor) && deviceScaleFactor > 0);
-const sources = new Map();
-if (base) {
-  const git = (...args) => execFileSync('git', args, { windowsHide: true });
-  for (const file of git('ls-tree', '-r', '--name-only', base, 'src').toString().split(/\r?\n/)) {
-    if (/\.(css|js)$/.test(file)) sources.set('/' + file, git('show', base + ':' + file));
-  }
-}
+const compare = compareSources(base);
 const { server, url } = await serve();
 const round = (v) => +v.toFixed(1);
 
@@ -115,14 +108,7 @@ async function run(browser, source) {
   const errors = [];
   p.on('pageerror', (e) => errors.push(e.message));
   try {
-    if (source === base)
-      await p.route(url + '/src/**', (route) => {
-        const path = new URL(route.request().url()).pathname;
-        const body = sources.get(path);
-        return body
-          ? route.fulfill({ body, contentType: path.endsWith('.css') ? 'text/css' : 'text/javascript' })
-          : route.abort();
-      });
+    if (compare) await compare(p, url, source);
     await p.goto(url + '/#components');
     const opener = p.locator('[data-lg-open=sheet-edit]');
     await opener.evaluate(async (el) => {

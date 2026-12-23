@@ -50,6 +50,7 @@ test('menu trace separates presentation from callbacks and merges parallel shade
   ];
   const row = summarizeMenuTrace(events, 'cold');
   assert.deepEqual([row.firstMs, row.gapMs, row.rAFms, row.drawMs], [20, 60, 52, 2]);
+  assert.deepEqual([row.inputToRestMs, row.waitMs, row.waitFXCms], [71, 60, 43]);
   assert.deepEqual([row.mainMs, row.gpuMs, row.flushMs, row.renderMs], [12, 66, 63, null]);
   assert.deepEqual([row.fxc, row.firstFXCms, row.gapFXCms], [4, 16, 43]);
   assert.deepEqual(row.intervals.displayGap, [20, 80]);
@@ -58,6 +59,12 @@ test('menu trace separates presentation from callbacks and merges parallel shade
   assert.equal(row.intervals.raster.overlapMs, 42);
   assert.equal(row.intervals.longSubmissions.length, 1);
   assert.equal(row.intervals.longestCompile.stage, null);
+  const light = summarizeMenuTrace(events, 'cold', { timing: true });
+  assert.equal(light.waitMs, row.waitMs);
+  assert.deepEqual(light.intervals.displayGap, row.intervals.displayGap);
+  assert(!('fxc' in light) && !('compiles' in light.intervals));
+  const idle = events.map((e) => (e.name === 'cold-end' ? mark('cold-end', 400) : e));
+  assert.equal(summarizeMenuTrace(idle, 'cold').waitMs, 60);
   const init = (tid, label) => ({
     ...task('CreatePipelineAsyncEvent::InitializeImpl', 145, 53, tid),
     args: { label },
@@ -89,6 +96,8 @@ test('menu trace separates presentation from callbacks and merges parallel shade
     'cold'
   );
   assert.deepEqual([click.pressMs, click.pressFXCms, click.fxc, click.firstFXCms], [40, 20, 4, 16]);
+  assert.deepEqual([click.inputToRestMs, click.waitMs, click.waitFXCms], [111, 60, 36]);
+  assert.deepEqual(click.intervals.inputGap, [-40, 20]);
   assert.throws(
     () =>
       summarizeMenuTrace(

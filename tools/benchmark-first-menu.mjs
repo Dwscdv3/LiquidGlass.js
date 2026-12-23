@@ -1,33 +1,44 @@
 // Isolate font loading, layout and compositor work on the first interaction.
 // Every observation uses a fresh browser process and local assets. With
 // GLASS_BENCH_TRACE=1 keep the same menu for two additional open cycles.
+// Use "display" for the same test without GPU or DevTools instrumentation.
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
+import { compareSources } from './benchmark-source.mjs';
 import { startTrace, finishTrace } from './compositor-trace.mjs';
 import { summarizeMenuTrace } from './menu-trace.mjs';
 import { gzipSync } from 'node:zlib';
 import { mkdir, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
-const { server, url } = await serve();
 await mkdir('.test-output', { recursive: true });
 const title = '复制收藏另存为删除';
-const profile = process.env.GLASS_BENCH_TRACE === '1';
+const timing = process.env.GLASS_BENCH_TRACE === 'display';
+const profile = timing || process.env.GLASS_BENCH_TRACE === '1';
 const click = profile && process.env.GLASS_BENCH_INPUT === 'click';
-const skia = profile && process.env.GLASS_BENCH_SKIA === '1';
+const skia = profile && !timing && process.env.GLASS_BENCH_SKIA === '1';
 const native = process.env.GLASS_BENCH_NATIVE === '1';
 const deviceScaleFactor = Number(process.env.GLASS_BENCH_DPR ?? 2);
 assert(Number.isFinite(deviceScaleFactor) && deviceScaleFactor > 0);
-const variants = profile ? ['default'] : ['default', 'system', 'preloaded', 'full'];
+const base = process.env.GLASS_BENCH_BASE;
+assert(!base || profile, 'GLASS_BENCH_BASE requires GLASS_BENCH_TRACE=1 or display');
+const compare = compareSources(base);
+const variants = compare
+  ? [base, 'working']
+  : profile
+    ? ['default']
+    : ['default', 'system', 'preloaded', 'full'];
 const rounds = Number(process.env.GLASS_BENCH_RUNS ?? 3);
 assert(Number.isInteger(rounds) && rounds > 0);
 const suffix =
   process.env.GLASS_BENCH_NAME?.replace(/[^a-z0-9-]/g, '') ||
-  (click ? 'click' : profile ? 'profile' : 'current');
+  (timing ? 'display-' : '') + (click ? 'click' : profile ? 'profile' : 'current');
+const { server, url } = await serve();
 async function measure(browser, variant, file) {
   const p = await browser.newPage({ viewport: { width: 412, height: 812 }, deviceScaleFactor });
   try {
     const errors = [];
+    if (compare) await compare(p, url, variant);
     p.on('pageerror', (e) => errors.push(e.message));
     await p.goto(url + '/test/blank.html');
     await p.addStyleTag({ url: url + '/src/liquid-glass.css' });
@@ -40,7 +51,7 @@ async function measure(browser, variant, file) {
     const cdp = profile && (await p.context().newCDPSession(p));
     if (click)
       await p.exposeFunction('pressMenuSource', () => p.locator('#source').click({ delay: 62 }));
-    if (profile) await startTrace(cdp, { raster: true, timeline: true, skia });
+    if (profile) await startTrace(cdp, { raster: !timing, timeline: !timing, skia });
     const result = await p.evaluate(
       async ({ variant, title, profile, click }) => {
         const { GlassMenu } = await import('/src/liquid-glass.js');
@@ -160,13 +171,15 @@ async function measure(browser, variant, file) {
       const { gpu } = await (await browser.newBrowserCDPSession()).send('SystemInfo.getInfo');
       return {
         file,
+        source: compare ? variant : 'working',
         input: click ? 'click' : 'open',
+        trace: timing ? 'display' : 'full',
         skia,
         deviceScaleFactor,
         native,
         device: gpu.devices[0].deviceString,
         backend: gpu.auxAttributes.skiaBackendType,
-        passes: result.map((pass) => summarizeMenuTrace(traceEvents, pass)),
+        passes: result.map((pass) => summarizeMenuTrace(traceEvents, pass, { timing })),
       };
     }
     return result;
@@ -186,7 +199,14 @@ try {
           const row = await measure(
             browser,
             v,
-            '.test-output/' + key + '-menu-' + suffix + '-' + (r + 1) + '.json.gz'
+            '.test-output/' +
+              key +
+              '-menu-' +
+              suffix +
+              (compare ? '-' + v : '') +
+              '-' +
+              (r + 1) +
+              '.json.gz'
           );
           runs.push(row);
           if (profile) {

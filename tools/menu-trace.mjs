@@ -14,7 +14,7 @@ function longestGap(times) {
 
 // Trace timestamps and task durations are in microseconds. GPU-process CPU
 // time (tdur) is optional and is not the execution time of GPU commands.
-export function summarizeMenuTrace(events, pass) {
+export function summarizeMenuTrace(events, pass, { timing = false } = {}) {
   const mark = (name) => {
     const e = events.find((e) => e.name === pass + '-' + name);
     assert(e, 'Missing ' + pass + '-' + name);
@@ -27,11 +27,40 @@ export function summarizeMenuTrace(events, pass) {
   const offset = (t) => ms(t - start);
   const displays = frameTimes(events, 'Display::FrameDisplayed', start, end);
   const [a, b] = longestGap(displays);
+  // A cold press can block the display before open(), or a single
+  // compile can straddle it. Retain the longest silence from input too.
+  const input = down ?? start;
+  // The last five rAF callbacks allow presentation to catch up. The
+  // display can then be idle by design, so don't count that tail as jank.
+  const [gapStart, gapEnd] = longestGap([
+    input,
+    ...(down == null ? displays : frameTimes(events, 'Display::FrameDisplayed', down, end)),
+  ]);
   const raf = [start, ...frameTimes(events, 'glass-callback', start, rest)];
   const [c, d] = longestGap(raf);
   const draws = frameTimes(events, 'glass-draw-begin', start, rest);
   const ends = frameTimes(events, 'glass-draw-end', start, rest);
   assert(draws.length && ends.length === draws.length, 'Missing draw marks');
+  const stats = {
+    pass,
+    ...(down != null && { pressMs: ms(start - down) }),
+    setupMs: offset(mark('setup').ts),
+    restMs: offset(rest),
+    inputToRestMs: ms(rest - input),
+    waitMs: ms(gapEnd - gapStart),
+    firstMs: offset(displays[0]),
+    gapMs: ms(b - a),
+    rAFms: ms(d - c),
+    drawMs: ms(Math.max(...draws.map((v, i) => ends[i] - v))),
+  };
+  const intervals = {
+    presented: displays.map(offset),
+    callbacks: raf.map(offset),
+    displayGap: [offset(a), offset(b)],
+    inputGap: [offset(gapStart), offset(gapEnd)],
+    callbackGap: [offset(c), offset(d)],
+  };
+  if (timing) return { ...stats, intervals };
   const threads = new Map(
     events.filter((e) => e.name === 'thread_name').map((e) => [e.pid + '/' + e.tid, e.args.name])
   );
@@ -40,7 +69,7 @@ export function summarizeMenuTrace(events, pass) {
   const tasks = events.filter(
     (e) => e.ph === 'X' && Number.isFinite(e.dur) && e.ts < end && e.ts + e.dur > start
   );
-  const shader = shaderCompiles(events, down ?? start, end);
+  const shader = shaderCompiles(events, input, end);
   const overlap = (e) => Math.max(0, Math.min(b, e.ts + e.dur) - Math.max(a, e.ts));
   const detail = (e) => ({
     name: e.name,
@@ -83,14 +112,9 @@ export function summarizeMenuTrace(events, pass) {
   // A long submit may start before open. Keep both boundaries. The trace
   // won't identify a dependency between a worker and a particular submit.
   return {
-    pass,
-    ...(down != null && { pressMs: ms(start - down), pressFXCms: coveredMs(shader, down, start) }),
-    setupMs: offset(mark('setup').ts),
-    restMs: offset(rest),
-    firstMs: offset(displays[0]),
-    gapMs: ms(b - a),
-    rAFms: ms(d - c),
-    drawMs: ms(Math.max(...draws.map((v, i) => ends[i] - v))),
+    ...stats,
+    ...(down != null && { pressFXCms: coveredMs(shader, down, start) }),
+    waitFXCms: coveredMs(shader, gapStart, gapEnd),
     mainMs: main?.wallMs ?? null,
     gpuMs: gpu?.wallMs ?? null,
     flushMs: raster?.wallMs ?? null,
@@ -99,10 +123,7 @@ export function summarizeMenuTrace(events, pass) {
     firstFXCms: coveredMs(shader, start, displays[0]),
     gapFXCms: coveredMs(shader, a, b),
     intervals: {
-      presented: displays.map(offset),
-      callbacks: raf.map(offset),
-      displayGap: [offset(a), offset(b)],
-      callbackGap: [offset(c), offset(d)],
+      ...intervals,
       main,
       gpu,
       raster,
