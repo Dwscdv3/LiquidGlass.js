@@ -600,6 +600,66 @@
   translate: var(--lg-caret-x, none);
   user-select: text;
 }
+/* A focused editor and the overlay share an anchor. The empty overlay is
+   out of flow and cannot intercept drags, change selection or receive focus. */
+.lg-caret-layer {
+  display: none;
+  position: absolute;
+  position-anchor: --lg-editor;
+  left: anchor(left);
+  top: anchor(top);
+  width: anchor-size(width);
+  height: anchor-size(height);
+  pointer-events: none;
+  user-select: none;
+  overflow: clip;
+  /* At column zero, keep both rounded ends and the outer half of the stem. */
+  overflow-clip-margin: 4px;
+  contain: strict;
+  z-index: 1;
+}
+@media (forced-colors: none) {
+  :where(input:not([data-lg-clear-anchor]), textarea):read-write:focus:has(+ .lg-caret-layer) {
+    anchor-name: --lg-editor;
+  }
+  :is(input:not([type='password']), textarea):read-write:focus:has(+ .lg-caret-layer:not([hidden])) {
+    caret-color: transparent;
+  }
+  :is(input:not([type='password']), textarea):read-write:focus + .lg-caret-layer:not([hidden]) {
+    display: block;
+  }
+}
+.lg-tab-search .lg-caret-layer {
+  opacity: var(--lg-lookup);
+}
+.lg-caret {
+  position: absolute;
+  --lg-stem: var(--lg-caret-width, round(nearest, 2px * var(--lg-scale, var(--lg-base-scale)), 1px));
+  width: var(--lg-stem);
+  /* Extend the measured text rectangle equally at both ends. A circular
+     cap on a 2–3 px stem otherwise loses its curve to a single pixel row. */
+  box-sizing: content-box;
+  padding-block: 1px;
+  translate: -50% -50%;
+  border-radius: 50% / max(2px, var(--lg-stem) * 0.8);
+  background: var(--lg-caret-color, light-dark(#006aee, #3595ff));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lg-caret {
+    animation: lg-caret-blink 1.08s ease-in-out infinite;
+  }
+}
+@keyframes lg-caret-blink {
+  0%,
+  39%,
+  100% {
+    opacity: 1;
+  }
+  52%,
+  86% {
+    opacity: 0;
+  }
+}
 .lg-search > .lg-search-content {
   padding: calc(7px * var(--lg-scale, var(--lg-base-scale)))
     calc(12px * var(--lg-scale, var(--lg-base-scale)));
@@ -642,16 +702,66 @@
   border: 0;
   box-shadow: none;
 }
-.lg-search input::-webkit-search-cancel-button {
+button.lg-clear[hidden],
+.lg-search-content > input::-webkit-search-cancel-button,
+input[data-lg-clear-anchor]::-webkit-search-cancel-button {
   display: none;
 }
-.lg-search button.lg-clear {
-  width: calc(19px * var(--lg-scale, var(--lg-base-scale)));
-  height: calc(19px * var(--lg-scale, var(--lg-base-scale)));
+/* Keep the tap target larger than the visible disc. The optical centre
+   sits one cap radius from the end of a standard search field. */
+button.lg-clear:not([hidden]) {
+  --lg-clear-unit: calc(1px * var(--lg-scale, var(--lg-base-scale)));
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: calc(30 * var(--lg-clear-unit));
+  height: calc(30 * var(--lg-clear-unit));
+  border: 0;
   border-radius: 50%;
-  color: white;
-  background: #92939c;
   padding: 0;
+  background: transparent;
+  color: light-dark(#8e8e93, #99999f);
+  box-shadow: none;
+  cursor: pointer;
+  transition: color 120ms ease-out;
+}
+button.lg-clear svg {
+  display: block;
+  width: round(nearest, 17 * var(--lg-clear-unit), 1px);
+  height: auto;
+  fill: currentColor;
+  stroke: none;
+  pointer-events: none;
+}
+button.lg-clear:enabled:active {
+  color: light-dark(#68686d, #76767b);
+  transition: none;
+}
+button.lg-clear:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+@media (forced-colors: active) {
+  button.lg-clear:not([hidden]) {
+    color: ButtonText;
+  }
+}
+.lg-search .lg-clear {
+  margin-block: calc(-5 * var(--lg-clear-unit));
+  margin-inline: calc(-6 * var(--lg-clear-unit)) calc(-5 * var(--lg-clear-unit));
+}
+input[data-lg-clear-anchor] {
+  anchor-name: attr(data-lg-clear-anchor type(<custom-ident>));
+}
+input[data-lg-clear-anchor]:read-write {
+  padding-inline-end: calc(36px * var(--lg-scale, var(--lg-base-scale)));
+}
+button.lg-clear.lg-clear-field {
+  position: absolute;
+  top: anchor(center);
+  inset-inline-end: anchor(self-end);
+  translate: 0 -50%;
+  margin-inline-end: calc(5 * var(--lg-clear-unit));
 }
 .lg-search .lg-token {
   border-radius: calc(9px * var(--lg-scale, var(--lg-base-scale)));
@@ -934,7 +1044,7 @@
 .lg-overlay[data-kind='actions'] .lg-actions {
   flex-direction: column;
 }
-.lg-overlay button:not(.lg-grip, .lg-control *, .lg-segment *, .lg-menu-layer *, .lg-button),
+.lg-overlay button:not(.lg-grip, .lg-control *, .lg-segment *, .lg-menu-layer *, .lg-button, .lg-clear),
 .lg-ui .lg-action {
   display: inline-flex;
   align-items: center;
@@ -1630,14 +1740,14 @@
   background: var(--lg-fill, #84849330) !important;
 }
 .lg-tab-bar > .lg-tabs[data-lg-rail] svg,
-.lg-tab-bar > .lg-tab-search svg,
+.lg-tab-bar > .lg-tab-search .lg-tab-find svg,
 .lg-tab-bar > .lg-tab-exit svg {
   flex: none;
   display: block;
   width: calc(24px * var(--lg-unit));
   height: calc(24px * var(--lg-unit));
 }
-.lg-tab-bar > .lg-tab-search svg,
+.lg-tab-bar > .lg-tab-search .lg-tab-find svg,
 .lg-tab-bar > .lg-tab-exit svg {
   stroke: currentColor;
   fill: none;
@@ -1661,6 +1771,17 @@
   height: 100%;
   opacity: var(--lg-lookup);
   margin-inline-end: calc(16px * var(--lg-unit) * var(--lg-lookup));
+}
+.lg-tab-search:has(.lg-clear:not([hidden])) input {
+  margin-inline-end: 0;
+}
+.lg-tab-bar .lg-tab-search .lg-clear:not([hidden]) {
+  opacity: var(--lg-lookup);
+  width: calc(30px * var(--lg-unit) * var(--lg-lookup));
+  margin-inline-end: calc(10px * var(--lg-unit) * var(--lg-lookup));
+}
+.lg-tab-bar .lg-tab-search .lg-clear svg {
+  width: calc(17px * var(--lg-unit) * var(--lg-lookup));
 }
 .lg-tab-bar .lg-tab-search:has(input:focus) .lg-tab-find svg {
   stroke-width: 2.6;
