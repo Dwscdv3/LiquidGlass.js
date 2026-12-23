@@ -595,6 +595,12 @@ Chrome 和 Edge 的实验对照只给该次测试的独立进程传入 `--enable
 
 以上为含完整跟踪的冷进程结果，普通启动不强制加载等待。计时窗口内仍可能有较短的 `HardwareImage` 变体或其他编译。没有测量用户从打开网站到完成任务的总耗时。
 
+在 `0c543bd` 上用相同配置复测，每组仍为三个进程。Chrome 首击最长呈现间隔中位数从 400.0 降到 66.6 ms，Edge 从 383.2 降到 67.2 ms。与该间隔重叠的 FXC 并集分别从 338.3 降到 42.0、327.1 降到 43.1 ms。描边顶点编译仍由 6/6 降至 0/6。两种表面一起预热花了 2833、2883 ms。
+
+另用深色页和 `GLASS_BENCH_TRACE=display`，去掉固定预算，每组也启动三个新进程。Chrome 等待和预热两组分别在 166、3008 ms 请求撤下加载层，首击最长间隔分别为 394、117 ms。Edge 分别为 575、3199 ms，首击最长间隔为 967、100 ms。预热缩短了页面可操作后的停顿，若没有其他资源可并行加载，单独等待它完成可能让用户等得更久。此轮没有采集着色器事件。
+
+回到 412 × 812 浅色单菜单，沿用 5500 ms 预算，三种配置各三个进程。Chrome 等时等待、浏览器预编译、网页预热三组的首击最长间隔中位数依次为 297、331、50 ms，Edge 为 346、329、50 ms。两轮对照都没有显示出通用预编译的稳定收益。个别预热进程仍有下文的长帧。
+
 在新的 PowerShell 会话中运行。去掉 `GLASS_BENCH_PRECOMPILE` 只比较网页预热与等时等待。将 `GLASS_BENCH_WARM_MS` 设为 0 可去掉额外的等候预算，`GLASS_BENCH_ABORT_MS` 可在指定毫秒后请求取消。改变主题时给 `GLASS_BENCH_THEME` 传 `dark` 或 `light`，每个配置用不同的 `GLASS_BENCH_NAME`。
 
 ```powershell
@@ -617,6 +623,20 @@ $env:GLASS_BENCH_NAME='catalogicon'
 node tools/benchmark-first-menu.mjs chrome edge
 node tools/report-first-menu.mjs --stage=vertex --shader=TessellateStrokesRenderStep .test-output/chrome-first-menu-catalogicon.json .test-output/edge-first-menu-catalogicon.json
 ```
+
+#### 复查没有编译的长帧
+
+用[离线汇总](tools/report-first-menu.mjs)的 `--gap=cold` 直接读原始 `.json.gz`。默认从按下或直接调用 `open()` 起算，加入 `--presented` 只比较展开后两次实际呈现之间的间隔，时间原点也改为 `open()`。后者能单独看上文 400.26 ms 的慢帧，最大一项为 368.50 ms 的像素编译。省略这个选项时，同一次打开从调用到首次呈现已有 665.76 ms。
+
+```powershell
+node tools/report-first-menu.mjs --gap=cold .test-output/chrome-menu-catalogicon-prewarm-1.json.gz
+node tools/report-first-menu.mjs --gap=second --presented .test-output/chrome-menu-catalogicon-prewarm-1.json.gz
+```
+
+复查了不同时期的 34 个完整预热进程，共 102 次展开。六次最长呈现间隔超过 100 ms，四次有过半时间与 FXC 重叠。余下两次都没有 FXC。此处将不同版本和测试页放在一起排查异常，不能据此估计发生概率。
+
+- 完整组件页 Chrome 首击的一次 283.33 ms 间隔内，Viz 在第 219 帧的 `DrawRenderPass` 用了 259.78 ms，线程 CPU 2.57 ms。同时 GPU 主线程创建 512 × 384 的共享图像用了 238.38 ms，线程 CPU 2.04 ms。沿同步令牌 9177 和 `raster_id=244` 追到下一帧的光栅瓦片。第 220 帧到 615.57 ms 才提交，晚于第 219 帧完成绘制。仅凭重叠无法断言是这次分配阻塞了当前帧。
+- 单菜单 Chrome 首击有一次 783.32 ms 的间隔。首次布局耗时 749.62 ms，线程 CPU 15.14 ms。从布局开始到 `BeginRemoteFontLoad` 已经过了 732.99 ms，后续字体下载无法解释这段等待。同组另两个进程的对应布局为 11.76、8.91 ms。未定位这次等待的具体原因。
 
 ### 从按压到菜单收回
 

@@ -12,6 +12,62 @@ function longestGap(times) {
   return [a, b];
 }
 
+// Measure from input even if a compile straddles open(). The last five
+// callbacks allow presentation to catch up. After the last presentation
+// the display can be idle by design, so don't count the trailing silence.
+function inputGap(events, input, end) {
+  return longestGap([input, ...frameTimes(events, 'Display::FrameDisplayed', input, end)]);
+}
+
+// Inspect raw traces offline. Report the largest overlap for each task
+// name and thread, including work that began before the press. Nested and
+// concurrent tasks are observations, never additive causes of the wait.
+export function inspectMenuGap(events, pass, { presented = false } = {}) {
+  const mark = (name) => events.find((e) => e.name === pass + '-' + name)?.ts;
+  const origin = !presented && mark('down') != null ? 'down' : 'open';
+  const input = mark(origin);
+  const end = mark('end');
+  assert(input < end, 'Missing or inverted ' + pass + ' marks');
+  const [a, b] = presented
+    ? longestGap(frameTimes(events, 'Display::FrameDisplayed', input, end))
+    : inputGap(events, input, end);
+  const overlapMs = (e) => Math.min(b, e.ts + e.dur) - Math.max(a, e.ts);
+  const threads = new Map();
+  const peaks = new Map();
+  let dawn = false;
+  for (const e of events) {
+    if (e.cat?.includes('gpu.dawn')) dawn = true;
+    if (e.name === 'thread_name') threads.set(e.pid + '/' + e.tid, e.args.name);
+    if (e.ph !== 'X' || !Number.isFinite(e.dur)) continue;
+    const overlap = overlapMs(e);
+    if (overlap < 8000) continue;
+    const id = e.pid + '/' + e.tid;
+    const key = id + '/' + e.name;
+    if (!peaks.has(key) || overlap > peaks.get(key).overlap) peaks.set(key, { e, id, overlap });
+  }
+  const tasks = [...peaks.values()]
+    .sort((x, y) => y.overlap - x.overlap)
+    .map(({ e, id, overlap }) => ({
+      thread: threads.get(id) ?? id,
+      startMs: ms(e.ts - input),
+      wallMs: ms(e.dur),
+      cpuMs: Number.isFinite(e.tdur) ? ms(e.tdur) : null,
+      overlapMs: ms(overlap),
+      name: e.name,
+    }));
+  const shaders = shaderCompiles(events, a, b);
+  const peak = shaders.reduce((best, e) => (!best || overlapMs(e) > overlapMs(best) ? e : best), null);
+  return {
+    origin: pass + '-' + origin,
+    startMs: ms(a - input),
+    endMs: ms(b - input),
+    waitMs: ms(b - a),
+    waitFXCms: dawn || peak ? coveredMs(shaders, a, b) : null,
+    peakFXC: peak && { stage: peak.stage, label: peak.label, overlapMs: ms(overlapMs(peak)) },
+    tasks,
+  };
+}
+
 function median(rows, key) {
   const values = rows.map((p) => p[key]).sort((a, b) => a - b);
   if (!values.every(Number.isFinite)) return null;
@@ -130,15 +186,8 @@ export function summarizeMenuTrace(events, pass, { timing = false } = {}) {
   const offset = (t) => ms(t - start);
   const displays = frameTimes(events, 'Display::FrameDisplayed', start, end);
   const [a, b] = longestGap(displays);
-  // A cold press can block the display before open(), or a single
-  // compile can straddle it. Retain the longest silence from input too.
   const input = down ?? start;
-  // The last five rAF callbacks allow presentation to catch up. The
-  // display can then be idle by design, so don't count that tail as jank.
-  const [gapStart, gapEnd] = longestGap([
-    input,
-    ...(down == null ? displays : frameTimes(events, 'Display::FrameDisplayed', down, end)),
-  ]);
+  const [gapStart, gapEnd] = inputGap(events, input, end);
   const raf = [start, ...frameTimes(events, 'glass-callback', start, rest)];
   const [c, d] = longestGap(raf);
   const draws = frameTimes(events, 'glass-draw-begin', start, rest);

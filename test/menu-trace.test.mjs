@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { summarizeMenuTrace, summarizeMenuRuns } from '../tools/menu-trace.mjs';
+import { inspectMenuGap, summarizeMenuTrace, summarizeMenuRuns } from '../tools/menu-trace.mjs';
 import { displayWindow, finishTrace, summarizeLoadingTrace } from '../tools/compositor-trace.mjs';
 
 test('archived compositor traces keep the original metadata and all stream chunks', async (t) => {
@@ -99,6 +99,45 @@ test('loading traces split asynchronous compiler work at dispatch and clip concu
     102
   );
   assert.throws(() => summarizeLoadingTrace(events.slice(1)), /loading marks/);
+});
+
+test('a raw menu wait distinguishes missing clocks and tracing from simultaneous thread stalls', () => {
+  const mark = (name, t) => ({ name, ph: 'I', ts: t * 1000 });
+  const task = (name, t, d, pid = 1) => ({
+    ...mark(name, t),
+    ph: 'X',
+    dur: d * 1000,
+    pid,
+    tid: 1,
+  });
+  const events = [
+    mark('cold-down', 20),
+    mark('cold-open', 46),
+    mark('Display::FrameDisplayed', 80),
+    mark('Display::FrameDisplayed', 100),
+    mark('cold-end', 300),
+    task('Draw', 29, 8),
+    { ...task('Draw', 40, 50), tdur: 2800 },
+    task('Draw', 36, 36, 2),
+    task('Too short', 5, 22),
+    task('Outside', 80, 80),
+    { name: 'thread_name', args: { name: 'Viz' }, pid: 1, tid: 1 },
+  ];
+  const gap = inspectMenuGap(events, 'cold');
+  assert.deepEqual([gap.startMs, gap.endMs, gap.waitMs, gap.waitFXCms], [0, 60, 60, null]);
+  const between = inspectMenuGap(events, 'cold', { presented: true });
+  assert.deepEqual([between.origin, between.startMs, between.waitMs], ['cold-open', 34, 20]);
+  assert.deepEqual(gap.tasks, [
+    { thread: 'Viz', name: 'Draw', startMs: 20, wallMs: 50, cpuMs: 2.8, overlapMs: 40 },
+    { thread: '2/1', name: 'Draw', startMs: 16, wallMs: 36, cpuMs: null, overlapMs: 36 },
+  ]);
+  const dawn = [...events, { ...task('CompileShaderFXC', 85, 10), cat: 'gpu.dawn' }];
+  assert.equal(inspectMenuGap(dawn, 'cold').waitFXCms, 0);
+  dawn.push(task('CompileShaderFXC', 10, 46), task('CompileShaderFXC', 42, 24, 2));
+  assert.equal(inspectMenuGap(dawn, 'cold').waitFXCms, 46);
+  assert.equal(inspectMenuGap(dawn, 'cold').peakFXC.overlapMs, 36);
+  assert.equal(inspectMenuGap(dawn.slice(1), 'cold').waitMs, 34);
+  assert.throws(() => inspectMenuGap(events, 'third'), /third marks/);
 });
 
 test('first-menu summaries separate versions, preserve missing clocks and count shader hits by process', () => {
