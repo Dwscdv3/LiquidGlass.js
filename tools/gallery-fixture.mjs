@@ -86,16 +86,57 @@ export function galleryFixture(narrow = false, art = landscape, book) {
       bookmark_tags: ['远行', '9/10'],
     });
   }
+  function pageCounts(list) {
+    let total = 0,
+      done = 0,
+      firstMissing = 0;
+    for (const item of list) {
+      const novel = item.type === 'novel';
+      const pages = novel ? 1 : item.pages;
+      total += pages;
+      done += novel ? Number(!!item.localNovel) : Math.min(pages, item.localPages.length);
+      if (novel ? !item.localNovel : !item.localPages.includes(0)) firstMissing++;
+    }
+    const pages = { total, done, missing: total - done };
+    return { ...pages, pages, works: list.length, firstMissing };
+  }
+  // Scope totals and gallery results describe the same unpaginated selection.
+  // Only the small set of filters offered by the demo is modelled here.
+  function matching(q) {
+    const sources = q.get('sources')?.split(',');
+    const types = q.get('types')?.split(',');
+    const ratings = q.get('r')?.match(/\d+\/10/g);
+    const special = q.get('special') || '';
+    const query = (q.get('q') || '').trim();
+    const tags = [...query.matchAll(/(?:^|\s)tag:(?:"([^"]+)"|(\S+))/g)].map((m) => m[1] || m[2]);
+    const tag = q.get('tag');
+    const id = q.get('author_id') || q.get('author');
+    const followed = q.get('follow') === 'yes' || query === 'follow:yes';
+    return items.filter((r) => {
+      if (sources?.[0] && !sources.includes(r.source)) return false;
+      if (types?.[0] && !types.includes(r.type)) return false;
+      if (id && id !== r.author_id) return false;
+      if (followed && !authors.some((a) => a.author_id === r.author_id && a.followed)) return false;
+      if (ratings && !ratings.some((score) => r.bookmark_tags.includes(score))) return false;
+      if (special.includes('is:unrated') && r.bookmark_tags.some((t) => /^\d+\/10$/.test(t)))
+        return false;
+      if (special.includes('is:untagged') && r.bookmark_tags.some((t) => !/^\d+\/10$/.test(t)))
+        return false;
+      if (tag && !r.bookmark_tags.includes(tag) && !r.tags.includes(tag)) return false;
+      if (tags.some((t) => !r.bookmark_tags.includes(t) && !r.tags.includes(t))) return false;
+      if (query && !query.includes(':')) {
+        return [r.title, r.author, ...r.tags, ...r.bookmark_tags].join(' ').includes(query);
+      }
+      return true;
+    });
+  }
   const sources = ['illustPublic', 'illustPrivate', 'novelPublic', 'novelPrivate'].map((key, i) => {
-    const count = items.filter((r) => r.source === key).length;
+    const list = items.filter((r) => r.source === key);
     return {
       key,
-      count,
+      count: list.length,
       label: ['公开插画', '私密插画', '公开小说', '私密小说'][i],
-      total: count,
-      done: count,
-      missing: 0,
-      pages: { total: count, done: count, missing: 0 },
+      ...pageCounts(list),
     };
   });
   const queue = {
@@ -108,6 +149,7 @@ export function galleryFixture(narrow = false, art = landscape, book) {
     waiting: [],
     ghosts: [],
     paused: false,
+    encode: { running: false, failed: 0, done: 0 },
   };
   const settings = {
     leftOpen: !narrow,
@@ -123,7 +165,7 @@ export function galleryFixture(narrow = false, art = landscape, book) {
     filterSources: ['public'],
     filterTypes: ['illust'],
   };
-  const stats = { sources, queue, artists: { followed: 10 }, pool: null };
+  const stats = { sources, queue, encode: queue.encode, artists: { followed: 10 }, pool: null };
   const accounts = [
     { uid: '1001', name: '晴日' },
     { uid: '1002', name: '夜航' },
@@ -157,38 +199,55 @@ export function galleryFixture(narrow = false, art = landscape, book) {
       case 'queue':
         return queue;
       case 'artist-fetch/status':
-        return { fetch: { running: false } };
-      case 'tags':
-        return { tags, groups: [] };
-      case 'authors':
-        return { authors };
+        return { fetch: { running: false }, auto: { paused: false, due: 3 } };
+      case 'tags': {
+        const list = matching(q);
+        const ratings = {};
+        for (const r of list) {
+          const rating = r.bookmark_tags.find((t) => /^\d+\/10$/.test(t))?.split('/')[0];
+          if (rating) ratings[rating] = (ratings[rating] || 0) + 1;
+        }
+        return {
+          tags: tags
+            .map(({ tag }) => {
+              const own = list.filter((r) => r.bookmark_tags.includes(tag)).length;
+              const count = q.has('include')
+                ? list.filter((r) => r.tags.includes(tag) || r.bookmark_tags.includes(tag)).length
+                : own;
+              return { tag, own, count };
+            })
+            .filter((t) => t.count),
+          groups: [],
+          special: { unrated: 0, untagged: 0, ratings },
+        };
+      }
+      case 'authors': {
+        if (!q.has('sources') && !q.has('followed')) return { authors };
+        const selected = matching(q);
+        const followed = q.get('followed') === '1';
+        // The row shows the current scope. Its tooltip describes the
+        // whole library. A followed author can have no works in scope.
+        const rows = [];
+        for (const author of authors) {
+          if (followed && !author.followed) continue;
+          const owns = (item) => item.author_id === author.author_id;
+          const count = selected.filter(owns).length;
+          if (count || followed) rows.push({ ...author, count, works: items.filter(owns).length });
+        }
+        rows.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+        return { authors: rows, total: rows.length };
+      }
       case 'thumb-config':
         return { version: 1 };
       case 'tag-usage':
         return { usage: {} };
       case 'pagescope':
-        return {
-          pages: { total: items.length, missing: 0, done: items.length },
-          total: items.length,
-          done: items.length,
-          missing: 0,
-          firstMissing: 0,
-        };
+        return pageCounts(matching(q));
       case 'records': {
         const offset = Number(q.get('offset') || 0),
           limit = Number(q.get('limit') || 160);
-        let list = items.filter(
-          (r) =>
-            (!q.get('sources') || q.get('sources').includes(r.source)) &&
-            (!q.get('author') || q.get('author') === r.author_id) &&
-            (!q.get('types') || q.get('types').includes(r.type))
-        );
-        if (q.get('sort') === 'asc') list = list.reverse();
-        const query = (q.get('q') || '').trim();
-        if (query && !query.includes(':'))
-          list = list.filter((r) =>
-            [r.title, r.author, ...r.tags, ...r.bookmark_tags].join(' ').includes(query)
-          );
+        const list = matching(q);
+        if (q.get('sort') === 'asc') list.reverse();
         return { total: list.length, items: list.slice(offset, offset + limit) };
       }
       default:

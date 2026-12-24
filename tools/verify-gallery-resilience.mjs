@@ -101,6 +101,56 @@ for (const channel of channels) {
         }
       });
     await check('storage denied (classic)', blocked, classic, true);
+    for (const off of [false, true]) {
+      await check(
+        'sidebar failed scope, delayed search and retry ' + (off ? 'classic' : 'glass'),
+        () => {},
+        async (page) => {
+          const list = page.locator('#sideList');
+          const query = page.locator('#sideQuery');
+          const retry = list.getByRole('button', { name: '重试' });
+          const failOnce = (url) =>
+            page.route(
+              url,
+              (route) =>
+                route.fulfill({
+                  status: 503,
+                  json: { error: '模拟侧栏离线' },
+                }),
+              { times: 1 }
+            );
+          await list.locator('[data-author]').first().waitFor();
+          await failOnce('**/api/authors?*');
+          await query.fill('远野');
+          await page.locator('#scopeBar .sc-follow').click();
+          await list.getByText(/模拟侧栏离线/).waitFor();
+          await query.fill('白川');
+          // Let the 150 ms debounced local filter run after the failure.
+          await page.waitForTimeout(240);
+          assert.equal(await list.locator('[data-author]').count(), 0);
+          const reload = page.waitForRequest(/\/api\/authors\?/);
+          await retry.focus();
+          await page.keyboard.press('Enter');
+          assert.equal(new URL((await reload).url()).searchParams.get('followed'), '1');
+          await list.locator('[data-author]').first().waitFor();
+          assert.equal(await query.inputValue(), '白川');
+          assert.equal(await list.locator('[data-author]').count(), 1);
+          assert.ok(await list.locator('[data-author="3002"]').isVisible());
+          await failOnce('**/api/tags?*');
+          await page.locator('#sideTabs [data-panel=tags]').click();
+          await retry.waitFor();
+          await query.fill('山野');
+          await page.waitForTimeout(240);
+          assert.equal(await list.locator('[data-tag],[data-author]').count(), 0);
+          await retry.click();
+          await list.locator('[data-tag="山野"]').waitFor();
+          assert.equal(await query.inputValue(), '山野');
+          assert.equal(await list.locator('[data-tag]').count(), 1);
+          assert.ok(!(await retry.isVisible()));
+        },
+        off
+      );
+    }
     await check('storage denied (glass)', blocked, async (page) => {
       await page.locator('#btnView').click();
       await page.locator('#glassTheme [data-mode=dark]').click();

@@ -35,6 +35,37 @@ function mockClipboard() {
 
 async function checkReadOnlyMenu(page) {
   await page.evaluate(mockClipboard);
+  const author = page.locator('#sideList [data-author]').first();
+  const actions = page.locator('.lg-menu-layer[data-state=open] #glassSideActions');
+  const dismiss = async () => {
+    await page.keyboard.press('Escape');
+    await actions.waitFor({ state: 'hidden' });
+  };
+  if (!(await page.locator('#sideLeft').isVisible())) await page.locator('#btnLeft').click();
+  await author.locator('.name').focus();
+  await page.keyboard.press('Tab');
+  const rating = author.getByRole('slider');
+  const score = await rating.getAttribute('aria-valuenow');
+  assert.equal(await rating.evaluate((el) => document.activeElement === el), true);
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await rating.getAttribute('aria-valuenow'), score);
+  await author.locator('.author-more').focus();
+  await page.keyboard.press('Shift+F10');
+  await actions.waitFor();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(() => window.clipboardAttempts), []);
+  await dismiss();
+  await page.locator('#sideTabs [data-panel=tags]').click();
+  const tag = page.locator('#sideList [data-tag] .name').first();
+  await tag.click({ button: 'right' });
+  await actions.getByRole('menuitem', { name: '添加到组' }).click();
+  await actions.locator('[data-lg-back]').waitFor();
+  await actions.getByRole('menuitem', { name: '新建标签组' }).click();
+  assert.equal(await page.locator('#tgModal').isVisible(), false);
+  await page.keyboard.press('Escape');
+  await dismiss();
+  await page.locator('#sideTabs [data-panel=authors]').click();
   const card = page.locator('.card[data-pid]').first();
   const menu = page.locator('.lg-menu-layer[data-state=open] #glassCardActions');
   await card.locator('.frame').click({ button: 'right' });
@@ -109,7 +140,7 @@ async function checkTagMask(browser, channel, dpr) {
       content: `
     .grid .card .card-bm, .grid .frame img {visibility:hidden!important}
     .grid .frame {background:repeating-linear-gradient(90deg,#fff 0 3px,#000 3px 6px)!important}
-    .grid .card {transition:none!important}
+    .grid .card, .grid .frame img {transition:none!important}
   `,
     });
     await page.waitForFunction(() => {
@@ -125,12 +156,18 @@ async function checkTagMask(browser, channel, dpr) {
     const top = Math.floor((Math.min(...tags.map((tag) => tag.top)) - 4) * dpr);
     const bottom = Math.ceil((Math.max(...tags.map((tag) => tag.bottom)) + 4) * dpr);
     const take = async (name) => {
-      await page.waitForTimeout(180);
-      return PNG.sync.read(
-        await page.screenshot({
-          path: '.test-output/' + channel + '-gallery-tags-' + dpr + '-' + name + '.png',
-        })
-      );
+      // A cold 1.5x render can change a one-pixel column on the rounded
+      // cover edge even between two frames with the same filter. Require
+      // two identical strips per state before comparing the two states.
+      const path = '.test-output/' + channel + '-gallery-tags-' + dpr + '-' + name + '.png';
+      let previous;
+      for (let i = 0; i < 5; i++) {
+        const frame = PNG.sync.read(await page.screenshot({ path }));
+        const strip = frame.data.subarray(top * frame.width * 4, bottom * frame.width * 4);
+        if (previous?.equals(strip)) return frame;
+        previous = strip;
+      }
+      assert.fail(`Unstable ${name} tag strip in ${channel} at ${dpr}x`);
     };
     const glass = await take('glass');
     await page.addStyleTag({ content: '.grid .grid-row::before{backdrop-filter:none!important}' });

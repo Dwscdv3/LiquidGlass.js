@@ -271,6 +271,8 @@ for (const channel of channels) {
         check(first.chrome && first.mode === 'scroll' && first.theme === 'night', 'initial appearance');
         check(!first.shelf && Boolean(first.side) === !compact, 'initial sidebar state');
         assert.equal(await page.locator('#rdToc button').count(), 30);
+        assert.equal(await page.locator('#rdSide .rd-tabs .lg-segment').count(), 1);
+        assert.equal(await page.locator('#rdContents').getAttribute('aria-pressed'), 'true');
         assert.equal(await page.locator('#rdMarks .rd-place').count(), 15);
         assert.equal(paths.has('/api/series/10000'), false, 'unrequested series preload');
         if (compact) {
@@ -334,8 +336,10 @@ for (const channel of channels) {
         if (compact) await key('m');
         await click('#rdSeriesTab');
         await page.locator('#rdSeries .series-entry').first().waitFor();
+        assert.equal(await page.locator('#rdSeriesTab').getAttribute('aria-pressed'), 'true');
         check((await page.locator('#rdSeries .series-entry').count()) === 2, 'series not loaded');
         await click('#rdContents');
+        assert.equal(await page.locator('#rdContents').getAttribute('aria-pressed'), 'true');
         await click('#rdToc button:nth-child(2)');
         const chapter = await capture('chapter', false);
         check(

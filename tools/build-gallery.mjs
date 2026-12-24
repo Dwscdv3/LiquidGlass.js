@@ -159,7 +159,7 @@ function preview(fixture, illustrate, book) {
       // The artwork preview is a sibling of the commands in the same popover.
       if (
         e.target.closest(
-          'a:not(#previewSource), #accountPop button,#accountPop .acct-row,#btnConfig,#lbShare,#lbCopy,.card-copy,.card-bm,.side-right button,.lb-panel button,.stars,.ctx-menu,#glassCardActions,.side-menu,#followsRefresh,#addAuthor,.auto-fetch button,#rdEdit,#rdMark,#rdCopy,#rdMarks button:not(.rd-place)'
+          'a:not(#previewSource), #accountPop button,#accountPop .acct-row,#btnConfig,#lbShare,#lbCopy,.card-copy,.card-bm,.side-right button,.lb-panel button,.stars,.ctx-menu,#glassCardActions,#glassSideActions button:not([data-lg-submenu],[data-lg-back]),.side-menu,#followsRefresh,#addAuthor,.auto-fetch button,#rdEdit,#rdMark,#rdCopy,#rdMarks button:not(.rd-place)'
         )
       )
         readonly(e);
@@ -169,6 +169,11 @@ function preview(fixture, illustrate, book) {
   document.addEventListener(
     'keydown',
     (e) => {
+      if (
+        e.target.closest('.as-stars[role=slider]') &&
+        /^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(e.key)
+      )
+        return readonly(e);
       if (document.querySelector('#reader:not([hidden])')) {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') readonly(e);
         return;

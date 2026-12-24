@@ -35,6 +35,24 @@ async function pageBoundary(browser) {
   try {
     await page.goto(galleryOrigin);
     await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
+    // Four separate activations in one task, before even a cached image
+    // can be presented. Leaving the first work must enable reverse at once.
+    assert.deepEqual(
+      await page.evaluate(async () => {
+        await openLightbox(recordAt(0), null);
+        const route = [];
+        for (const id of ['lbNext', 'lbNext', 'lbPrev', 'lbPrev']) {
+          document.getElementById(id).click();
+          route.push(lb.record._idx);
+        }
+        return route;
+      }),
+      [1, 2, 1, 0]
+    );
+    await page.waitForFunction(() =>
+      document.getElementById('lbImage').src.includes('/api/full/' + recordAt(0).pid + '/')
+    );
+    assert.ok(await page.locator('#lbPrev').isDisabled());
     const pid = await page.evaluate(async () => {
       const last = recordAt(PAGE_SIZE - 1);
       await openLightbox(last, null);

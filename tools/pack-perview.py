@@ -15,7 +15,7 @@ FILES = (
     "web/liquid-glass.js", "server/server.mjs", "server/session.mjs",
     "test/glass-ui.test.mjs", "test/list-media.test.mjs", "test/page-account.test.mjs",
     "test/web-lightbox-media.test.mjs", "test/web-bookmark-editor.test.mjs",
-    "test/web-rating-picker.test.mjs", "test/web-viewer-keyboard.test.mjs",
+    "test/web-rating-picker.test.mjs", "test/web-viewer-keyboard.test.mjs", "test/web-author-rating.test.mjs",
     "docs/LIQUID-GLASS.md", "docs/ARCHITECTURE.md",
 )
 

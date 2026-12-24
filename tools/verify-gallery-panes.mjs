@@ -26,7 +26,13 @@ for (const channel of channels) {
   page.setDefaultTimeout(8000);
   const fixture = galleryFixture(false);
   Object.assign(fixture.data('/api/settings').settings, { leftOpen: true, rightOpen: true });
-  Object.assign(fixture.data('/api/records').items[0], { pages: 6, localPages: [0, 1, 2, 3, 4, 5] });
+  Object.assign(fixture.data('/api/records').items[0], {
+    pages: 6,
+    localPages: [0, 1, 2, 3, 4, 5],
+    description: '清晨的湖水与云海。',
+    desc_trans: 'A lake at dawn.',
+  });
+  fixture.data('/api/records').items[1].type = 'manga';
   const { media } = await routeGallery(page, fixture, errors);
   const prefix = '.test-output/' + channel + '-panes-';
   const shot = (label) => page.screenshot({ path: prefix + label + '.png' });
@@ -43,6 +49,10 @@ for (const channel of channels) {
     const r = await at(selector).evaluate((node) => {
       const { x, y, right, bottom, width, height } = node.getBoundingClientRect();
       const style = getComputedStyle(node);
+      const shell = [...node.parentElement.querySelectorAll(':scope > .lg-panel-optics')].find((s) =>
+        style.anchorName.split(', ').includes(s.style.positionAnchor)
+      );
+      const box = shell?.getBoundingClientRect();
       return {
         x,
         y,
@@ -53,21 +63,33 @@ for (const channel of channels) {
         radius: parseFloat(style.borderTopLeftRadius),
         overflow: node.scrollWidth - node.clientWidth,
         gap: Math.min(x, y, innerWidth - right, innerHeight - bottom),
+        aligned:
+          !!box &&
+          [box.x - x, box.y - y, box.width - width, box.height - height].every((d) => Math.abs(d) <= 1),
+        lens: style.backdropFilter,
+        contrast: matchMedia('(prefers-contrast: more), (forced-colors: active)').matches,
       };
     });
     assert.ok(r.gap >= 5 && r.radius >= 22 && r.overflow <= 1, selector + ' ' + JSON.stringify(r));
+    assert.ok(r.aligned, 'Reflection detached from ' + selector);
+    if (r.contrast) assert.equal(r.lens, 'none');
+    else assert.match(r.lens, /url\(.*liquid-optics/, selector);
     return r;
   }
   async function rims(left, right) {
-    // A temporary drawer reuses ::before for a scrim without a backdrop filter.
     const state = await at('.app-body').evaluate((body) =>
-      ['::before', '::after'].map((pseudo) => {
-        const style = getComputedStyle(body, pseudo);
+      ['Left', 'Right'].map((side) => {
+        const anchor = getComputedStyle(document.getElementById('side' + side)).anchorName;
+        const shell = [...body.querySelectorAll(':scope > .lg-panel-optics')].find((s) =>
+          anchor.split(', ').includes(s.style.positionAnchor)
+        );
+        if (!shell.clientWidth || !shell.clientHeight) return null;
+        const style = getComputedStyle(shell, '::before');
         if (style.content === 'none' || style.backdropFilter === 'none') return null;
         return { pointerEvents: style.pointerEvents, opacity: +style.opacity };
       })
     );
-    assert.deepEqual(state.map(Boolean), [left, right], 'desktop rim visibility');
+    assert.deepEqual(state.map(Boolean), [left, right], 'panel rim visibility');
     for (const rim of state.filter(Boolean))
       assert.ok(rim.pointerEvents === 'none' && rim.opacity > 0 && rim.opacity < 1, JSON.stringify(rim));
   }
@@ -93,7 +115,7 @@ for (const channel of channels) {
       }`;
       await probe.evaluate(
         (el, value) => (el.textContent = value),
-        css + (hide ? '.app-body::before,.app-body::after{content:none!important}' : '')
+        css + (hide ? '.lg-panel-optics::before{content:none!important}' : '')
       );
       await settle();
       return PNG.sync.read(await page.screenshot({ caret: 'initial' }));
@@ -101,6 +123,9 @@ for (const channel of channels) {
     try {
       const normal = await capture('red', 'blue');
       const swapped = await capture('blue', 'red');
+      // A blue primary button near the right edge also reflects. Keep the
+      // panel contents and its lens unchanged for the neutral reference.
+      const neutral = await capture('gray', 'gray');
       const off = await capture('blue', 'red', true);
       for (const [edge, direction] of [
         [left.right - 1, 1],
@@ -115,9 +140,12 @@ for (const channel of channels) {
           const sign = part < 0.5 ? direction : -direction;
           assert.ok(sign * redBlue(normal, 24) > 220 && sign * redBlue(swapped, 24) < -220, where);
           if (enabled) {
-            const first = sign * (redBlue(normal, 0) - redBlue(off, 0));
-            const second = sign * (redBlue(swapped, 0) - redBlue(off, 0));
+            const first = sign * (redBlue(normal, 0) - redBlue(neutral, 0));
+            const second = sign * (redBlue(swapped, 0) - redBlue(neutral, 0));
             assert.ok(first > 12 && second < -12, where + ' colour shifts ' + [first, second]);
+            assert.ok(first - second >= 34, where + ' insufficient response to adjacent colours');
+            assert.ok(sign * (redBlue(normal, 0) - redBlue(off, 0)) > 0, where + ' wrong hue');
+            assert.ok(sign * (redBlue(swapped, 0) - redBlue(off, 0)) < 0, where + ' wrong hue');
           }
           // Only the one CSS pixel facing the artwork may respond. Check
           // all channels on both sides, including the adjacent columns.
@@ -145,16 +173,120 @@ for (const channel of channels) {
       assert.equal(await at('#btn' + key).getAttribute('aria-expanded'), String(key === side));
     }
     assert.equal(await at('.grid-wrap').evaluate((e) => e.inert), Boolean(side));
-    await rims(false, false);
+    assert.equal(
+      await page.evaluate(() => document.body.hasAttribute('data-glass-drawer')),
+      Boolean(side)
+    );
+    await rims(side === 'Left', side === 'Right');
     if (side) {
       await pane('#side' + side);
       assert.equal(await page.evaluate(() => document.activeElement.id), 'side' + side);
     }
   }
+  // Inspect both independent animations at the same instants. A second
+  // translation on the anchored shell would make it lag behind the list.
+  async function checkEntrance(side) {
+    const frames = await page.evaluate(async (side) => {
+      const pane = document.getElementById('side' + side);
+      const layer = [...document.querySelectorAll('.app-body > .lg-panel-optics')].find((node) =>
+        getComputedStyle(pane).anchorName.split(', ').includes(node.style.positionAnchor)
+      );
+      document.getElementById('btn' + side).click();
+      const next = () =>
+        new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      await next();
+      const animations = [pane, layer].map((node) =>
+        node.getAnimations().find((a) => a.animationName?.startsWith('glass-'))
+      );
+      animations.forEach((a) => a.pause());
+      const frames = [];
+      for (const at of [0, 0.25, 0.55, 1]) {
+        for (const a of animations) a.currentTime = at * a.effect.getTiming().duration;
+        await next();
+        frames.push([
+          +getComputedStyle(pane).opacity,
+          +getComputedStyle(layer).opacity,
+          pane.getBoundingClientRect().left - layer.getBoundingClientRect().left,
+        ]);
+      }
+      animations.forEach((a) => a.finish());
+      return frames;
+    }, side);
+    for (const [fg, bg, dx] of frames) {
+      assert.ok(Math.abs(fg - bg) < 0.005 && Math.abs(dx) < 0.1, side + JSON.stringify(frames));
+    }
+    assert.equal(frames[0][0], 0);
+    assert.equal(frames.at(-1)[0], 1);
+  }
   try {
     await page.goto(galleryOrigin);
     await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth);
     await page.evaluate(() => document.fonts.ready);
+    assert.deepEqual(
+      await at('.lg-panel').evaluateAll((nodes) => {
+        const lib = window.LiquidGlassJS;
+        return nodes
+          .filter((el) => lib.controlFor(el) instanceof lib.GlassPanel)
+          .map((el) => el.id)
+          .sort();
+      }),
+      ['lbPages', 'lbPanel', 'rdShelf', 'rdSide', 'sideLeft', 'sideRight']
+    );
+    assert.equal(await at('.lg-panel-optics').count(), 6);
+    const searchLens = () =>
+      at('.glass-side-filters .lg-search [data-glass-pane]').evaluate(
+        (el) => getComputedStyle(el).backdropFilter
+      );
+    assert.equal(await searchLens(), 'none');
+    await at('#sideQuery').focus();
+    assert.match(await searchLens(), /url\(/);
+    await at('#sideQuery').blur();
+    assert.equal(await searchLens(), 'none');
+    assert.equal(await at('#addAuthor.lg-action, #dlAll.lg-action[data-primary]').count(), 2);
+    for (const id of ['addAuthor', 'dlAll']) {
+      const button = at('#' + id);
+      assert.ok((await button.boundingBox()).height >= 44);
+      assert.equal(await button.locator('svg[aria-hidden=true]').count(), 1);
+    }
+    await at('#sideRight [role=progressbar][aria-valuenow="100"]').waitFor();
+    assert.match(await at('#dlScope').innerText(), /137 个作品/);
+    const firstAuthor = at('#sideList [data-author]').first();
+    assert.equal(await firstAuthor.locator('.cnt').innerText(), '9');
+    assert.match(await firstAuthor.getAttribute('title'), /^10 件作品/);
+    // All three status banners occupy real space between toolbar and grid.
+    // Neither the covers nor the soft scroll edge may cover their actions.
+    await at('.grid-wrap').evaluate((el) => (el.scrollTop = 320));
+    await page.waitForSelector('.toolbar > .lg-scroll-edge:not([hidden])');
+    for (const id of ['guardBanner', 'pacerBanner', 'convertBanner']) {
+      const [normal, shown, restored, reachable] = await page.evaluate(async (id) => {
+        const banner = document.getElementById(id);
+        const grid = document.querySelector('.grid-wrap');
+        const edge = document.querySelector('.toolbar > .lg-scroll-edge');
+        const state = () => [
+          parseFloat(getComputedStyle(grid).getPropertyValue('--overlap')),
+          getComputedStyle(edge).display === 'none',
+        ];
+        const normal = state();
+        banner.hidden = false;
+        await Promise.resolve();
+        const shown = state();
+        const action = banner.querySelector('button');
+        const r = action.getBoundingClientRect();
+        const reachable = action.contains(
+          document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+        );
+        banner.hidden = true;
+        await Promise.resolve();
+        return [normal, shown, state(), reachable];
+      }, id);
+      assert.ok(normal[0] > 0 && !normal[1], id + ' default edge');
+      assert.deepEqual(shown, [0, true], id);
+      assert.deepEqual(restored, normal, id);
+      assert.ok(reachable, id + ' action is obstructed');
+    }
+    await at('.grid-wrap').evaluate((el) => (el.scrollTop = 0));
+    await settle();
+    assert.match(await at('#sideRight .glass-totals').textContent(), /142\s*\/ 142 页/);
     const { left, right } = await checkReflection('light');
     const grid = await at('.grid-wrap').boundingBox();
     assert.ok(left.right <= grid.x + 1 && grid.x + grid.width <= right.x + 1);
@@ -225,11 +357,17 @@ for (const channel of channels) {
         el.scrollTop = el.scrollHeight;
       });
       assert.ok(await at('#sideRight').evaluate((el) => el.scrollTop > 0));
+      if (w === 390 || w === 820) await shot('downloads-' + w);
       await page.touchscreen.tap(10, h - 55);
       await drawer('');
       assert.equal(await page.evaluate(() => document.activeElement.id), 'btnRight');
     }
-    await at('#btnLeft').tap();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await checkEntrance('Left');
+    assert.match(await searchLens(), /url\(/);
+    await checkEntrance('Right');
+    await checkEntrance('Left');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await resize(1376, 850);
     await rims(true, true);
     await pane('#sideLeft');
@@ -306,7 +444,58 @@ for (const channel of channels) {
           : image.y + image.height <= pages.y + 1;
       assert.ok(clear, JSON.stringify({ w, pages, info, image }));
       if (w === 1376 || w === 390 || w === 820) await shot('image-' + w);
+      const actionsFit = await at('#lbPanelBody').evaluate((body) => {
+        const row = body.querySelector('.trans-tools');
+        return (
+          !!row &&
+          row.scrollWidth <= row.clientWidth + 1 &&
+          body.scrollWidth <= body.clientWidth + 1 &&
+          [...body.querySelectorAll('.trans-tools button,.section-btn')].every(
+            (button) => button.offsetHeight >= 30 && button.scrollWidth <= button.clientWidth + 1
+          )
+        );
+      });
+      assert.ok(actionsFit, 'clipped or undersized translation controls at ' + w);
+      if (w === 320 || w === 390) {
+        await at('.trans-tools').scrollIntoViewIfNeeded();
+        await shot('translation-' + w);
+        const choice = w === 390 ? 'orig' : 'both';
+        const control = at('[data-trans-mode=' + choice + ']');
+        await control.focus();
+        await page.keyboard.press('Enter');
+        await settle();
+        assert.equal(await control.getAttribute('aria-pressed'), 'true');
+        assert.ok(await control.evaluate((el) => el === document.activeElement));
+        assert.equal(await at('#lbPanel .trans-seg > [data-glass-inset]').count(), 1);
+        await at('#lbPanel').evaluate((e) => (e.scrollTop = 0));
+      }
     }
+    // The manga tab switcher is created for one work and its two buttons
+    // must disappear along with the strip on return to a single page.
+    await resize(320, 568);
+    await at('#lbNext').click();
+    const tabs = at('#lbPages .lb-tabs .lg-segment');
+    await tabs.waitFor();
+    await pane('#lbPages');
+    assert.equal(await tabs.locator('button').count(), 2);
+    assert.ok(
+      await tabs.evaluate((el) =>
+        [...el.querySelectorAll('button')].every(
+          (button) => button.clientWidth + 1 >= button.scrollWidth
+        )
+      )
+    );
+    await tabs.getByText('系列').tap();
+    await at('#lbPages .series-list').waitFor();
+    assert.equal(await tabs.getByText('系列').getAttribute('aria-pressed'), 'true');
+    await tabs.getByText('目录').tap();
+    await at('#lbPages .lb-page-thumb').first().waitFor();
+    await shot('manga');
+    await at('#lbNext').click();
+    await at('#lbPages:empty').waitFor({ state: 'attached' });
+    assert.equal(await at('#lbPages').isVisible(), false);
+    assert.equal(await at('#lbPanel .trans-seg').count(), 0);
+    assert.equal(await at('.lg-panel-optics').count(), 6);
     await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);
     console.log(
