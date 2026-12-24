@@ -3,7 +3,10 @@
 // node tools/benchmark-gallery.mjs --base=9e69841 [--separate | --dense]
 // --library substitutes only the two LiquidGlass runtime assets in memory.
 // --panes opens both sidebars. --rim compares the same two panels with
-// and without the grid-facing highlights, on the current working tree.
+// and without the local colour on the current panel material.
+// --compare=DIR substitutes only app.js, glass-ui.js and glass-ui.css to
+// compare two local versions of the UI with identical runtime assets.
+// --sidebar=authors or --sidebar=tags scrolls 20,000 synthetic rows.
 // --jpeg serves raster thumbnails encoded once before the first run.
 import { startTrace, finishTrace, displayWindow } from './compositor-trace.mjs';
 import assert from 'node:assert/strict';
@@ -24,6 +27,7 @@ import { galleryRuntime } from './gallery-runtime.mjs';
 const { values } = parseArgs({
   options: {
     base: { type: 'string', default: 'HEAD' },
+    compare: { type: 'string' },
     channel: { type: 'string', default: 'chrome' },
     runs: { type: 'string', default: '3' },
     width: { type: 'string', default: '2114' },
@@ -35,28 +39,38 @@ const { values } = parseArgs({
     library: { type: 'boolean' },
     native: { type: 'boolean' },
     panes: { type: 'boolean' },
+    sidebar: { type: 'string' },
     rim: { type: 'boolean' },
     jpeg: { type: 'boolean' },
   },
 });
-const { channel, separate, dense, experimental, library, native, rim } = values;
-const base = rim ? 'plain' : values.base;
+const { channel, separate, dense, experimental, library, native, rim, compare } = values;
+const sidebar = values.sidebar;
+const sideRows = 20000;
+const base = rim ? 'plain' : compare ? 'before' : values.base;
 const panes = rim || values.panes;
 const viewport = { width: Number(values.width), height: Number(values.height) };
 const runs = Number(values.runs),
   deviceScaleFactor = Number(values.dpr);
 assert.ok(/^(HEAD|[0-9a-f]{7,40})$/.test(values.base));
 assert.ok(!rim || (!library && values.base === 'HEAD'), '--rim uses the working tree');
+assert.ok(!compare || (!library && !rim && values.base === 'HEAD'), '--compare uses the working tree');
 assert.ok(!panes || viewport.width > 970, 'Two sidebars require a desktop viewport');
+assert.ok(
+  !sidebar || (['authors', 'tags'].includes(sidebar) && viewport.width > 970),
+  'Use authors or tags on desktop'
+);
 assert.ok(Number.isInteger(runs) && runs > 0);
 assert.ok(Number.isFinite(deviceScaleFactor) && deviceScaleFactor > 0);
 const cache = new Map();
 function readBase(name) {
-  if (rim) {
+  if (rim || compare) {
     if (!cache.has(name)) {
-      let asset = readFileSync(join(galleryWeb, name));
-      if (name === 'glass-ui.css') {
-        asset = asset.toString() + '\n.app-body::before,.app-body::after{content:none!important}';
+      const dir =
+        compare && ['app.js', 'glass-ui.js', 'glass-ui.css'].includes(name) ? compare : galleryWeb;
+      let asset = readFileSync(join(dir, name));
+      if (rim && name === 'glass-ui.css') {
+        asset = asset.toString() + '\n.lg-panel-optics::before{content:none!important}';
       }
       cache.set(name, asset);
     }
@@ -86,8 +100,33 @@ function fixture() {
   settings.overlayInfo = !separate;
   if (dense) settings.cardWidth = 148;
   const data = f.data;
+  const authors = data('/api/authors').authors;
   f.data = (url, ...args) => {
     const { pathname, searchParams: q } = new URL(url);
+    if (sidebar && pathname === '/api/authors') {
+      return {
+        authors: Array.from({ length: sideRows }, (_, i) => {
+          const author = authors[i % authors.length];
+          return {
+            ...author,
+            author_id: String(i + 3001),
+            name: author.name + ' ' + i,
+            count: sideRows - i,
+          };
+        }),
+      };
+    }
+    if (sidebar && pathname === '/api/tags') {
+      return {
+        tags: Array.from({ length: sideRows }, (_, i) => ({
+          tag: '风景 ' + i,
+          count: sideRows - i,
+          own: sideRows - i,
+        })),
+        groups: [],
+        special: { unrated: 0, untagged: 0, ratings: {} },
+      };
+    }
     if (pathname !== '/api/records') return data(url, ...args);
     const templates = data('/api/records').items;
     const offset = Number(q.get('offset')),
@@ -168,7 +207,16 @@ async function run(browser, source, covers) {
         384
       );
     if (library && source === candidate) assert.deepEqual(loaded, new Set(runtime.keys()));
-    const grid = page.locator('.grid-wrap');
+    if (sidebar === 'tags') await page.locator('#sideTabs [data-panel=tags]').click();
+    if (sidebar)
+      await page.waitForFunction(
+        ([type, count]) =>
+          state.sidePanel === type &&
+          sidebarView.items.length === count &&
+          sidebarView.items[0].kind === type.slice(0, -1),
+        [sidebar, sideRows]
+      );
+    const grid = page.locator(sidebar ? '#sideList' : '.grid-wrap');
     const at = async (y) =>
       grid.evaluate((el, y) => {
         el.scrollTop = y;
@@ -194,8 +242,12 @@ async function run(browser, source, covers) {
     const mode = await page.evaluate(() => ({
       glass: !!document.querySelector('.toolbar [data-glass-pane]'),
       sides: document.querySelectorAll('.side:not(.collapsed)').length,
-      rims: ['::before', '::after'].filter((s) => {
-        const css = getComputedStyle(document.querySelector('.app-body'), s);
+      panels: document.querySelectorAll('.side.lg-panel:not(.collapsed)').length,
+      gridWidth: document.querySelector('.grid-wrap').clientWidth,
+      rims: [...document.querySelectorAll('.app-body > .lg-panel-optics')].filter((s) => {
+        // A collapsed host leaves its anchor layer mounted at zero size.
+        if (!s.offsetWidth || !s.offsetHeight) return false;
+        const css = getComputedStyle(s, '::before');
         return css.content !== 'none' && css.maskImage !== 'none' && css.backdropFilter !== 'none';
       }).length,
       overlay: document.body.classList.contains('overlay-info'),
@@ -206,14 +258,45 @@ async function run(browser, source, covers) {
     if (panes) assert.equal(mode.sides, 2);
     if (rim) assert.equal(mode.rims, source === candidate ? 2 : 0);
     await startTrace(cdp);
-    await page.evaluate(() => {
+    await page.evaluate((sidebar) => {
+      if (sidebar) {
+        // Count synchronous update time (including forced style/layout)
+        // separately from compositor presentation. Only this page is instrumented.
+        const paint = paintSidebar,
+          render = sidebarItemHtml;
+        const times = [];
+        let built = 0;
+        sidebarItemHtml = (...args) => {
+          built++;
+          return render(...args);
+        };
+        paintSidebar = (...args) => {
+          const start = performance.now();
+          paint(...args);
+          times.push(performance.now() - start);
+        };
+        window.sidebarStats = () => {
+          times.sort((a, b) => a - b);
+          return {
+            sidebar,
+            calls: times.length,
+            built,
+            paintTotalMs: times.reduce((a, b) => a + b, 0),
+            paintP95ms: times[Math.ceil(times.length * 0.95) - 1],
+          };
+        };
+      }
       performance.mark('grid-start');
-    });
+    }, sidebar);
     await gesture(4000);
     await page.evaluate(() => {
       performance.mark('grid-end');
     });
     const stats = measures(await finishTrace(cdp));
+    if (sidebar) {
+      Object.assign(stats, await page.evaluate(() => window.sidebarStats()));
+      assert.ok(stats.calls > 8 && stats.built > 0, 'Sidebar was not repainted');
+    }
     const moved = (await grid.evaluate((el) => el.scrollTop)) - before;
     assert.ok(Math.abs(moved - 4000) < 3, 'incomplete scroll: ' + moved);
     assert.deepEqual(errors, []);
@@ -239,6 +322,7 @@ try {
     native: !!native,
     experimental: !!experimental,
     jpeg: !!values.jpeg,
+    ...(sidebar ? { sidebar, sideRows } : {}),
   });
   const covers = values.jpeg && (await galleryJpegs(browser));
   const all = [];
@@ -246,7 +330,7 @@ try {
     for (const ref of i % 2 ? [candidate, base] : [base, candidate]) {
       const row = await run(browser, ref, covers);
       all.push(row);
-      console.log(JSON.stringify(row, (k, v) => (/^(draw|present)/.test(k) ? round(v) : v)));
+      console.log(JSON.stringify(row, (k, v) => (/^(draw|present|paint)/.test(k) ? round(v) : v)));
     }
   }
   for (const ref of [base, candidate]) {
@@ -259,10 +343,15 @@ try {
       'median',
       ref,
       Object.fromEntries(
-        ['drawFps', 'drawP95ms', 'drawMaxMs', 'presentFps', 'presentP95ms', 'presentMaxMs'].map((k) => [
-          k,
-          median(k),
-        ])
+        [
+          'drawFps',
+          'drawP95ms',
+          'drawMaxMs',
+          'presentFps',
+          'presentP95ms',
+          'presentMaxMs',
+          ...(sidebar ? ['calls', 'built', 'paintTotalMs', 'paintP95ms'] : []),
+        ].map((k) => [k, median(k)])
       )
     );
   }
