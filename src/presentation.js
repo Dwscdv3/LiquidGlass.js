@@ -42,7 +42,8 @@ export class GlassDialog extends Enhancement {
       this.events.signal,
       (value) => {
         dialog.dataset.theme = value;
-        this.optics?.refresh();
+        if (dialog.open) this.optics?.refresh();
+        else if (!this.opened) this.sheet?.prepareWhenIdle();
       }
     );
     this.attr(dialog, 'data-kind', kind);

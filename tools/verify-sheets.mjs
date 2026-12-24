@@ -8,7 +8,7 @@ await mkdir('.test-output', { recursive: true });
 
 async function checkIdleDetent(page) {
   const result = await page.evaluate(async () => {
-    const { GlassDialog } = await import('/src/liquid-glass.js');
+    const { GlassDialog, setTheme } = await import('/src/liquid-glass.js');
     if (!window.requestIdleCallback) return null;
     const dialog = document.createElement('dialog');
     document.body.append(dialog);
@@ -29,10 +29,22 @@ async function checkIdleDetent(page) {
       };
       for (const detent of ['large', 'medium', 'large']) sheet.detent(detent);
       await idle();
-      const before = mask();
       const pending = [prepared, height(), dialog.open];
-      sheet.show();
-      return { medium, pending, same: !!before && mask() === before, actual: dialog.clientHeight };
+      const vector = () => dialog.querySelector('feImage').getAttribute('href');
+      const large = vector();
+      for (const theme of ['dark', 'light', 'dark']) setTheme(dialog, theme);
+      await idle();
+      const before = mask();
+      const dark = vector();
+      const themed = [prepared, dialog.dataset.theme, dark !== large, dialog.open];
+      sheet.show(dialog);
+      return {
+        medium,
+        pending,
+        themed,
+        same: !!before && mask() === before && vector() === dark,
+        actual: dialog.clientHeight,
+      };
     } finally {
       sheet.destroy();
       dialog.remove();
@@ -40,6 +52,7 @@ async function checkIdleDetent(page) {
   });
   if (!result) return;
   assert.deepEqual(result.pending, [1, result.actual, false]);
+  assert.deepEqual(result.themed, [2, 'dark', true, false]);
   assert(result.medium > 0 && result.medium < result.actual && result.same);
 }
 
