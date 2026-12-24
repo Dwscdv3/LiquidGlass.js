@@ -136,6 +136,18 @@ export class GlassPhotoViewer extends Enhancement {
     this.on(this.picture, 'load', () => {
       if (this.opened && !this.transition) this.layout();
     });
+    // Chromium still tracks a fling on a touch-action:none stage. A tap
+    // just after dismissal can then stop that fling instead of clicking
+    // the grid. Only the stage owns all its gestures (including double tap)
+    // via Pointer Events. Leave the sibling toolbar and grid fully native.
+    this.on(
+      stage,
+      'touchstart',
+      (e) => {
+        if (e.cancelable) e.preventDefault();
+      },
+      { passive: false }
+    );
     this.on(stage, 'pointerdown', (e) => this.start(e));
     this.on(stage, 'pointermove', (e) => this.move(e));
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])

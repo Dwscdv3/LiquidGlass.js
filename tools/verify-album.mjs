@@ -46,7 +46,9 @@ async function run(browser, key, offline) {
   const active = '.lg-photo-view[open]',
     current = active + ' .lg-photo-current';
   const waitOpen = () => p.waitForSelector(active + '[data-state=open]');
-  const waitClose = () => p.waitForSelector(active, { state: 'hidden' });
+  // Poll every frame. Locator backoff can let a native fling expire before
+  // the first tap on the grid and miss the real interaction failure.
+  const waitClose = () => p.waitForFunction(() => !document.querySelector('.lg-photo-view[open]'));
   const bar = home.locator('.lg-tab-bar');
   const chosen = () => bar.locator('[data-lg-accessory] strong').textContent();
   const action = home.locator('.lg-menu-layer:popover-open');
@@ -92,7 +94,14 @@ async function run(browser, key, offline) {
     assert.ok(Math.abs((await size()).width - orig.width) < 1);
     await p.mouse.dblclick(cx, cy, { delay: 48 });
     await p.waitForTimeout(480);
-    assert.ok((await size()).width >= orig.width * 2, 'double tap zoom');
+    assert.ok((await size()).width >= orig.width * 2, 'mouse double click zoom');
+    await p.keyboard.press('0');
+    for (let n = 0; n < 2; n++) {
+      await touch('touchStart', [[cx, cy]]);
+      await touch('touchEnd');
+    }
+    await p.waitForTimeout(480);
+    assert.ok((await size()).width >= orig.width * 2, 'touch double tap zoom');
     await p.keyboard.press('0');
     await drag(-cx * 0.66, 3);
     await p.waitForFunction((name) => document.querySelector('.lg-photo-current').alt === name, second);
@@ -154,10 +163,18 @@ async function run(browser, key, offline) {
     await drag(1, cy * 0.55);
     await waitClose();
     assert.equal(await items.nth(1).evaluate((el) => document.activeElement === el), true);
-    // Locator.tap checks stability after scroll restoration and performs
-    // the tap in one operation. A separate trial can issue a second touch.
+    // No delay or retry. A native fling eats the compatibility click even
+    // though the button receives both pointerdown and pointerup.
+    await home.locator('#album-more').evaluate((button) => {
+      window.afterDismiss = [];
+      for (const type of ['touchstart', 'touchend', 'click'])
+        button.addEventListener(type, (event) => {
+          if (event.isTrusted) window.afterDismiss.push(type);
+        });
+    });
     await home.locator('#album-more').tap();
     await waitMenu();
+    assert.deepEqual(await p.evaluate(() => window.afterDismiss), ['touchstart', 'touchend', 'click']);
     await shot('menu');
     await action.getByText('排序', { exact: true }).first().click();
     await action.getByText('按名称', { exact: true }).click();
@@ -233,6 +250,7 @@ async function run(browser, key, offline) {
       await p.evaluate(() => ({
         hash: location.hash,
         active: document.activeElement?.id,
+        afterDismiss: window.afterDismiss,
         open: document.querySelector('dialog[open]')?.outerHTML.slice(0, 164),
         panel: document.querySelector(':popover-open')?.dataset.state,
       }))
