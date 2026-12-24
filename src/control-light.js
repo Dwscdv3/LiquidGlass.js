@@ -52,7 +52,9 @@ export function bindControlLight(root, signal, target = root, peak) {
       'abort',
       () => {
         current.delete(node);
-        if (ownStyle && !node.style.length) node.removeAttribute('style');
+        // Flush the pending CSSOM edit before removing the attribute.
+        // Otherwise Chromium can materialize style="" on the next DOM read.
+        if (ownStyle && !node.style.length && node.hasAttribute('style')) node.removeAttribute('style');
       },
       { once: true }
     );

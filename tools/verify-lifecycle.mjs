@@ -11,6 +11,40 @@ try {
     p.on('pageerror', (e) => errors.push(e.message));
     try {
       await p.goto(url + '/test/blank.html');
+      const contacts = await p.evaluate(async () => {
+        const { enhance } = await import('/src/liquid-glass.js');
+        const results = [];
+        for (const end of ['up', 'cancel', 'destroy', 'replace', 'empty', 'authored', 'edited']) {
+          const host = document.createElement('section');
+          host.innerHTML = '<button data-lg-open="dialog">确认</button>';
+          const button = host.firstElementChild;
+          if (end === 'empty') button.setAttribute('style', '');
+          if (end === 'authored') button.setAttribute('style', 'color: red;');
+          const before = button.cloneNode(true);
+          document.body.append(host);
+          const ui = enhance(host);
+          const send = (type) =>
+            button.dispatchEvent(
+              new PointerEvent(type, { bubbles: true, isPrimary: true, pointerId: 1 })
+            );
+          send('pointerdown');
+          // Reduced motion paints on the first frame. Reading the style
+          // attribute here would flush CSSOM and mask the cleanup bug.
+          await new Promise(requestAnimationFrame);
+          if (!button.style.getPropertyValue('--lg-spot-mask')) throw Error('Missing contact light');
+          if (end === 'edited') {
+            button.style.color = 'red';
+            before.style.color = 'red';
+          }
+          if (end === 'replace') send('pointerdown');
+          if (end === 'up' || end === 'cancel') send('pointer' + end);
+          ui.destroy();
+          if (!button.isEqualNode(before)) results.push([end, button.outerHTML, before.outerHTML]);
+          host.remove();
+        }
+        return results;
+      });
+      assert.deepEqual(contacts, []);
       const rollback = await p.evaluate(async () => {
         const { GlassButton, glassFor } = await import('/src/liquid-glass.js');
         const el = document.createElement('button');

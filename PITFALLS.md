@@ -179,6 +179,8 @@
 
 **浏览器行为与生命周期 · 已适配**　移除尚未刷新的 CSSOM 改动后，普通表单也可能残留 `style=""`。Playwright 截图默认隐藏光标，也会在文本框留下空的行内样式。[输入框测试](tools/verify-caret.mjs)用 `page.screenshot({ caret: 'initial' })` 保留光标，避免干扰卸载后的 DOM 对比。先做无组件对照，区分测试设置与组件清理的问题。[几何测试](tools/verify-geometry.mjs)用一个属性写入初始尺寸。[挂载与卸载](src/dom.js)区分属性原先不存在、为空或已有作者值，逆序撤销自己做的更改。用[生命周期测试](tools/verify-lifecycle.mjs)检查重复挂载、移动节点和销毁。
 
+**控件高光 · 已修复**　在 Chrome 和 Edge 159 上，给没有行内样式的普通按钮用 CSSOM 写入再删掉一个自定义属性，直接调用 `removeAttribute('style')`，下一次 DOM 比较仍会读到 `style=""`。读取 `style.length`、`style.cssText` 或强制布局都不能替代属性同步。[控件高光](src/control-light.js)只在原先无行内样式且当前已没有声明时，先用 `hasAttribute('style')` 同步属性，再将它移除。按压期间读取该属性会掩盖问题。[生命周期测试](tools/verify-lifecycle.mjs)在减少动态效果下等高光绘制一帧，只从 CSSOM 确认遮罩存在，覆盖松手、取消、按住时销毁和连续按压，另查保留原有空属性、作者样式与按压期间的新样式。[横屏测试](tools/verify-landscape.mjs)继续严格比较弹窗触发按钮和整个挂载区域的 DOM。
+
 首次生成玻璃贴图时，若 2D 画布分配失败，调用方还拿不到实例。即使移除临时的加载层，窗口事件和主题订阅也可能继续持有它。初始化异常时先解除监听和挂载，按钮同时还原作者节点，再把错误交给调用方。生命周期测试强制 `getContext('2d')` 返回空值，检查事件信号、原文字节点和同一按钮上的重试。
 
 空闲准备或换档时也可能无法分配画布。只在生成贴图后记录缓存键和采样密度，防止下次以相同尺寸刷新时误用旧图。[面板往返测试](test/sheet.test.mjs)与[位移图测试](tools/verify-sheet-vectors.mjs)覆盖首次失败及已有低分辨率贴图时的重试。[滑块批量布局](test/track-layout.test.mjs)仍须画完同一批的其他控件，再报告首个异常。
