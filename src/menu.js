@@ -15,6 +15,37 @@ import { MenuLevels } from './menu-levels.js';
 import { ContextPreview } from './context-preview.js';
 
 const entries = 'button,a[href],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio]';
+const fields = 'input,button,textarea,select,a[href],[tabindex]';
+const available = (el) =>
+  !disabled(el) &&
+  !el.closest('[aria-hidden="true"]') &&
+  el.getClientRects().length > 0 &&
+  getComputedStyle(el).visibility === 'visible';
+const tabStop = (el) => el.tabIndex >= 0 && available(el);
+
+function focusFirst(panel, selector, accepts) {
+  for (const el of panel.querySelectorAll(selector)) {
+    if (!accepts(el)) continue;
+    // An explicit marker on a static label can still reject focus.
+    el.focus?.({ preventScroll: true });
+    if (activeIn(panel) === el) return true;
+  }
+  return false;
+}
+
+function focusRow(panel, item) {
+  item.focus({ preventScroll: true });
+  // During the morph the clipping viewport is much smaller than the panel.
+  // Reveal the row only in the menu's own scrollport, never in its ancestors.
+  if (panel.scrollHeight > panel.clientHeight)
+    item.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+      container: 'nearest',
+      behavior: 'instant',
+    });
+}
+
 const modeDefaultRadius = ({ mode }) => (mode === 'popover' ? 37 : 32);
 const containing = new WeakMap();
 const previews = new WeakSet();
@@ -297,9 +328,7 @@ export class GlassMenu extends Enhancement {
     }
   }
   rows() {
-    return Array.from(this.panel.querySelectorAll(entries)).filter(
-      (el) => !disabled(el) && el.getClientRects().length > 0
-    );
+    return Array.from(this.panel.querySelectorAll(entries)).filter(available);
   }
   key(e) {
     if (!this.opened) return;
@@ -323,13 +352,11 @@ export class GlassMenu extends Enhancement {
         this.close({ immediate: true });
         return;
       }
-      const fields = Array.from(
-        this.panel.querySelectorAll('input,button,textarea,select,a[href],[tabindex]')
-      ).filter((el) => el.tabIndex >= 0 && !disabled(el) && el.getClientRects().length);
-      const first = fields.at(0),
-        last = fields.at(-1);
+      const stops = Array.from(this.panel.querySelectorAll(fields)).filter(tabStop);
+      const first = stops.at(0),
+        last = stops.at(-1);
       const focus = activeIn(this.panel);
-      if (!fields.length || (e.shiftKey && focus === first) || (!e.shiftKey && focus === last)) {
+      if (!stops.length || (e.shiftKey && focus === first) || (!e.shiftKey && focus === last)) {
         e.preventDefault();
         (e.shiftKey ? last : first)?.focus();
       }
@@ -353,7 +380,7 @@ export class GlassMenu extends Enhancement {
     if (index >= 0) {
       e.preventDefault();
       delete this.layer.dataset.moved;
-      items[index].focus();
+      focusRow(this.panel, items[index]);
     }
   }
   measure(source) {
@@ -503,7 +530,6 @@ export class GlassMenu extends Enhancement {
     active = this;
     this.opened = true;
     const { host, panel, layer, surface } = this;
-    const { mode } = this.options;
     if (!this.visible) {
       // A keyboard context command has no pointer coordinates. Anchor it
       // inside the chosen item instead of morphing the entire list away.
@@ -582,26 +608,27 @@ export class GlassMenu extends Enhancement {
     panel.inert = false;
     layer.dataset.state = 'opening';
     surface.play(true);
-    const items = this.rows();
-    this.nextFocus =
-      mode !== 'menu'
-        ? (panel.querySelector('[autofocus],[data-lg-autofocus]') ??
-          panel.querySelector(
-            'input:not([disabled]),textarea:not([disabled]),select:not([disabled]),button:not([disabled]),[href]'
-          ))
-        : keyboard
-          ? items[last ? items.length - 1 : 0]
-          : panel;
-    this.focusPanel();
+    this.focusPanel(keyboard, last);
   }
-  focusPanel() {
+  focusPanel(keyboard, last) {
     if (!this.opened) return;
     if (this.surface.frame.style.visibility === 'hidden') {
       cancelAnimationFrame(this.focusing);
-      this.focusing = requestAnimationFrame(() => this.focusPanel());
+      this.focusing = requestAnimationFrame(() => this.focusPanel(keyboard, last));
       return;
     }
-    (this.nextFocus || this.panel).focus({ preventScroll: true });
+    // Visibility is inherited from the frame. Resolve candidates only once
+    // it can take focus, including forms replaced during the opening lift.
+    const { panel } = this;
+    if (this.options.mode !== 'menu') {
+      // Explicit targets may use tabindex=-1.
+      if (focusFirst(panel, '[autofocus],[data-lg-autofocus]', available)) return;
+      if (focusFirst(panel, fields, tabStop)) return;
+    } else if (keyboard) {
+      const item = this.rows().at(last ? -1 : 0);
+      if (item) return focusRow(panel, item);
+    }
+    panel.focus({ preventScroll: true });
   }
   close({ restore = true, immediate = false } = {}) {
     this.clearTracking?.(immediate);

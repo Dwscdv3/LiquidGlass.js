@@ -6,9 +6,126 @@ import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
 import { difference } from './rgb-difference.mjs';
 
+async function keyboardFocus(browser, url, reducedMotion) {
+  const page = await browser.newPage({ viewport: { width: 432, height: 740 }, reducedMotion });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(url + '/test/blank.html');
+  await page.addStyleTag({ url: url + '/src/liquid-glass.css' });
+  await page.evaluate(async () => {
+    const { GlassMenu } = await import('/src/liquid-glass.js');
+    document.body.style.cssText = 'height:1600px;padding-top:380px';
+    document.body.innerHTML = `
+      <button id="account">账号</button><div id="form" hidden>
+        <div hidden><textarea></textarea><button>保存</button></div>
+        <input type="hidden"><fieldset disabled><button>不可用</button></fieldset>
+        <button inert>不可用</button><button aria-disabled="true">不可用</button>
+        <div aria-hidden="true"><button>隐藏</button></div>
+        <button style="visibility:hidden">隐藏</button><button tabindex="-1">跳过</button>
+        <button id="add">添加账号</button><button id="cancel">取消</button>
+        <button style="visibility:hidden">隐藏</button>
+      </div>
+      <button id="more">相册</button><div id="list" hidden>
+        ${Array.from({ length: 37 }, (_, i) => `<button id="row${i}">相册 ${i + 1}</button>`).join('')}
+        <button id="sub" data-lg-submenu="nested">排序</button>
+        <div id="nested" hidden><button disabled>不可用</button><button id="child">名称</button></div>
+        <button id="last" value="38">相册 38</button>
+      </div>`;
+    window.pop = new GlassMenu(account, form, { mode: 'popover', activation: 'manual' });
+    window.menu = new GlassMenu(more, list);
+    window.actions = [];
+    more.addEventListener('glassaction', (e) => actions.push(e.detail.value));
+    window.scrollTo(0, 200);
+    account.focus({ preventScroll: true });
+    pop.open();
+  });
+  const press = (key) => page.keyboard.press(key);
+  const opened = () => page.waitForSelector('.lg-menu-layer[data-state="open"]');
+  const active = () => page.evaluate(() => document.activeElement.id);
+  const row = () =>
+    page.evaluate(() => {
+      const item = document.activeElement;
+      const r = item.getBoundingClientRect();
+      const p = list.getBoundingClientRect();
+      const clip = menu.surface.viewport.getBoundingClientRect();
+      return {
+        id: item.id,
+        visible:
+          r.top >= Math.max(p.top, clip.top) - 1 && r.bottom <= Math.min(p.bottom, clip.bottom) + 1,
+        y: [scrollY, menu.layer.scrollTop, menu.surface.viewport.scrollTop],
+      };
+    });
+  await opened();
+  const initial = await active();
+  await page.evaluate(() => {
+    pop.close({ immediate: true });
+    more.focus({ preventScroll: true });
+  });
+  await press('ArrowUp');
+  await opened();
+  assert.deepEqual(
+    { initial, ...(await row()) },
+    { initial: 'add', id: 'last', visible: true, y: [200, 0, 0] },
+    reducedMotion
+  );
+  await press('Enter');
+  await page.waitForFunction(() => !menu.visible);
+  assert.deepEqual(await page.evaluate(() => actions), ['38']);
+  assert.equal(await active(), 'more');
+  await page.evaluate(() => {
+    for (let i = 0; i < 18; i++) list.children[i].disabled = true;
+    list.children[18].style.visibility = 'hidden';
+    list.lastElementChild.insertAdjacentHTML('afterend', '<button inert>不可用</button>');
+  });
+  for (const [key, id] of [
+    ['ArrowDown', 'row19'],
+    ['ArrowUp', 'last'],
+    ['ArrowDown', 'row19'],
+    ['End', 'last'],
+    ['ArrowUp', 'sub'],
+    ['ArrowRight', 'child'],
+    ['Escape', 'sub'],
+    ['Home', 'row19'],
+  ]) {
+    await press(key);
+    await opened();
+    if (key === 'ArrowRight' || key === 'Escape') await page.waitForFunction(() => !menu.surface.edges);
+    assert.deepEqual(await row(), { id, visible: true, y: [200, 0, 0] }, key);
+  }
+  await page.evaluate(() => {
+    menu.close({ immediate: true });
+    form.insertAdjacentHTML('afterbegin', '<span data-lg-autofocus>账号</span>');
+    pop.open();
+  });
+  await opened();
+  assert.equal(await active(), 'add');
+  await press('Shift+Tab');
+  assert.equal(await active(), 'cancel');
+  await press('Tab');
+  assert.equal(await active(), 'add');
+  await page.evaluate(() => {
+    pop.close({ immediate: true });
+    cancel.dataset.lgAutofocus = '';
+    cancel.tabIndex = -1;
+    pop.open();
+  });
+  await opened();
+  assert.equal(await active(), 'cancel');
+  await page.evaluate(() => {
+    pop.close({ immediate: true });
+    form.innerHTML = '<input hidden><button disabled>不可用</button>';
+    pop.open();
+  });
+  await opened();
+  assert.equal(await active(), 'form');
+  assert.deepEqual(errors, []);
+  await page.close();
+}
+
 const { server, url } = await serve();
 try {
   await browsers(async (browser, key) => {
+    for (const motion of ['reduce', 'no-preference']) await keyboardFocus(browser, url, motion);
     for (const dpr of [1, 1.5, 2, 3]) {
       const page = await browser.newPage({
         viewport: { width: 412, height: 812 },
