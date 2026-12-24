@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { frameTimes, coveredMs, shaderCompiles, median } from './compositor-trace.mjs';
+import { frameTimes, coveredMs, shaderCompiles, median, inspectFrameGap } from './compositor-trace.mjs';
 
 const ms = (t) => +(t / 1000).toFixed(2);
 function longestGap(times) {
@@ -19,9 +19,6 @@ function inputGap(events, input, end) {
   return longestGap([input, ...frameTimes(events, 'Display::FrameDisplayed', input, end)]);
 }
 
-// Inspect raw traces offline. Report the largest overlap for each task
-// name and thread, including work that began before the press. Nested and
-// concurrent tasks are observations, never additive causes of the wait.
 export function inspectMenuGap(events, pass, { presented = false } = {}) {
   const mark = (name) => events.find((e) => e.name === pass + '-' + name)?.ts;
   const origin = !presented && mark('down') != null ? 'down' : 'open';
@@ -31,41 +28,7 @@ export function inspectMenuGap(events, pass, { presented = false } = {}) {
   const [a, b] = presented
     ? longestGap(frameTimes(events, 'Display::FrameDisplayed', input, end))
     : inputGap(events, input, end);
-  const overlapMs = (e) => Math.min(b, e.ts + e.dur) - Math.max(a, e.ts);
-  const threads = new Map();
-  const peaks = new Map();
-  let dawn = false;
-  for (const e of events) {
-    if (e.cat?.includes('gpu.dawn')) dawn = true;
-    if (e.name === 'thread_name') threads.set(e.pid + '/' + e.tid, e.args.name);
-    if (e.ph !== 'X' || !Number.isFinite(e.dur)) continue;
-    const overlap = overlapMs(e);
-    if (overlap < 8000) continue;
-    const id = e.pid + '/' + e.tid;
-    const key = id + '/' + e.name;
-    if (!peaks.has(key) || overlap > peaks.get(key).overlap) peaks.set(key, { e, id, overlap });
-  }
-  const tasks = [...peaks.values()]
-    .sort((x, y) => y.overlap - x.overlap)
-    .map(({ e, id, overlap }) => ({
-      thread: threads.get(id) ?? id,
-      startMs: ms(e.ts - input),
-      wallMs: ms(e.dur),
-      cpuMs: Number.isFinite(e.tdur) ? ms(e.tdur) : null,
-      overlapMs: ms(overlap),
-      name: e.name,
-    }));
-  const shaders = shaderCompiles(events, a, b);
-  const peak = shaders.reduce((best, e) => (!best || overlapMs(e) > overlapMs(best) ? e : best), null);
-  return {
-    origin: pass + '-' + origin,
-    startMs: ms(a - input),
-    endMs: ms(b - input),
-    waitMs: ms(b - a),
-    waitFXCms: dawn || peak ? coveredMs(shaders, a, b) : null,
-    peakFXC: peak && { stage: peak.stage, label: peak.label, overlapMs: ms(overlapMs(peak)) },
-    tasks,
-  };
+  return inspectFrameGap(events, a, b, { origin: pass + '-' + origin, input });
 }
 
 // Each recording is one fresh process. A pipeline may be compiled during

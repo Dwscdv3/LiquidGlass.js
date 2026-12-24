@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { displayWindow } from '../tools/compositor-trace.mjs';
-import { sheetScrollWindows } from '../tools/sheet-trace.mjs';
+import { inspectSheetGap, sheetScrollWindows } from '../tools/sheet-trace.mjs';
 
 const mark = (name, ms) => ({ name, ts: ms * 1000, ph: 'I' });
 const scroll = (ms) => mark('scrolled', ms);
@@ -59,4 +59,31 @@ test('an empty or mistimed sheet gesture is not a slow frame', () => {
     () => sheetScrollWindows([slide, mark('swipe', 140), mark('swipe-move', 160), scroll(120)]),
     /preceded the touch/
   );
+});
+
+test('a long presentation task during entry is separate from the compiler and scroll windows', () => {
+  const events = [
+    mark('sheet-down', 5),
+    mark('slide', 100),
+    mark('slide-end', 900),
+    ...[310, 450, 480, 550, 600, 640, 680, 720, 760, 800, 840, 880].map(presented),
+    scroll(490),
+    scroll(640),
+    { ...mark('Present', 306), ph: 'X', dur: 136000, tdur: 6400 },
+    { ...mark('CompileShaderFXC', 420), ph: 'X', dur: 50000, cat: 'gpu.dawn' },
+  ];
+  const gap = inspectSheetGap(events, 'overlap');
+  assert.equal(gap.clipped, false);
+  assert.deepEqual([gap.startMs, gap.endMs, gap.waitMs, gap.waitFXCms], [210, 350, 140, 30]);
+  const first = gap.tasks[0];
+  assert.deepEqual([first.name, first.wallMs, first.cpuMs, first.overlapMs], ['Present', 136, 6.4, 132]);
+  const input = inspectSheetGap(events, 'input');
+  assert(input.clipped);
+  assert.equal(input.startMs, -95);
+  assert.equal(input.waitFXCms, 0);
+  const active = inspectSheetGap(events, 'scroll');
+  assert.equal(active.waitMs, 60);
+  assert.equal(active.waitFXCms, 0);
+  assert.throws(() => inspectSheetGap([mark('slide', 10), scroll(50)], 'scroll'), /Missing or empty/);
+  assert.throws(() => inspectSheetGap(events, 'slide'), /Unknown/);
 });

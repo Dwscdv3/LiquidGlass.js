@@ -157,6 +157,49 @@ export function shaderCompiles(events, start, end) {
   });
 }
 
+// Report the largest overlap for each task name and thread, including
+// work that began before input. Nested or concurrent tasks are never
+// additive. An uninstrumented compiler is different from zero compiles.
+export function inspectFrameGap(events, a, b, { origin, input }) {
+  assert(Number.isFinite(input) && a < b, 'Missing time origin or empty gap');
+  const ms = (t) => +(t / 1000).toFixed(2);
+  const overlapMs = (e) => Math.min(b, e.ts + e.dur) - Math.max(a, e.ts);
+  const threads = new Map();
+  const peaks = new Map();
+  let dawn = false;
+  for (const e of events) {
+    if (e.cat?.includes('gpu.dawn')) dawn = true;
+    if (e.name === 'thread_name') threads.set(e.pid + '/' + e.tid, e.args.name);
+    if (e.ph !== 'X' || !Number.isFinite(e.dur)) continue;
+    const overlap = overlapMs(e);
+    if (overlap < 8000) continue;
+    const id = e.pid + '/' + e.tid;
+    const key = id + '/' + e.name;
+    if (!peaks.has(key) || overlap > peaks.get(key).overlap) peaks.set(key, { e, id, overlap });
+  }
+  const tasks = [...peaks.values()]
+    .sort((x, y) => y.overlap - x.overlap)
+    .map(({ e, id, overlap }) => ({
+      thread: threads.get(id) ?? id,
+      startMs: ms(e.ts - input),
+      wallMs: ms(e.dur),
+      cpuMs: Number.isFinite(e.tdur) ? ms(e.tdur) : null,
+      overlapMs: ms(overlap),
+      name: e.name,
+    }));
+  const shaders = shaderCompiles(events, a, b);
+  const peak = shaders.reduce((best, e) => (!best || overlapMs(e) > overlapMs(best) ? e : best), null);
+  return {
+    origin,
+    startMs: ms(a - input),
+    endMs: ms(b - input),
+    waitMs: ms(b - a),
+    waitFXCms: dawn || peak ? coveredMs(shaders, a, b) : null,
+    peakFXC: peak && { stage: peak.stage, label: peak.label, overlapMs: ms(overlapMs(peak)) },
+    tasks,
+  };
+}
+
 // A resolved warm-up means the poses have been submitted. FXC work can
 // continue well past that point. Account for the tail inside the loader.
 export function summarizeLoadingTrace(events, { timing = false } = {}) {

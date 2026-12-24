@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { displayWindow, frameTimes } from './compositor-trace.mjs';
+import { displayWindow, frameTimes, inspectFrameGap } from './compositor-trace.mjs';
 
 const round = (v) => +v.toFixed(1);
 
@@ -26,6 +26,10 @@ export function sheetScrollWindows(events, { touch } = {}) {
   const end = slide + 800000;
   const active = last > first ? displayWindow(events, first, last) : null;
   return {
+    slide,
+    down,
+    first,
+    last,
     start,
     end,
     scroll: {
@@ -43,5 +47,24 @@ export function sheetScrollWindows(events, { touch } = {}) {
       scrollP95ms: active?.p95ms == null ? null : round(active.p95ms),
       scrollMaxMs: active ? round(active.maxMs) : null,
     },
+  };
+}
+
+export function inspectSheetGap(events, phase) {
+  const { slide, down, first, last, start, end } = sheetScrollWindows(events);
+  const rest = events.find((e) => e.name === 'slide-end')?.ts;
+  const ranges = {
+    input: [down, Math.max(first, rest)],
+    overlap: [start, end],
+    scroll: [first, last],
+  };
+  assert(Object.hasOwn(ranges, phase), 'Unknown sheet phase');
+  const [from, to] = ranges[phase];
+  assert(from < to, 'Missing or empty sheet window for ' + phase);
+  const { gapStart, gapEnd } = displayWindow(events, from, to);
+  return {
+    phase,
+    clipped: gapStart === from || gapEnd === to,
+    ...inspectFrameGap(events, gapStart, gapEnd, { origin: 'slide', input: slide }),
   };
 }

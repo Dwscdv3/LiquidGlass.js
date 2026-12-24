@@ -307,7 +307,10 @@ $samples = (Get-ChildItem .test-output/*-sheet-touch-touchhot-*-*.json.gz -File 
   Where-Object Name -Match '-\d+\.json\.gz$').FullName
 node tools/report-sheet-scroll.mjs @samples
 node tools/report-sheet-scroll.mjs --json @samples > .test-output/scroll-report.json
+node tools/report-sheet-scroll.mjs --gap=overlap @samples
 ```
+
+`--gap` 逐轮列出最长间隔内各线程重叠至少 8 ms 的任务，每个线程与任务名只列重叠最长的一次。与[首开菜单](tools/report-first-menu.mjs)共用[跟踪解析](tools/compositor-trace.mjs)，墙钟与线程 CPU 覆盖完整任务，重叠列只计入间隔内的部分。父子任务时间有重叠，不能累加。用 `input` 分析首次按下至滑入和起滚都完成，`overlap` 分析滑入 200–800 ms，`scroll` 分析正文开始至结束滚动。时间均相对于 `glassopen`，`clipped` 表示间隔触及窗口边界。需要 FXC 归因时先用 `GLASS_BENCH_TRACE=1` 采集。
 
 #### 在加载期间准备首次弹出的面板
 

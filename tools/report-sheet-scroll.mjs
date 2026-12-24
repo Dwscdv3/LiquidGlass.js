@@ -5,17 +5,25 @@ import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { displayWindow, median } from './compositor-trace.mjs';
-import { sheetScrollWindows } from './sheet-trace.mjs';
+import { inspectSheetGap, sheetScrollWindows } from './sheet-trace.mjs';
 
 const { values, positionals } = parseArgs({
-  options: { json: { type: 'boolean' } },
+  options: { json: { type: 'boolean' }, gap: { type: 'string' } },
   allowPositionals: true,
 });
-assert(positionals.length, 'Usage: node tools/report-sheet-scroll.mjs [--json] trace.json.gz [...]');
+assert(
+  positionals.length && (values.gap == null || ['input', 'overlap', 'scroll'].includes(values.gap)),
+  'Usage: node tools/report-sheet-scroll.mjs [--json] [--gap=input|overlap|scroll] trace.json.gz [...]'
+);
 assert.equal(new Set(positionals).size, positionals.length, 'Repeated input trace');
 const groups = new Map();
+const gaps = [];
 for (const file of positionals) {
   const { traceEvents } = JSON.parse(gunzipSync(await readFile(file)));
+  if (values.gap) {
+    gaps.push({ file, ...inspectSheetGap(traceEvents, values.gap) });
+    continue;
+  }
   const { start, end, scroll } = sheetScrollWindows(traceEvents);
   const { frames, sameTime, fps, p95ms, maxMs } = displayWindow(traceEvents, start, end);
   const series = file.replace(/-\d+\.json\.gz$/, '');
@@ -37,5 +45,11 @@ const summaries = Array.from(groups, ([series, rows]) => {
   const medians = Object.fromEntries(keys.map((k) => [k, median(rows, k)]));
   return { series, n: rows.length, medians, rows };
 });
-if (values.json) console.log(JSON.stringify(summaries, null, 2));
-else console.table(summaries.map(({ series, n, medians }) => ({ series, n, ...medians })));
+if (values.json) console.log(JSON.stringify(values.gap ? gaps : summaries, null, 2));
+else if (values.gap) {
+  for (const { file, tasks, ...gap } of gaps) {
+    console.log(file, gap);
+    console.log('Peak overlap per task and thread (>= 8 ms). Wall and CPU cover the entire task.');
+    console.table(tasks);
+  }
+} else console.table(summaries.map(({ series, n, medians }) => ({ series, n, ...medians })));
