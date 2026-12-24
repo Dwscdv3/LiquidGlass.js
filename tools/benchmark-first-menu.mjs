@@ -5,7 +5,7 @@
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
 import { compareSources } from './benchmark-source.mjs';
-import { benchmarkPrewarm, openCatalog, warmEnabled } from './benchmark-prewarm.mjs';
+import { benchmarkPrewarm, directLoading, openCatalog, warmEnabled } from './benchmark-prewarm.mjs';
 import { startTrace, finishTrace, summarizeLoadingTrace } from './compositor-trace.mjs';
 import { summarizeMenuTrace } from './menu-trace.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -86,7 +86,7 @@ async function measure(browser, variant, file) {
     if (profile) await startTrace(cdp, { raster: !timing, timeline: !timing, skia });
     if (catalog) loading = await openCatalog(p, url, { enabled: variant === 'prewarm', abortMs });
     const result = await p.evaluate(
-      async ({ variant, title, profile, click, catalog }) => {
+      async ({ variant, title, profile, click, catalog, directLoading }) => {
         const { GlassMenu, controlFor } = await import('/src/liquid-glass.js');
         const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
         const long = [];
@@ -108,8 +108,12 @@ async function measure(browser, variant, file) {
           await document.fonts.load('500 16px "LiquidGlass SC"', title);
           events.preloadMs = round(performance.now() - t);
         }
-        await document.fonts.ready;
-        for (let i = 0; i < 10; i++) await frame();
+        // In the direct trial, let the first real click race any pending
+        // text and graphics work as soon as the app removes the loader.
+        if (!directLoading) {
+          await document.fonts.ready;
+          for (let i = 0; i < 10; i++) await frame();
+        }
         if (profile) {
           if (!catalog && window.prepareMenu) await window.prepareMenu();
           const draw = menu.surface.draw.bind(menu.surface);
@@ -122,7 +126,7 @@ async function measure(browser, variant, file) {
           const passes = ['cold', 'second', 'third'];
           const open = menu.open.bind(menu);
           for (const pass of passes) {
-            await frame();
+            if (!directLoading || pass !== 'cold') await frame();
             // Begin sampling inside open even when the trigger is a real
             // press. Waiting on the automation round-trip can miss frames.
             let started;
@@ -200,7 +204,7 @@ async function measure(browser, variant, file) {
             .map((e) => [round(e.startTime - start), round(e.duration)]),
         };
       },
-      { variant, title, profile, click, catalog }
+      { variant, title, profile, click, catalog, directLoading }
     );
     assert.deepEqual(errors, []);
     if (profile) {

@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 
 export const warmEnabled = process.env.GLASS_BENCH_WARM === '1';
 export const warmBudgetMs = Number(process.env.GLASS_BENCH_WARM_MS ?? 5500);
+export const directLoading = process.env.GLASS_BENCH_DIRECT === '1';
+assert(
+  !directLoading ||
+    (warmEnabled && process.env.GLASS_BENCH_CATALOG === '1' && !process.env.GLASS_BENCH_WARM_MS),
+  'Direct loading requires WARM=1, CATALOG=1 and no WARM_MS override'
+);
 
 export function benchmarkPrewarm(page, options) {
   return page.evaluate(warmLoadingPage, { budgetMs: warmBudgetMs, ...options });
@@ -10,6 +16,10 @@ export function benchmarkPrewarm(page, options) {
 // Wrap only the demo's loading hook. Keep the real modal, application
 // startup and control tree identical for the sheet and menu trials.
 export async function openCatalog(page, url, { enabled, abortMs }) {
+  if (directLoading) {
+    assert(abortMs == null, 'Direct loading does not simulate timed cancellation');
+    return openDirect(page, url, enabled);
+  }
   let loading;
   await page.exposeFunction('prepareCatalog', async () => {
     loading = await benchmarkPrewarm(page, {
@@ -29,6 +39,43 @@ export async function openCatalog(page, url, { enabled, abortMs }) {
   await page.waitForFunction(() => !document.querySelector('.loading-screen'));
   assert(loading, 'Demo did not run the loading hook');
   if (abortMs == null) assert.equal(loading.prewarmed, enabled);
+  return loading;
+}
+
+// Keep the app's signal, initialisation order and modal dismissal. A
+// driver round trip before starting the poses can hide a cold pipeline.
+// The control returns immediately, with no animation marker or extra rAF.
+async function openDirect(page, url, enabled) {
+  await page.route(url + '/src/prewarm.js', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: `
+        import { prewarmGlass as run } from '/src/prewarm.js?direct';
+        export async function prewarmGlass(options) {
+          options.container.addEventListener('beforetoggle', () => performance.mark('warm-finish'), { once: true });
+          performance.mark('warm-begin');
+          const ready = ${enabled ? 'await run(options)' : 'false'};
+          performance.mark('warm-dispatch-end', { detail: ready });
+          return ready;
+        }`,
+    })
+  );
+  await page.goto(url + '/?prewarm=1#components');
+  await page.waitForFunction(() => !document.querySelector('.loading-screen'));
+  const loading = await page.evaluate((enabled) => {
+    const mark = (name) => performance.getEntriesByName('warm-' + name)[0];
+    const begin = mark('begin').startTime;
+    const end = mark('dispatch-end');
+    return {
+      enabled,
+      prewarmed: end.detail,
+      budgetMs: null,
+      prewarmMs: enabled ? +(end.startTime - begin).toFixed(1) : 0,
+      readyMs: +(mark('finish').startTime - begin).toFixed(1),
+      abortLagMs: null,
+    };
+  }, enabled);
+  assert.equal(loading.prewarmed, enabled);
   return loading;
 }
 

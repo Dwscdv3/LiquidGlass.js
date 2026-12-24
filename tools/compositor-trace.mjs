@@ -231,6 +231,13 @@ export function summarizeLoadingTrace(events, { timing = false } = {}) {
   if (input != null) {
     assert(input >= end, 'Interaction began before the loader was dismissed');
     result.revealToInputMs = +((input - end) / 1000).toFixed(2);
+    // Measure the entire wait per trial. The medians of loading, first
+    // input and animation duration need not come from the same run.
+    const rest = events.find((e) => e.name === 'cold-rest')?.ts;
+    if (rest != null) {
+      assert(rest >= input, 'Menu settled before the first input');
+      result.prepThroughRestMs = +((rest - start) / 1000).toFixed(2);
+    }
   }
   if (timing) return result;
   const all = shaderCompiles(events, start, input ?? end);

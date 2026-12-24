@@ -15,7 +15,7 @@
 | 排查浏览器兼容和历史回归 | [踩坑记录](PITFALLS.md) 按症状查找，条目中有实现与回归测试入口 |
 | 定位掉帧、比较渲染路径 | [Chromium 实测](RESULTS.md)、[面板基准](tools/benchmark-sheets.mjs)及[冷启动对照](RESULTS.md#面板冷启动对照)、[面板滑入、拖动与滚动](tools/benchmark-sheet-scroll.mjs)、[触摸起滚与正文帧时](RESULTS.md#在滑入的面板里触摸滚动)及[面板离线统计](tools/report-sheet-scroll.mjs)、[按压光斑对照](tools/compare-panel-light.mjs)、[位移采样误差](tools/verify-sheet-vectors.mjs)、[浏览器模糊分档](tools/probe-blur.mjs)、[首次展开菜单](tools/benchmark-first-menu.mjs)、[着色器跟踪](RESULTS.md#菜单着色器跟踪)及[菜单离线汇总](tools/report-first-menu.mjs)、[色廊滚动](tools/benchmark-gallery.mjs) |
 | 调整字体、子集和再分发 | [字体说明](FONTS.md) |
-| 调整加载时预热 | [接入示例](GUIDE.md#加载时预热菜单和面板)、[预热序列](src/prewarm.js)、[取消与画面回归](tools/verify-prewarm.mjs)、[加载对照](tools/benchmark-prewarm.mjs)、[撤下加载层](tools/benchmark-reveal.mjs)、[菜单首击](RESULTS.md#从加载入口到首次点击菜单)和[面板起滚](RESULTS.md#从加载入口到面板首次滚动) |
+| 调整加载时预热 | [接入示例](GUIDE.md#加载时预热菜单和面板)、[预热序列](src/prewarm.js)、[取消与画面回归](tools/verify-prewarm.mjs)、[加载对照](tools/benchmark-prewarm.mjs)、[撤下加载层](tools/benchmark-reveal.mjs)、[菜单首击](RESULTS.md#从加载入口到首次点击菜单)、[面板起滚](RESULTS.md#从加载入口到面板首次滚动)和[从准备到交互的总等待](RESULTS.md#不额外等待的加载示例) |
 | 测试、打包、更新演示 | [开发与验证](GUIDE.md#开发与验证)、[发布静态站点](GUIDE.md#发布静态站点)、[本地打包与测试](GUIDE.md#本地打包与测试) |
 
 ## 维护开发记录

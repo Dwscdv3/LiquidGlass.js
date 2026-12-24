@@ -77,6 +77,7 @@ export function summarizeMenuRuns(runs, { stage = 'pixel' } = {}) {
         fields.push('revealToInputMs');
         if (trace === 'full') fields.push('revealFXCms');
       }
+      if (rows.some((r) => r.prepThroughRestMs != null)) fields.push('prepThroughRestMs');
       if (trace === 'full') fields.push('fxc', 'sync', 'async', 'fxcMs', 'tailFXCms', 'waitFXCms');
       loading.push({
         source,

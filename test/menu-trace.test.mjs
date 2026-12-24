@@ -124,6 +124,9 @@ test('loading traces split asynchronous compiler work at dispatch and clip concu
     assert(!('revealFXCms' in summarizeLoadingTrace(shown, { timing: true })));
   }
   assert.throws(() => summarizeLoadingTrace([...events, mark('sheet-down', 120)]), /before/);
+  const menu = [...events, mark('cold-down', 160)];
+  assert.equal(summarizeLoadingTrace([...menu, mark('cold-rest', 211)]).prepThroughRestMs, 191);
+  assert.throws(() => summarizeLoadingTrace([...menu, mark('cold-rest', 150)]), /settled before/);
   const aborted = [...events, mark('warm-abort', 48)];
   assert.equal(summarizeLoadingTrace(aborted).abortToPresentMs, null);
   const attempts = summarizeLoadingTrace([...events, mark('Display::DrawAndSwap', 80)]);
@@ -255,6 +258,11 @@ test('first-menu summaries separate versions, preserve missing clocks and count 
       abortLagMs: null,
     },
   ]);
+  const complete = [1470, 2900, 1900].map((prepThroughRestMs) => ({
+    ...warmed,
+    loading: { ...warmed.loading, prepThroughRestMs },
+  }));
+  assert.equal(summarizeMenuRuns(complete).loading[0].prepThroughRestMs, 1900);
   assert.throws(() => summarizeMenuRuns([warmed, display]), /budgetMs/);
   assert.throws(() => summarizeMenuRuns([warmed, { ...warmed, colorScheme: 'dark' }]), /colorScheme/);
 });
