@@ -1,5 +1,5 @@
-// Complete catalogue behind a modal sheet. Compare only the library, with
-// identical page content, native wheel or touch input and grip pointer events.
+// Complete catalogue behind a modal sheet. Compare the library and
+// optionally the demo CSS with the same page content and input sequence.
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -22,11 +22,13 @@ const base = process.env.GLASS_BENCH_BASE;
 const rounds = Number(process.env.GLASS_BENCH_RUNS ?? 3);
 const touch = process.env.GLASS_BENCH_TOUCH === '1';
 const catalog = process.env.GLASS_BENCH_CATALOG === '1';
+const expand = process.env.GLASS_BENCH_EXPAND === '1';
+const demoStyles = process.env.GLASS_BENCH_DEMO_STYLES === '1';
 assert(!catalog || warmEnabled, 'GLASS_BENCH_CATALOG requires GLASS_BENCH_WARM=1');
 const hold = Number(process.env.GLASS_BENCH_HOLD_MS ?? 0);
 const deviceScaleFactor = Number(process.env.GLASS_BENCH_DPR ?? (touch ? 3 : 1.5));
 const native = process.env.GLASS_BENCH_NATIVE === '1';
-const overlap = touch || warmEnabled || process.env.GLASS_BENCH_OVERLAP === '1';
+const overlap = touch || expand || warmEnabled || process.env.GLASS_BENCH_OVERLAP === '1';
 const profile = process.env.GLASS_BENCH_TRACE === '1';
 const timeline = process.env.GLASS_BENCH_TIMELINE === '1';
 const series = process.env.GLASS_BENCH_NAME?.replace(/[^a-z0-9-]/g, '');
@@ -34,7 +36,7 @@ const viewport = touch ? { width: 390, height: 844 } : { width: 1680, height: 10
 assert(Number.isInteger(rounds) && rounds > 0);
 assert(Number.isFinite(deviceScaleFactor) && deviceScaleFactor > 0);
 assert(Number.isFinite(hold) && hold >= 0);
-const compare = compareSources(base);
+const compare = compareSources(base, { demoStyles });
 if (series) await mkdir('.test-output', { recursive: true });
 const { server, url } = await serve();
 const round = (v) => +v.toFixed(1);
@@ -132,9 +134,9 @@ async function swipeSheet(cdp, { x, y }, distance) {
   }
 }
 
-// The default medium sheet spends the first upward gesture expanding.
-// Set large before the measured open and target the moving scrollport
-// only after it has passed the pointer. Check both delivery and distance.
+// Target the moving scrollport only after it has passed the pointer.
+// With the default medium detent the first upward wheel step expands
+// the sheet. A touch can expand and scroll within a single gesture.
 async function openingScroll(p, cdp, dialog, port, opener, file, source, loading) {
   const point = touch ? { x: 195, y: 680 } : { x: 840, y: 840 };
   // Keep the entire touch path inside the viewport, including the end.
@@ -179,6 +181,16 @@ async function openingScroll(p, cdp, dialog, port, opener, file, source, loading
   );
   if (touch) await swipeSheet(cdp, point, distance);
   else {
+    if (expand) {
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        ...point,
+        deltaX: 0,
+        deltaY: 90,
+      });
+      await p.waitForSelector('#sheet-edit[data-detent=large]');
+      assert.equal(await port.evaluate((el) => el.scrollTop), 0, 'Expansion consumed scroll distance');
+    }
     await cdp.send('Input.synthesizeScrollGesture', {
       ...point,
       yDistance: -distance,
@@ -197,6 +209,18 @@ async function openingScroll(p, cdp, dialog, port, opener, file, source, loading
   const tolerance = touch ? 12 : 3;
   assert(Math.abs(moved - distance) < tolerance, 'Incomplete scroll during entry: ' + moved);
   assert.equal(await dialog.getAttribute('data-detent'), 'large');
+  if (expand) {
+    assert(
+      events.some((e) => e.name === 'sheet-expand'),
+      'Missing change to the large detent'
+    );
+    // Check the actual end height outside the two timed windows.
+    await p.waitForFunction(async () => {
+      const { controlFor } = await import('/src/kit.js');
+      const sheet = controlFor(document.querySelector('#sheet-edit')).sheet;
+      return !sheet.raf && Math.abs(sheet.host.clientHeight - sheet.large) <= 2;
+    });
+  }
   assert.match(await dialog.evaluate((el) => getComputedStyle(el).backdropFilter), /url\(/);
   const { start, end, scroll } = sheetScrollWindows(events, { touch });
   const result = {
@@ -229,16 +253,20 @@ async function run(browser, source, file) {
       loading = await openCatalog(p, url, { enabled: source !== 'control' });
     } else await p.goto(url + '/#components');
     const opener = p.locator('[data-lg-open=sheet-edit]');
-    await opener.evaluate(async (el) => {
+    await opener.evaluate(async (el, expand) => {
       await document.fonts.ready;
       el.scrollIntoView({ block: 'center' });
       const port = document.querySelector('#sheet-edit .lg-sheet-scroll');
       for (let i = 0; i < 120; i++) {
         const row = document.createElement('p');
         row.textContent = '第 ' + i + ' 行，一段可以滚动的正文。';
-        port.append(row);
+        // Form controls intentionally opt out of expansion. Hit testing
+        // can move to a nearby input as the sheet slides under a finger.
+        // Put some of the same 120 rows before the controls in this mode.
+        if (expand && i < 18) port.querySelector('fieldset').before(row);
+        else port.append(row);
       }
-    });
+    }, expand);
     const dialog = p.locator('#sheet-edit');
     const port = dialog.locator('.lg-sheet-scroll');
     if (!warmEnabled) {
@@ -247,11 +275,14 @@ async function run(browser, source, file) {
       await p.waitForTimeout(1050);
     }
     await dialog.evaluate(
-      async (el, { overlap, first }) => {
+      async (el, { overlap, first, expand }) => {
         const { controlFor } = await import('/src/kit.js');
         const panel = controlFor(el);
         if (!first) panel.close('', true);
-        if (overlap) panel.detent('large');
+        if (expand) {
+          if (el.dataset.detent !== 'medium') throw Error('Expected the initial medium detent');
+          el.addEventListener('glassdetent', () => performance.mark('sheet-expand'), { once: true });
+        } else if (overlap) panel.detent('large');
         el.addEventListener(
           'glassopen',
           () => {
@@ -261,7 +292,7 @@ async function run(browser, source, file) {
           { once: true }
         );
       },
-      { overlap, first: warmEnabled }
+      { overlap, first: warmEnabled, expand }
     );
     if (!warmEnabled) await p.waitForTimeout(450);
     if (overlap) {
@@ -340,7 +371,7 @@ function* order() {
 }
 
 async function trial(browser, key, source, i) {
-  const phase = touch ? 'touch' : overlap ? 'overlap' : 'settled';
+  const phase = (touch ? 'touch' : overlap ? 'overlap' : 'settled') + (expand ? '-expand' : '');
   const file = series && `.test-output/${key}-sheet-${phase}-${series}-${source}-${i}.json.gz`;
   if (file) console.log(file);
   const result = await run(browser, source, file);
@@ -360,6 +391,8 @@ async function logDevice(browser) {
     overlap,
     touch,
     catalog,
+    expand,
+    demoStyles,
     ...(touch && { hold }),
     rounds,
   });

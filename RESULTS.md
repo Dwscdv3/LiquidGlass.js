@@ -483,6 +483,30 @@ $env:GLASS_BENCH_NAME='appwheel'
 node tools/benchmark-sheet-scroll.mjs chrome edge
 ```
 
+#### 半高面板边展开边滚动
+
+上面的全高对照让两组都能直接滚动。默认面板从半高开始，第一次手势还要改变档位。用 `GLASS_BENCH_EXPAND=1` 保持默认高度，检查 `glassdetent`、实际滚动距离和最终面板高度。触摸连续上滑，滚轮先用 90 CSS px 的输入触发展开，检查正文仍在顶部，再滚动 1200 CSS px。两种输入都要在滑入过程中命中正文。初始命中表单控件时手势会交给控件，预先调用 `elementFromPoint` 也无法保证触摸送达时目标没变。为此将 120 段中的前 18 段放在表单控件前，其余放在底部。这也会改变滚动时新露出的内容，不能直接把与预设全高组的差值解释成展开动画的耗时。
+
+该组将加载预算设为零，预热完成后只等两个帧回调就撤下加载框。对照组也经过相同的钩子。用 `prepThroughScrollMs` 记录从 `warm-begin` 到第一次正文滚动的总等待，包含预热、撤罩、定位按钮和准备内容，不含启动浏览器或导航。另报从按下到起滚的 `inputToScrollMs`。`expandMs` 自 `glassopen` 起算，终点是换档事件，面板还要继续长高。
+
+新开 PowerShell 运行以下对照。滚轮组不设 `GLASS_BENCH_TOUCH` 和 `GLASS_BENCH_HOLD_MS`，并另取样本名。若要比较两个版本，同时设置 `GLASS_BENCH_BASE` 为基线提交和 `GLASS_BENCH_DEMO_STYLES=1`，两组都会预热，分别加载对应的库和演示样式。默认比较版本时只替换库，页面样式保持一致。
+
+```powershell
+$env:GLASS_BENCH_NATIVE='1'
+$env:GLASS_BENCH_TRACE='1'
+$env:GLASS_BENCH_CATALOG='1'
+$env:GLASS_BENCH_WARM='1'
+$env:GLASS_BENCH_WARM_MS='0'
+$env:GLASS_BENCH_EXPAND='1'
+$env:GLASS_BENCH_TOUCH='1'
+$env:GLASS_BENCH_HOLD_MS='100'
+$env:GLASS_BENCH_RUNS='4'
+$env:GLASS_BENCH_NAME='mediumtouch'
+node tools/benchmark-sheet-scroll.mjs chrome edge
+$samples=(Get-ChildItem .test-output/*-sheet-touch-expand-mediumtouch-*.json.gz).FullName
+node tools/report-sheet-scroll.mjs @samples
+```
+
 #### 预热后的主线程成本
 
 详细跟踪中，在 `beforetoggle` 与焦点交接之间，首个原生模态框的 `UpdateLayoutTree` 可达 1857 次样式解析，随后另有一次布局。在早期两个预热样本中，这两步分别花了 Chrome 28.5、15.4 ms 和 Edge 44.6、22.7 ms。样式计数可能包含伪元素，不能等同于重新布局的 DOM 节点数。Chromium 主线在[首个模态框开启时](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/html/html_dialog_element.cc#L105-L126)会标记根元素，更新[后台不可交互状态](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/css/resolver/style_resolver.cc#L559-L597)。这是对照主线源码的解释，未核对测试版本的精确源码快照。

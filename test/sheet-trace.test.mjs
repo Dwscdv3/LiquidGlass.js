@@ -9,10 +9,12 @@ const presented = (ms) => mark('Display::FrameDisplayed', ms);
 
 test('late scroll after a stalled slide stays in the sample with its own frame times', () => {
   const events = [
+    mark('warm-begin', 0),
     mark('sheet-down', 10),
     mark('slide', 100),
     mark('swipe', 950),
     mark('swipe-move', 980),
+    mark('sheet-expand', 990),
     scroll(1000),
     scroll(1020),
     scroll(1100),
@@ -24,6 +26,8 @@ test('late scroll after a stalled slide stays in the sample with its own frame t
   assert.deepEqual([opening.frames, opening.p95ms, opening.maxMs], [0, null, 600]);
   assert.deepEqual(active, {
     firstScrollMs: 900,
+    expandMs: 890,
+    prepThroughScrollMs: 1000,
     inputToScrollMs: 990,
     touchToMoveMs: 30,
     touchToScrollMs: 50,
@@ -47,6 +51,7 @@ test('a lone wheel marker or simultaneous scroll events cannot define a scroll i
     assert.equal(active.scrollMaxMs, null);
     assert.equal(active.scrollP95ms, null);
     assert(!('inputToScrollMs' in active));
+    assert(!('prepThroughScrollMs' in active));
   }
 });
 
@@ -54,6 +59,11 @@ test('an empty or mistimed sheet gesture is not a slow frame', () => {
   const slide = mark('slide', 100);
   assert.throws(() => sheetScrollWindows([slide]), /No scroll/);
   assert.throws(() => sheetScrollWindows([slide, scroll(80)]), /preceded the opening/);
+  assert.throws(() => sheetScrollWindows([slide, mark('sheet-expand', 50), scroll(120)]), /Expansion/);
+  assert.throws(
+    () => sheetScrollWindows([slide, mark('warm-begin', 110), scroll(120)]),
+    /Loading started after/
+  );
   assert.throws(() => sheetScrollWindows([slide, scroll(120)], { touch: true }), /No touch/);
   assert.throws(
     () => sheetScrollWindows([slide, mark('swipe', 140), mark('swipe-move', 160), scroll(120)]),

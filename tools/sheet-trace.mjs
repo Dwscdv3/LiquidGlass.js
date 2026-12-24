@@ -10,6 +10,8 @@ export function sheetScrollWindows(events, { touch } = {}) {
   const mark = (name) => events.find((e) => e.name === name)?.ts;
   const slide = mark('slide');
   const down = mark('sheet-down');
+  const expand = mark('sheet-expand');
+  const preparation = mark('warm-begin');
   const swipe = mark('swipe');
   const move = mark('swipe-move');
   const scrolls = frameTimes(events, 'scrolled', -Infinity, Infinity);
@@ -18,6 +20,8 @@ export function sheetScrollWindows(events, { touch } = {}) {
   assert(Number.isFinite(slide), 'Missing sheet opening');
   assert(scrolls.length, 'No scroll events on the sheet');
   assert(first >= slide, 'Scroll preceded the opening animation');
+  if (expand != null) assert(expand >= slide, 'Expansion preceded the opening animation');
+  if (preparation != null) assert(preparation <= slide, 'Loading started after the sheet opened');
   if (touch || swipe != null || move != null) {
     assert(swipe != null && move >= swipe, 'No touch movement on the sheet');
     assert(first >= swipe, 'Scroll preceded the touch');
@@ -34,6 +38,8 @@ export function sheetScrollWindows(events, { touch } = {}) {
     end,
     scroll: {
       firstScrollMs: round((first - slide) / 1000),
+      ...(expand != null && { expandMs: round((expand - slide) / 1000) }),
+      ...(preparation != null && { prepThroughScrollMs: round((first - preparation) / 1000) }),
       ...(down != null && { inputToScrollMs: round((first - down) / 1000) }),
       ...(swipe != null && {
         touchToMoveMs: round((move - swipe) / 1000),
