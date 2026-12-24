@@ -34,11 +34,23 @@ export async function finishTrace(cdp, file) {
   return JSON.parse(json).traceEvents;
 }
 
-export function frameTimes(events, event, start, end) {
+const presentation = 'Display::FrameDisplayed';
+function timestamps(events, event, start, end) {
   return events
     .filter((e) => e.name === event && e.ts >= start && e.ts <= end && 'XIBb'.includes(e.ph))
     .map((e) => e.ts)
     .sort((a, b) => a - b);
+}
+
+function distinctTimes(times, event) {
+  // Multiple swaps can receive the same presentation timestamp. They
+  // provide no evidence of an intervening visible frame. Keep draw calls,
+  // user marks and even distinct microsecond-level timestamps intact.
+  return event === presentation ? times.filter((t, i) => !i || t !== times[i - 1]) : times;
+}
+
+export function frameTimes(events, event, start, end) {
+  return distinctTimes(timestamps(events, event, start, end), event);
 }
 
 export function median(rows, key) {
@@ -51,8 +63,9 @@ export function median(rows, key) {
 // Retain silence at both boundaries: a shader compile can occupy most
 // of a short window before the first two presentations even arrive.
 // Only complete intervals belong in the distribution of frame times.
-export function displayWindow(events, start, end, event = 'Display::FrameDisplayed') {
-  const times = frameTimes(events, event, start, end).filter((t) => t < end);
+export function displayWindow(events, start, end, event = presentation) {
+  const reports = timestamps(events, event, start, end).filter((t) => t < end);
+  const times = distinctTimes(reports, event);
   const gaps = [];
   let gapStart = start,
     gapEnd = times[0] ?? end;
@@ -67,6 +80,7 @@ export function displayWindow(events, start, end, event = 'Display::FrameDisplay
   gaps.sort((a, b) => a - b);
   return {
     frames: times.length,
+    sameTime: reports.length - times.length,
     fps: (times.length * 1e6) / (end - start),
     p95ms: gaps.length ? gaps[Math.ceil(0.95 * gaps.length) - 1] / 1000 : null,
     maxMs: (gapEnd - gapStart) / 1000,

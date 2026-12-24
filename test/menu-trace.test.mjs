@@ -5,7 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { inspectMenuGap, summarizeMenuTrace, summarizeMenuRuns } from '../tools/menu-trace.mjs';
-import { displayWindow, finishTrace, summarizeLoadingTrace } from '../tools/compositor-trace.mjs';
+import {
+  displayWindow,
+  finishTrace,
+  frameTimes,
+  median,
+  summarizeLoadingTrace,
+} from '../tools/compositor-trace.mjs';
 
 test('archived compositor traces keep the original metadata and all stream chunks', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'lg-trace-'));
@@ -58,6 +64,24 @@ test('display rate and maximum gap include stalls at either edge of the sample',
   const swaps = displayWindow(events, 100000, 700000, draw);
   assert.deepEqual([swaps.frames, swaps.p95ms, swaps.maxMs], [2, 100, 500]);
   assert.deepEqual(displayWindow(events, 100000, 700000), window);
+});
+
+test('coincident presentation reports collapse without rounding or dropping other events', () => {
+  const display = 'Display::FrameDisplayed';
+  const times = [200, 100, 200, 100, 101, 500];
+  const events = [display, 'Display::DrawAndSwap', 'scrolled'].flatMap((name) =>
+    times.map((ts) => ({ name, ts, ph: 'I' }))
+  );
+  assert.deepEqual(frameTimes(events, display, 100, 500), [100, 101, 200, 500]);
+  assert.deepEqual(frameTimes(events, 'scrolled', 100, 500), [100, 100, 101, 200, 200, 500]);
+  const view = displayWindow(events, 100, 500);
+  assert.deepEqual([view.frames, view.sameTime, view.p95ms], [3, 2, 0.099]);
+  const draws = displayWindow(events, 100, 500, 'Display::DrawAndSwap');
+  assert.deepEqual([draws.frames, draws.sameTime], [5, 0]);
+  const single = displayWindow(events, 150, 500);
+  assert.deepEqual([single.frames, single.sameTime, single.p95ms], [1, 1, null]);
+  assert.equal(median([view, single], 'p95ms'), null);
+  assert.equal(median([view, single], 'frames'), 2);
 });
 
 test('loading traces split asynchronous compiler work at dispatch and clip concurrent tails', () => {
