@@ -62,6 +62,25 @@ async function checkReadOnlyMenu(page) {
   await page.locator('.glass-card-preview').click();
   await page.waitForFunction(() => document.querySelector('#lbImage').naturalWidth === 720);
   await page.waitForSelector('.lg-photo-transfer', { state: 'detached' });
+  const original = page.locator('#lbPanel .media-row').first();
+  assert.equal(await original.locator('.media-row-name').innerText(), '原图 SVG');
+  const bytes = await page.locator('#lbImage').evaluate((image) => {
+    const svg = decodeURIComponent(image.src.slice(image.src.indexOf(',') + 1));
+    return new TextEncoder().encode(svg).length;
+  });
+  assert.equal(
+    await original.locator('.media-row-size').innerText(),
+    await page.evaluate((n) => formatBytes(n), bytes)
+  );
+  // Even with a simulated local original, the preview must never expose a write.
+  const blocked = await original.locator('[data-media-action="delete-orig"]').evaluate((button) => {
+    let event;
+    window.addEventListener('click', (e) => (event = e), { capture: true, once: true });
+    button.click();
+    return event?.defaultPrevented;
+  });
+  assert.equal(blocked, true);
+  assert.match(await hint.textContent(), /不执行账号、复制或下载操作/);
   await page.locator('#lbClose').focus();
   await page.keyboard.press('e');
   assert.equal(await page.locator('#bmModal').isVisible(), false);

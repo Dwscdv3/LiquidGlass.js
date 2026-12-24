@@ -91,7 +91,7 @@ function preview(fixture, illustrate, book) {
   if (params.get('panes') === '1') data('/api/settings').settings.rightOpen = true;
   if (params.get('reader') === '1') data('/api/settings').settings.filterTypes = ['novel'];
   const cache = new Map();
-  window.galleryPhoto = (path) => {
+  function picture(path) {
     path = path
       .split('?')[0]
       .replace('/cover/', '/thumb/')
@@ -99,13 +99,16 @@ function preview(fixture, illustrate, book) {
         /^\/api\/(?:full|thumb)\/(\d+)\/(\d+)$/,
         (_, pid, n) => '/api/thumb/' + (Number(pid) + Number(n) * 3)
       );
-    if (!cache.has(path))
-      cache.set(
-        path,
-        'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(art(path)).replaceAll("'", '%27')
-      );
+    if (!cache.has(path)) {
+      const svg = art(path);
+      cache.set(path, {
+        url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg).replaceAll("'", '%27'),
+        size: new TextEncoder().encode(svg).byteLength,
+      });
+    }
     return cache.get(path);
-  };
+  }
+  window.galleryPhoto = (path) => picture(path).url;
   window.fetch = async (path, opts = {}) => {
     const method = (opts.method || 'GET').toUpperCase();
     if (typeof path !== 'string' || !path.startsWith('/api/'))
@@ -116,6 +119,13 @@ function preview(fixture, illustrate, book) {
       JSON.parse(opts.body).op === 'progress';
     if (method !== 'GET' && method !== 'HEAD' && path !== '/api/settings' && !progress)
       return Response.json({ error: '离线预览不执行写操作' }, { status: 403 });
+    if (method === 'GET' && /^\/api\/media\/\d+\/\d+$/.test(path))
+      return Response.json({
+        hasOriginal: true,
+        origBytes: picture(path.replace('/media/', '/full/')).size,
+        ext: 'SVG',
+        hasCompressed: false,
+      });
     return Response.json(data(path, method, opts.body));
   };
   const hint = document.getElementById('previewHint'),
