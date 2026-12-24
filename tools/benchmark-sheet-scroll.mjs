@@ -11,6 +11,7 @@ import {
   startTrace,
   finishTrace,
   frameTimes,
+  median,
   displayWindow,
   summarizeLoadingTrace,
   shaderCompiles,
@@ -390,10 +391,7 @@ function report(key, rows) {
             !['p95ms', 'scrollP95ms', 'scrollMaxMs'].includes(field)
           )
             continue;
-          const values = sample.map((r) => r[field]).sort((a, b) => a - b);
-          result[field] = values.every(Number.isFinite)
-            ? round((values[Math.floor((rounds - 1) / 2)] + values[Math.floor(rounds / 2)]) / 2)
-            : null;
+          result[field] = median(sample, field);
         }
         return result;
       })

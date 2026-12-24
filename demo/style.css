@@ -138,6 +138,12 @@ a.lg-button {
   /* Preserve text antialiasing when the first SVG backdrop is painted. */
   will-change: transform;
 }
+/* After the loader has painted, let Chromium draw the page under it too.
+   Without this identity filter its opaque background can defer the page's
+   displacement pipelines until close. Limit the extra pass to warm-up. */
+.loading-screen[open]:has(> [inert]) {
+  filter: opacity(1);
+}
 .loading-screen svg {
   display: block;
   width: 64px;

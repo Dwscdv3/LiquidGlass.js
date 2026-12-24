@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { frameTimes, coveredMs, shaderCompiles } from './compositor-trace.mjs';
+import { frameTimes, coveredMs, shaderCompiles, median } from './compositor-trace.mjs';
 
 const ms = (t) => +(t / 1000).toFixed(2);
 function longestGap(times) {
@@ -66,13 +66,6 @@ export function inspectMenuGap(events, pass, { presented = false } = {}) {
     peakFXC: peak && { stage: peak.stage, label: peak.label, overlapMs: ms(overlapMs(peak)) },
     tasks,
   };
-}
-
-function median(rows, key) {
-  const values = rows.map((p) => p[key]).sort((a, b) => a - b);
-  if (!values.every(Number.isFinite)) return null;
-  const n = rows.length;
-  return +((values[(n - 1) >> 1] + values[n >> 1]) / 2).toFixed(1);
 }
 
 // Each recording is one fresh process. A pipeline may be compiled during

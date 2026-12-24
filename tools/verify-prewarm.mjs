@@ -235,6 +235,7 @@ async function verify(browser, key, bundle, deviceScaleFactor) {
 async function demo(browser, key, skip) {
   const p = await browser.newPage({
     viewport: skip === 'mouse' ? { width: 1100, height: 720 } : { width: 372, height: 734 },
+    deviceScaleFactor: skip === 'tap' ? 3 : skip === 'mouse' ? 1.5 : 1,
     isMobile: skip === 'tap',
     hasTouch: skip === 'tap',
     colorScheme: skip ? 'dark' : 'light',
@@ -251,14 +252,18 @@ async function demo(browser, key, skip) {
   await p.goto(
     skip ? url + '/?prewarm=1#components' : pathToFileURL('dist/LiquidGlass-loading.html').href
   );
+  // Compare the real modal with and without the warm-up subtree. Drawing
+  // the page behind the dialog must not expose content or change its text.
+  const before = PNG.sync.read(await p.screenshot()).data;
   await p.clock.runFor(96);
   const dialog = p.locator('.loading-screen:modal');
   assert.equal(await dialog.locator(':scope > [inert]').count(), 1, errors.join('\n'));
   const box = await dialog.locator('button').boundingBox();
   assert(box && box.y >= 0 && box.y + box.height <= p.viewportSize().height);
-  await p.screenshot({
+  const during = await p.screenshot({
     path: '.test-output/' + key + '-loading-' + (skip || 'mobile') + '.png',
   });
+  assert.equal(difference(before, PNG.sync.read(during).data).max, 0);
   if (skip === 'mouse') {
     const overflow = () =>
       dialog.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]);

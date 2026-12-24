@@ -41,6 +41,13 @@ export function frameTimes(events, event, start, end) {
     .sort((a, b) => a - b);
 }
 
+export function median(rows, key) {
+  const values = rows.map((p) => p[key]).sort((a, b) => a - b);
+  if (!values.length || !values.every(Number.isFinite)) return null;
+  const n = rows.length;
+  return +((values[(n - 1) >> 1] + values[n >> 1]) / 2).toFixed(1);
+}
+
 // Retain silence at both boundaries: a shader compile can occupy most
 // of a short window before the first two presentations even arrive.
 // Only complete intervals belong in the distribution of frame times.

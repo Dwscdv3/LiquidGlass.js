@@ -400,6 +400,8 @@ try {
 - `theme` 默认 `'inherit'`，也可指定 `'auto'`、`'light'` 或 `'dark'`。同一配置的重复请求会复用本页已完成的步骤。取消不会据此标记成功，之后可以重试。
 - 返回 `Promise<boolean>`。完成绘制序列或命中上述记录时为 `true`。不支持 SVG 折射、页面隐藏、强制颜色、容器不可用或中途取消时为 `false`。预热期间关闭加载框，或结束时主题、缩放、模糊倍率已改变，也会返回 `false`，可以重试。按下指针、键盘输入和滚轮也会中断。已交给浏览器的工作仍可继续，页面拿不到 GPU 的编译完成信号。浏览器也可能跳帧或淘汰缓存。
 
+如果撤下加载层时仍有停顿，可以参考[演示样式](demo/style.css)。示例只在预热节点存在时给不透明加载框加 `filter: opacity(1)`，让 Chromium 提前绘制已经挂载的底层页面。这个技巧增加加载时的绘制量，依赖浏览器实现。库不会修改应用加载层的滤镜。只在独立、静止的加载层上试用，避免覆盖已有滤镜或给整个页面加滤镜。用[撤层对照](tools/benchmark-reveal.mjs)比较关闭后的呈现间隔与加载总时长。
+
 ## 开发与验证
 
 排查兼容性问题时先看[开发踩坑与浏览器兼容记录](PITFALLS.md)。新发现、复发或移除规避代码时，在同一批修改里更新对应条目和复测方法。
@@ -418,6 +420,7 @@ npm run verify:all
 node tools/verify-all.mjs chrome-experimental
 node tools/benchmark-motion.mjs chrome
 node tools/benchmark-first-menu.mjs chrome
+node tools/benchmark-reveal.mjs chrome edge
 node tools/benchmark-sheets.mjs chrome
 node tools/benchmark-sheet-scroll.mjs chrome edge
 node tools/probe-blur.mjs chrome edge
