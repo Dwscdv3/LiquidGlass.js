@@ -201,7 +201,29 @@ feed.edge.setGradient({ blur: 8, dim: 0.3 });
 - 菜单和对话框使用局部柔光。`highlightRadius` 和 `dragHighlightRadius` 分别控制按下与移动后的核心半径，默认 80 和 128 CSS px。可在 `GlassMenu` 的 `highlightLabels` 传入选择器，为指定的简单标签启用局部提亮。松手时光斑向整片玻璃扩散并同时淡出，约 300 ms 结束。轻点的余光较弱，拖动后松手会沿用已经散开的光斑。
 - 超出可见区的菜单、对话框、底部面板和折叠导航保留 DOM 原生滚动。浮动滚动条避开圆角与标题，出现或消失时不会挤窄内容。系统开启强制颜色时改用原生滚动条。
 
-[组件目录](COMPONENTS.md)展示 23 个可交互的玻璃示例。公共构造器的参数、返回值与事件以 [类型声明](src/liquid-glass.d.ts)为准。可参考[示例标记](demo/examples.js)、[相册](demo/album.js)和 [TypeScript 接入](test/usage.ts)。输入法由浏览器和操作系统提供。
+[组件目录](COMPONENTS.md)展示 24 个可交互的玻璃示例。公共构造器的参数、返回值与事件以 [类型声明](src/liquid-glass.d.ts)为准。可参考[示例标记](demo/examples.js)、[相册](demo/album.js)和 [TypeScript 接入](test/usage.ts)。输入法由浏览器和操作系统提供。
+
+## 常驻玻璃面板
+
+在作者列表、详情检查器或阅读器侧栏上使用 `data-lg="panel"`。应用负责尺寸、位置和滚动，`GlassPanel` 负责折射、深浅底色和边缘的局部反射。内容可以直接滚动或整批替换。面板不会随列表上的按压一起伸缩，内部按钮和分段选择器仍有各自的按压反馈。
+
+```html
+<div class="lg-ui" style="position:relative">
+  <aside id="details" data-lg="panel" aria-label="作品信息"
+         style="width:min(300px,100%);max-height:70vh;overflow:auto;padding:18px">
+    <h2>作品信息</h2>
+    <button type="button" data-lg="button">收藏</button>
+  </aside>
+</div>
+```
+
+调用 `enhance(document)` 即可挂载。也可对没有声明标记的元素执行 `new GlassPanel(host, { radius: 20, theme: 'inherit' })`，卸载时调用实例的 `destroy()`。半径以 CSS 像素计，连续曲率会延伸圆角两侧的肩部。用 `--lg-panel-color` 覆盖底色，例如给阅读器沿用纸张颜色。提高对比度、减少透明度或强制颜色时，面板改用实色和轮廓线。
+
+滤镜定义和边框在父容器末尾的独立装饰层上，避免影响 `:empty`、`replaceChildren()` 和内容滚动。该层用 CSS 锚点跟随面板，不接收指针事件。布局选择器应明确指定业务元素，避免假定最后一个子节点始终是面板。在缺少锚点定位的浏览器中保留面板底色和支持的背景滤镜。启用 `enhance(root, { observe: true })` 后可以在同一根内移动面板。直接使用构造器时，改换父节点后调用 `refresh()`。
+
+需要淡入淡出时，优先在共同父容器上设置动画，或为面板和同级的 `.lg-panel-optics` 同时设置透明度动画。位置由锚点跟随，无须在装饰层重复平移。
+
+同名的 `<dialog data-lg="panel">` 继续由 `GlassDialog` 管理。需要可拖出的侧栏导航时用 `GlassSidebar`。三者对应的交互和生命周期不同。
 
 ## 滑块、开关和滑动选择
 

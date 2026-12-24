@@ -2,6 +2,7 @@ export { buttonMaterial } from './settings.js';
 export { LiquidGlass, defaults, glassFor } from './glass.js';
 export { GlassGroup } from './group.js';
 export { GlassSidebar } from './sidebar.js';
+export { GlassPanel } from './panel.js';
 export { GlassToolbar } from './toolbar.js';
 export { GlassTabs } from './tabs.js';
 export { GlassTabBar } from './tab-bar.js';

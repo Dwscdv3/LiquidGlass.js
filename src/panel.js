@@ -3,7 +3,7 @@ import { makeBackdrop, autoLens, observeBlur } from './backdrop.js';
 import { cssContour } from './contour.js';
 import { clamp, makeMaps } from './optics.js';
 import { white4x } from './white.js';
-import { action, element } from './dom.js';
+import { action, element, Enhancement, uid } from './dom.js';
 import { Spring, bindSurface } from './motion.js';
 
 const sheetMapStep = 62;
@@ -27,15 +27,16 @@ function scopedProperties(owner, names) {
   return (name, value) => style.setProperty(name, value);
 }
 
-// A dialog can have scrolling children, a custom border and its own top
-// layer. Paint the displacement directly on the native dialog so an overflow
-// clip never separates the glass from the document it needs to sample.
+// Apply the displacement to the panel itself. Clipping an intermediate
+// background layer can cut it off from the page behind a scrolling host.
 export class PanelOptics {
-  constructor(owner, options) {
+  constructor(owner, options, layer) {
     const host = (this.host = owner.host);
+    this.layer = layer;
+    this.radius = layer ? options.radius : undefined;
     this.alert = owner.alert;
     this.sheet = !!owner.sheet;
-    this.set = scopedProperties(owner, [
+    const set = scopedProperties(owner, [
       '--lg-panel-field',
       '--lg-panel-shape',
       '--lg-panel-span',
@@ -44,15 +45,22 @@ export class PanelOptics {
       '--lg-panel-light',
       '--lg-panel-scroll',
     ]);
-    this.field = makeBackdrop(host, 0, false);
-    this.contact = bindSurface(
-      host,
-      owner.motion,
-      owner.events.signal,
-      this.alert ? 0.1 : 0.075,
-      (e) => owner.opened && !owner.sheet?.drag && !e.target.closest('.lg-grip'),
-      options
-    );
+    this.set = (name, value) => {
+      if (layer && name !== '--lg-panel-field') layer.style.setProperty(name, value);
+      if (!layer || (name !== '--lg-panel-mask' && name !== '--lg-panel-light')) set(name, value);
+    };
+    this.field = makeBackdrop(layer ?? host, 0, false);
+    // A fixed panel owns its material. Press feedback belongs to its
+    // controls, so a drag in a list never stretches the entire sidebar.
+    if (!layer)
+      this.contact = bindSurface(
+        host,
+        owner.motion,
+        owner.events.signal,
+        this.alert ? 0.1 : 0.075,
+        (e) => owner.opened && !owner.sheet?.drag && !e.target.closest('.lg-grip'),
+        options
+      );
     const media = matchMedia('(dynamic-range: high)');
     const light = () =>
       this.set('--lg-panel-light', media.matches ? 'url("' + white4x + '") center/cover' : 'white');
@@ -61,9 +69,10 @@ export class PanelOptics {
     // The sheet's scroller is a sibling of the handle. The glass,
     // highlight and grip stay in the dialog's fixed coordinate space.
     if (!this.sheet) {
-      owner.on(host, 'scroll', () => this.set('--lg-panel-scroll', host.scrollTop + 'px'), {
-        passive: true,
-      });
+      if (!layer)
+        owner.on(host, 'scroll', () => this.set('--lg-panel-scroll', host.scrollTop + 'px'), {
+          passive: true,
+        });
       // SheetGesture already refreshes after measuring the new detents.
       owner.on(window, 'resize', () => this.refresh());
     }
@@ -71,8 +80,9 @@ export class PanelOptics {
       this.sampling?.record(entries);
       this.refresh();
     });
-    this.observer.observe(host);
-    if (this.sheet && autoLens() === 'svg') this.sampling = observeBlur(host, this.observer, panelBlur);
+    this.observer.observe(host, layer ? { box: 'border-box' } : undefined);
+    if ((layer || this.sheet) && autoLens() === 'svg')
+      this.sampling = observeBlur(layer ?? host, this.observer, panelBlur);
     owner.undo.push(() => {
       this.observer.disconnect();
       this.sampling?.remove();
@@ -81,10 +91,34 @@ export class PanelOptics {
   }
   refresh() {
     const host = this.host;
-    if (!host.open) return;
-    const w = host.clientWidth,
-      h = host.clientHeight;
+    if (!this.layer && !host.open) return;
+    if (this.layer) {
+      if (!host.parentNode) return this.layer.remove();
+      if (
+        host.parentNode !== this.layer.parentNode ||
+        !(host.compareDocumentPosition(this.layer) & Node.DOCUMENT_POSITION_FOLLOWING)
+      )
+        host.parentNode.append(this.layer);
+    }
+    // Anchors and backdrop-filter both use the outer box. clientWidth
+    // leaves a straight, unfiltered strip under classic scrollbar gutters.
+    const w = this.layer ? host.offsetWidth : host.clientWidth,
+      h = this.layer ? host.offsetHeight : host.clientHeight;
+    // A collapsed panel has no drawable rim. Hiding its sibling also
+    // restarts an authored entrance animation when the panel reopens.
+    if (this.layer && this.layer.hidden !== !(w && h)) this.layer.hidden = !(w && h);
     if (!w || !h) return;
+    if (this.layer) {
+      const style = getComputedStyle(host);
+      const visibility = style.visibility === 'visible' ? '' : style.visibility;
+      if (this.layer.style.visibility !== visibility) this.layer.style.visibility = visibility;
+      if (this.layer.style.zIndex !== style.zIndex) this.layer.style.zIndex = style.zIndex;
+      // Never freeze a transient animation sample on the sibling. The
+      // app can animate the pair with a common ancestor or CSS timeline.
+      const opacity = style.opacity === '1' || host.getAnimations().length ? '' : style.opacity;
+      if (this.layer.style.opacity !== opacity) this.layer.style.opacity = opacity;
+      this.appliedBlur = parseFloat(style.backdropFilter.match(/blur\(([^)]*)\)/)?.[1]);
+    }
     this.prepare(w, h, scaleOf(host));
   }
   prepare(w, h, scale) {
@@ -93,15 +127,15 @@ export class PanelOptics {
     const band = moving ? Math.round(h / sheetMapStep) * sheetMapStep : h;
     // Use the same height for the key and the raster. In a short viewport
     // the corner or bevel can change before the next band boundary.
-    const maxRadius = 36 * scale;
+    const maxRadius = this.radius ?? 36 * scale;
     const mapHeight = moving && band - sheetMapStep / 2 >= 4 * maxRadius ? band : h;
     // Dragging already has a tight raster budget. Read the inherited blur
     // when returning to a resting detent, including changes during the drag.
-    const limit = moving ? Infinity : (this.sampling?.limit() ?? Infinity);
+    const limit = moving ? Infinity : (this.sampling?.limit(this.appliedBlur) ?? Infinity);
     const key = [w, scale, mapHeight, devicePixelRatio, !!moving, dark, limit].join('/');
     this.field.resize(w, h);
     if (this.key === key) return;
-    const radius = Math.min(maxRadius, w / 7, h / 3);
+    const radius = this.layer ? Math.min(maxRadius, w / 2, h / 2) : Math.min(maxRadius, w / 7, h / 3);
     const { span, power } = cssContour(w, h, radius);
     // Reuse the same raster in either direction instead of encoding the
     // first height visited in each band. Only snap where even the shortest
@@ -134,6 +168,56 @@ export class PanelOptics {
     this.set('--lg-panel-field', this.field.pane.style.backdropFilter);
     this.set('--lg-panel-mask', 'url("' + maps.mask + '")');
     this.key = key;
+  }
+}
+
+// A persistent panel can be a native scroller, be hidden by :empty, or
+// replace every child while navigating. Keep the filter definitions and
+// reflection out of the host, and let CSS track the actual border box.
+// Appending at the end preserves adjacent selectors between layout slots.
+export class GlassPanel extends Enhancement {
+  constructor(host, { radius = 20, theme = 'inherit' } = {}) {
+    super(host);
+    if (!Number.isFinite(radius) || radius < 0) throw RangeError('Invalid panel radius');
+    if (!['inherit', 'auto', 'dark', 'light'].includes(theme)) throw RangeError('Unknown panel theme');
+    if (host instanceof HTMLDialogElement) throw TypeError('Use GlassDialog for a native dialog');
+    this.cls(host, 'lg-panel');
+    const layer = element('span', 'lg-panel-optics');
+    layer.setAttribute('aria-hidden', 'true');
+    if (theme !== 'inherit') {
+      this.attr(host, 'data-lg-theme', theme);
+      layer.dataset.lgTheme = theme;
+    }
+    if (CSS.supports('width:anchor-size(width)')) {
+      const anchor = '--' + uid('panel');
+      const names = getComputedStyle(host).anchorName || host.style.anchorName;
+      scopedProperties(this, ['anchor-name'])(
+        'anchor-name',
+        names && names !== 'none' ? names + ', ' + anchor : anchor
+      );
+      layer.style.positionAnchor = anchor;
+    }
+    host.parentNode?.append(layer);
+    this.undo.push(() => layer.remove());
+    try {
+      this.optics = new PanelOptics(this, { radius }, layer);
+      this.refresh();
+      // Local overrides and stacking changes need not resize the host.
+      // Inspect only its own attributes. Never observe content or scrolling.
+      const changes = new MutationObserver(() => this.refresh());
+      changes.observe(host, { attributes: true, attributeFilter: ['style', 'class'] });
+      this.undo.push(() => changes.disconnect());
+      for (const type of ['animationend', 'animationcancel', 'transitionend', 'transitioncancel'])
+        this.on(host, type, (event) => {
+          if (event.target === host) this.refresh();
+        });
+    } catch (error) {
+      this.destroy();
+      throw error;
+    }
+  }
+  refresh() {
+    if (!this.dead) this.optics.refresh();
   }
 }
 

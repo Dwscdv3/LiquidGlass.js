@@ -40,6 +40,7 @@ export const sections = [
     key: 'presentation',
     title: '弹窗与面板',
     items: [
+      ['panels', '玻璃面板', 'panel'],
       ['sheets', '底部面板', 'sheet'],
       ['alerts', '提醒弹窗', 'alert'],
       ['popovers', '气泡弹窗', 'popover'],

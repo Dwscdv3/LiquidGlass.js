@@ -311,6 +311,15 @@ export class GlassWheel extends FormControl<HTMLSelectElement> {
   constructor(input: HTMLSelectElement, options?: { rowHeight?: number });
   choose(index: number): void;
 }
+export interface PanelOptions {
+  /** Nominal corner radius in CSS pixels, before extending the shoulders. */
+  radius?: number;
+  theme?: SurfaceTheme;
+}
+export class GlassPanel extends Component {
+  constructor(host: HTMLElement, options?: PanelOptions);
+  refresh(): void;
+}
 export class GlassDialog extends Component<HTMLDialogElement> {
   constructor(dialog: HTMLDialogElement, options?: DialogOptions);
   readonly edge?: GlassScrollEdge;
@@ -418,6 +427,7 @@ export type GlassControl =
   | GlassGroup
   | ConnectedGroup
   | GlassToolbar
+  | GlassPanel
   | GlassSidebar
   | GlassTabs
   | GlassSegment
@@ -470,7 +480,10 @@ export interface ControlOptions {
   collapse: { bar?: HTMLElement; distance?: number; edge?: HeaderEdge };
   edit: EditOptions;
 }
-type OptionsByControl = ControlOptions & Record<DialogKind, DialogOptions>;
+type OptionsByControl = ControlOptions &
+  Record<Exclude<DialogKind, 'panel'>, DialogOptions> & {
+    panel: PanelOptions | DialogOptions;
+  };
 export type EnhanceOptions = Partial<OptionsByControl> & {
   observe?: boolean;
   byId?: Record<string, OptionsByControl[keyof OptionsByControl]>;

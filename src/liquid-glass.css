@@ -825,6 +825,96 @@ button.lg-clear.lg-clear-field {
   syntax: '*';
   inherits: false;
 }
+/* Persistent glass shares the panel lens, but never moves a scroller's
+   children. The shell and the panel use identical anchor geometry. */
+.lg-panel {
+  border: 0;
+  border-radius: var(--lg-panel-span, 31px);
+  corner-shape: var(--lg-panel-shape, superellipse(1.72));
+  backdrop-filter: var(--lg-panel-field, blur(calc(18px * var(--lg-blur-scale, 1))) saturate(1.52));
+  background-color: color-mix(
+    in srgb,
+    var(--lg-panel-color, light-dark(#fafafd, #22242c))
+      calc(82% - 26% * var(--lg-clear, 0) + 17% * var(--lg-dense, 0)),
+    transparent
+  );
+  box-shadow:
+    0 0 0 1px light-dark(#1a2d4c12, #ffffff0a),
+    0 2px 6px light-dark(#1520450b, #0002),
+    0 12px 28px -10px light-dark(#25376532, #0006);
+}
+.lg-panel-optics {
+  position: absolute;
+  pointer-events: none;
+  overflow: clip;
+  width: 0;
+  height: 0;
+  top: 0;
+  left: 0;
+  left: anchor(left, 0px);
+  top: anchor(top, 0px);
+  width: anchor-size(width, 0px);
+  height: anchor-size(height, 0px);
+}
+.lg-panel-optics > svg {
+  width: 0;
+  height: 0;
+}
+/* A one-pixel backdrop clamps every sample to its own colour. Let the
+   aperture reach out on all four sides, then keep just the curved 1px
+   border. Clip overflow on the square shell, never on a second rounded
+   ancestor: Chromium can discard the mask under that extra clip. */
+.lg-panel-optics::before {
+  /* Borders snap to device pixels. An integral aperture at 125%, 150%
+     and 175% avoids dropping half of the reflected edge on one side. */
+  --lg-aperture: 56px;
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--lg-aperture));
+  border: var(--lg-aperture) solid transparent;
+  border-radius: calc(var(--lg-aperture) + var(--lg-panel-span, 31px));
+  corner-shape: var(--lg-panel-shape, superellipse(1.72));
+  padding: 1px;
+  mask:
+    linear-gradient(black 0 0) padding-box,
+    linear-gradient(black 0 0) content-box;
+  mask-composite: exclude;
+  backdrop-filter: blur(22px) saturate(1.35);
+  opacity: 0.34;
+}
+.lg-panel-optics::after {
+  --lg-panel-mask: inherit;
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--lg-panel-span, 31px);
+  corner-shape: var(--lg-panel-shape, superellipse(1.72));
+  mask: var(--lg-panel-mask, linear-gradient(transparent, transparent)) center / 100% 100%;
+  background: var(--lg-panel-light, white);
+  opacity: 0.94;
+}
+@media (dynamic-range: high) {
+  .lg-panel-optics::after {
+    opacity: 0.48;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .lg-panel {
+    background: var(--lg-panel-color, light-dark(#fafafd, #22242c));
+    backdrop-filter: none;
+    box-shadow: none;
+    outline: 1px solid currentColor;
+    outline-offset: -1px;
+  }
+  .lg-panel:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+  .lg-panel-optics::before,
+  .lg-panel-optics::after {
+    content: none;
+  }
+}
 /* Native dialogs sample the page directly. As a sheet approaches the upper
    detent it becomes more opaque, keeping long text legible. */
 .lg-overlay {

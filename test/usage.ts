@@ -6,6 +6,7 @@ import {
   GlassCalendar,
   GlassColorWell,
   GlassDialog,
+  GlassPanel,
   GlassMenu,
   GlassSlider,
   GlassPhotoViewer,
@@ -72,6 +73,9 @@ const gradient = new GlassScrollEdge(view, {
 gradient.setGradient({ dim: 0 });
 new GlassNavigation(view, { edge: true }).edge?.setGradient({ blur: 0 });
 new GlassDialog(document.createElement('dialog'), { kind: 'sheet', edge: { dim: 0.2 } }).edge?.refresh();
+const surface = new GlassPanel(document.createElement('aside'), { theme: 'dark', radius: 20 });
+surface.refresh();
+surface.destroy();
 const viewer = new GlassPhotoViewer(view);
 view.addEventListener('glasspreview', (e) => viewer.open(e.detail.source, e.detail.preview));
 new GlassMenu(view, document.createElement('div'), {
@@ -114,6 +118,7 @@ const ui = enhance(view, {
   search: { ...buttonMaterial, caret: true },
   edit: { caret: true },
   toolbar: { speed: 0.8 },
+  panel: { theme: 'inherit', radius: 22 },
   sheet: { detent: 'medium' },
   menu: { onSelect: ({ item }) => item.focus() },
   byId: {
@@ -127,6 +132,8 @@ ui.refresh();
 ui.unmount(panel);
 const widget = controlFor(view);
 if (widget instanceof GlassMenu) widget.close();
+if (widget instanceof GlassPanel) widget.refresh();
+enhance(view, { panel: { transition: 'zoom', modal: true } }).destroy();
 setTheme(document.documentElement, 'dark');
 // @ts-expect-error An author typo must not silently become an unchecked option.
 glass.set({ cornerSmooth: 0.55 });
@@ -134,5 +141,7 @@ glass.set({ cornerSmooth: 0.55 });
 new GlassCalendar(button);
 // @ts-expect-error Only two supported detents.
 new GlassDialog(document.createElement('dialog'), { detent: 'full' });
+// @ts-expect-error Persistent panels do not own a modal lifecycle.
+new GlassPanel(panel, { modal: true });
 ui.destroy();
 glass.destroy();

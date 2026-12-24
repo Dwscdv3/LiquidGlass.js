@@ -17,6 +17,7 @@ import {
   GlassSearch,
 } from './controls.js';
 import { GlassDialog } from './presentation.js';
+import { GlassPanel } from './panel.js';
 import { GlassWheel, GlassList } from './selection.js';
 import { LiquidGlass } from './glass.js';
 import { GlassCalendar } from './calendar.js';
@@ -64,6 +65,7 @@ function behavior(el, options) {
     return GlassGroup.connect(el, { contactOnly: true, ...options });
   if (Object.hasOwn(constructors, type)) return new constructors[type](el, options);
   if (type === 'tokens') return new GlassSearch(el, { tokens: true, ...options });
+  if (type === 'panel' && !(el instanceof HTMLDialogElement)) return new GlassPanel(el, options);
   if (['sheet', 'alert', 'actions', 'confirmation', 'activity', 'window', 'panel'].includes(type))
     return new GlassDialog(el, { kind: type, ...options });
   if (['context', 'menu', 'popover'].includes(type)) {
@@ -136,7 +138,11 @@ export function enhance(root = document, options = {}) {
         // mutation. Reattach it only after the next explicit scan.
         if (automatic && suspended.has(el)) continue;
         suspended.delete(el);
-        if (el.hasAttribute('data-lg') && !controlFor(el)) {
+        const existing = controlFor(el);
+        // A panel can move between equal-size slots without resizing. Its
+        // anchored sibling must move too, without remounting its controls.
+        if (existing instanceof GlassPanel) existing.refresh();
+        if (el.hasAttribute('data-lg') && !existing) {
           const type = el.dataset.lg;
           const params = { ...options[type], ...options.byId?.[el.id] };
           const widget = behavior(el, params);

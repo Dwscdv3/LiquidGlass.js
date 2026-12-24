@@ -36,7 +36,7 @@ export function observeBlur(parent, observer, blur) {
     },
     // Read alongside the owner's existing layout measurements. A hidden
     // dialog prepared at idle has no offsetWidth, but has a computed width.
-    limit() {
+    limit(appliedBlur) {
       const width = Math.round(parseFloat(getComputedStyle(probe).width));
       // A synchronous refresh can sample band B between two writes that
       // leave the probe back at A. Re-arm only this probe if the observer
@@ -45,6 +45,13 @@ export function observeBlur(parent, observer, blur) {
         observer.unobserve(probe);
         observer.observe(probe);
         delivered = 0;
+      }
+      // Persistent panels put their probe beside the scroll container so
+      // :empty and replaceChildren() still work. Its parent tracks inherited
+      // changes. Respect a different blur on the panel itself at refresh.
+      if (Number.isFinite(appliedBlur)) {
+        const band = blurSteps.findIndex((threshold) => appliedBlur < threshold);
+        return band < 0 ? samplesPerPixel.at(-1) : samplesPerPixel[band];
       }
       return samplesPerPixel[width - 1] ?? Infinity;
     },

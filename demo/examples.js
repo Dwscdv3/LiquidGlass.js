@@ -123,6 +123,13 @@ export function examples(icon) {
       reply('点按移动光标，拖动选取文字。'),
     'tab-bars': tabs + reply('切换标签，或拖动水滴经过图标。'),
 
+    panels:
+      `<div class="case-panel-scene">
+        <aside data-lg="panel" aria-labelledby="panel-scene-title">
+          <strong id="panel-scene-title">山湖光影</strong>
+          ${sw('夜景')}
+        </aside>
+      </div>` + reply('切换夜景，观察面板边缘映出的颜色。'),
     alerts:
       surface(
         'delete',

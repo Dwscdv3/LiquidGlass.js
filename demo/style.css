@@ -2177,6 +2177,41 @@ pre {
     #233989
   );
 }
+/* Only the landscape changes. The panel uses the library's default material. */
+.case-panel-scene {
+  --sky: #eb6882;
+  --horizon: #ffcb8f;
+  --ridge: #a74577;
+  --lake: #703880;
+  position: relative;
+  display: grid;
+  align-items: center;
+  padding: 21px clamp(12px, 6%, 24px);
+  min-height: 164px;
+  border-radius: 24px;
+  corner-shape: superellipse(1.7);
+  background:
+    radial-gradient(circle at 84% 28%, #fff8e1 13px, transparent 14px),
+    linear-gradient(transparent 69%, var(--lake) 69%, var(--ridge)),
+    linear-gradient(158deg, transparent 57%, var(--ridge) 57.5%),
+    linear-gradient(198deg, transparent 55%, var(--lake) 55.5%),
+    linear-gradient(var(--sky), var(--horizon) 70%);
+}
+.case-panel-scene:has(input:checked) {
+  --sky: #203477;
+  --horizon: #48c9eb;
+  --ridge: #2455a8;
+  --lake: #17275d;
+}
+.case-panel-scene aside {
+  display: grid;
+  width: min(100%, calc(88px + 64px * var(--lg-scale)));
+  padding: 16px 18px;
+  gap: 6px;
+}
+.case-panel-scene .case-row {
+  cursor: pointer;
+}
 .case-thumb {
   font-size: 18px;
   width: 100%;

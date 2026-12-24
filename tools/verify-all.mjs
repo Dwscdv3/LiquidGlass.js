@@ -37,6 +37,7 @@ const names = [
   'verify-contact',
   'verify-lenses',
   'verify-sheets',
+  'verify-panels',
   'verify-sheet-vectors',
   'verify-adaptation',
   'verify-edge-kernel',

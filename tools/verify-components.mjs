@@ -261,6 +261,7 @@ async function run(browser, key, offline = false) {
   );
   await p.emulateMedia({ reducedMotion: 'reduce' });
   const galleryBar = q('tab-bars', '.lg-tabs');
+  const persistent = q('panels', 'aside.lg-panel');
   for (const w of [1280, 920, 720, 390, 320]) {
     await p.setViewportSize({ width: w, height: 830 });
     if (w === 320) await launchMenus();
@@ -284,6 +285,24 @@ async function run(browser, key, offline = false) {
         .first()
         .evaluate((el) => el.getBoundingClientRect().width);
       assert.equal(extent, 64 * size);
+      // The backdrop and its separate rim must follow the same box after
+      // category changes, viewport resizing and catalog density changes.
+      const alignment = await persistent.evaluate((el) => {
+        const layer = el.parentElement.querySelector('.lg-panel-optics');
+        const a = el.getBoundingClientRect();
+        const b = layer.getBoundingClientRect();
+        return {
+          overflow: el.scrollWidth - el.clientWidth,
+          offset: Math.max(
+            ...['left', 'right', 'top', 'bottom'].map((side) => Math.abs(a[side] - b[side]))
+          ),
+          inert: getComputedStyle(layer).pointerEvents === 'none',
+        };
+      });
+      assert(
+        alignment.overflow <= 1 && alignment.offset < 1 && alignment.inert,
+        `${w} × ${size} panel ${JSON.stringify(alignment)}`
+      );
       // Exercise the real gallery CSS, including a rail too narrow for
       // equal-width circular cells. Compare the two cap centres in CSS px.
       const errors = await galleryBar.evaluate((host) => {
@@ -604,6 +623,25 @@ async function run(browser, key, offline = false) {
   await q('search-fields', '.lg-clear').click();
   assert.equal(await search.inputValue(), '');
   await select('presentation');
+  const scene = q('panels', '.case-panel-scene');
+  const night = persistent.getByRole('switch', { name: '夜景' });
+  const background = () => scene.evaluate((el) => getComputedStyle(el).backgroundImage);
+  const sunset = await background();
+  await shot('panel-sunset', area('panels'));
+  await night.click();
+  assert(await night.isChecked());
+  assert.notEqual(await background(), sunset);
+  await shot('panel-night', area('panels'));
+  await night.press('Space');
+  assert.equal(await background(), sunset);
+  // The snippet is itself a dialog with data-lg="panel". Both forms of
+  // the same attribute must coexist and keep their own lifecycle.
+  await q('panels', '.case-code').click();
+  await p.waitForSelector('#snippet:modal');
+  assert.match(await p.locator('#sample').textContent(), /<aside data-lg="panel"/);
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('#snippet', { state: 'hidden' });
+  assert(await persistent.isVisible());
   await watchReveal();
   await p.click('#launch-info');
   await open();
