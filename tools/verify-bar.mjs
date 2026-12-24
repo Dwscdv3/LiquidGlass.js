@@ -32,7 +32,10 @@ try {
       const { x, y, width, height } = await loc.boundingBox();
       return { x: x + width * fx, y: y + height * fy };
     };
-    const wait = async () => p.waitForFunction(() => !!window.bar && !bar.raf && !bar.tabs.frame);
+    // The bar's expansion can finish before the search button's release.
+    // Its icon follows the stretched content, not the fixed hit target.
+    const wait = () =>
+      p.waitForFunction(() => !!window.bar && !bar.raf && !bar.tabs.frame && !searchGlass.face);
     // A locator.tap() can auto-scroll a sticky child into the middle of its
     // scroller. Dispatch touches at its rendered coordinates like a finger.
     const tap = async (locator) => {
@@ -48,8 +51,9 @@ try {
       await p.goto(url + '/?component=auto-toolbar#components');
       await feed.waitFor({ state: 'visible' });
       await p.evaluate(async () => {
-        const { controlFor } = await import('/src/liquid-glass.js');
+        const { controlFor, glassFor } = await import('/src/liquid-glass.js');
         window.bar = controlFor(document.querySelector('.picture-stream .lg-tab-bar'));
+        window.searchGlass = glassFor(bar.lookup);
         window.events = [];
         for (const type of ['glasssearch', 'glassselect', 'glasscollapse'])
           bar.host.addEventListener(type, (e) => events.push([type, e.detail]));
@@ -63,7 +67,8 @@ try {
           const box = (s) => el.querySelector(s).getBoundingClientRect();
           const field = box('.lg-tab-search');
           const icon = box('.lg-tab-find');
-          if (Math.abs(icon.width - field.height) > 0.1) throw Error('Off-centre search icon');
+          if (Math.abs(icon.width - field.height) > 0.1)
+            throw Error('Off-centre search icon ' + icon.width + ' vs ' + field.height);
           const peer = box(el.hasAttribute('data-searching') ? '.lg-tab-exit' : '.lg-tab-plate');
           return { height: field.height, peer: peer.height, offset: peer.top - field.top };
         });
@@ -142,16 +147,27 @@ try {
           const { width, height } = el.querySelector(q).getBoundingClientRect();
           return { width, height };
         });
-        return (
-          Math.abs(rects[0].width - el.getBoundingClientRect().width - 16 * bar.unit) < 0.02 && rects
-        );
+        const { width, height } = el.getBoundingClientRect();
+        if (Math.abs(rects[0].width - width - 16 * bar.unit) >= 0.02) return false;
+        return {
+          rects,
+          iconWidth: bar.find.getBoundingClientRect().width,
+          projected: (height * rects[1].width) / width,
+        };
       });
-      const [expanded, text] = await faces.jsonValue();
+      const {
+        rects: [expanded, text],
+        iconWidth,
+        projected,
+      } = await faces.jsonValue();
       await faces.dispose();
       assert(Math.abs(expanded.width - original.width - 16 * unit) < 0.08);
       assert(Math.abs(text.width - expanded.width) < 0.02);
       assert(Math.abs(text.height - expanded.height) < 0.02);
+      assert(Math.abs(iconWidth - projected) < 0.1, 'The icon must follow the pressed search field');
       await touch('touchEnd');
+      await wait();
+      assert.deepEqual(await row(), expandedRow, 'the icon must return to its original size');
       assert.equal(await feed.locator('[data-cover]:visible').count(), 2);
       await input.fill('未命名');
       assert.ok(await feed.locator('.picture-empty').isVisible());
