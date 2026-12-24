@@ -57,7 +57,17 @@ const trackObservers = new WeakMap();
 const trackOwners = new WeakMap();
 function resizeTracks(entries) {
   const sizes = entries.map(({ target }) => trackOwners.get(target)?.measure());
-  for (const size of sizes) if (size) size.track.applyLayout(size);
+  let failure;
+  for (const size of sizes) {
+    if (!size) continue;
+    try {
+      size.track.applyLayout(size);
+    } catch (error) {
+      // A single failed lens must not lose the rest of this delivery.
+      failure ??= error;
+    }
+  }
+  if (failure) throw failure;
 }
 
 // Keep the browser's value model, keyboard, label and form submission.

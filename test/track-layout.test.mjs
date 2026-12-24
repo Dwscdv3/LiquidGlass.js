@@ -89,6 +89,15 @@ test('tracks read a whole resize delivery before painting, including after remou
   assert.equal(slider.track.style.direction, 'rtl');
   assert.deepEqual(separate.deliver(), ['other']);
 
+  // One new lens can fail while its siblings already have their maps.
+  const applyLayout = first.applyLayout;
+  first.applyLayout = () => {
+    throw Error('lens unavailable');
+  };
+  assert.throws(() => batch.deliver(), /lens unavailable/);
+  assert.deepEqual(paints.splice(0), ['slider']);
+  first.applyLayout = applyLayout;
+
   const stale = [...batch.targets];
   first.destroy();
   first.destroy();

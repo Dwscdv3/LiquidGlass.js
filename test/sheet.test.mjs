@@ -49,7 +49,14 @@ test('moving sheets reuse both maps across reversals and keep the live SVG exten
     assert.deepEqual(extent, [754, height]);
     return [vector, mask];
   };
+  // An idle preparation may fail under memory pressure. Showing the same
+  // geometry must still install both maps once a canvas is available.
+  const getContext = canvas.getContext;
+  canvas.getContext = () => null;
+  assert.throws(() => draw(527), /2D canvas/);
+  canvas.getContext = getContext;
   const lower = draw(527);
+  assert.ok(vector && mask);
   assert.deepEqual(draw(588), lower);
   const upper = draw(589);
   assert.notDeepEqual(upper, lower);

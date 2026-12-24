@@ -115,6 +115,7 @@ export class LiquidGlass {
     // changing clientWidth. Observe the painted box before any press transform.
     const painted = 'devicePixelContentBoxSize' in ResizeObserverEntry.prototype;
     this.observer = new ResizeObserver((entries) => {
+      this.sampling?.record(entries);
       // The blur probe can resize independently of the glass. Only the
       // root's device box may change the SVG sampling extent.
       const box = entries.find((e) => e.target === root);
@@ -387,7 +388,7 @@ export class LiquidGlass {
     // and ten samples across the bevel. Read the probe before style writes.
     const width = clamp(bezel, 1, Math.min(w, h) / 2);
     this.minimumDensity = Math.max(10 / width, Math.sqrt(6400 / (w * h)));
-    const vectorScale = (this.vectorScale = this.sampleDensity(w, h));
+    const vectorScale = this.sampleDensity(w, h);
     const scale = scaleOf(this.host);
     this.contour = cssContour(w, h, radiusOf(this.host, w, h), this.options.cornerSmoothing);
     const { span: r, power } = this.contour;
@@ -396,13 +397,16 @@ export class LiquidGlass {
     this.size = [w, h, r];
     const key = [w, h, r, width, power, devicePixelRatio, this.neutralRim, scale, vectorScale].join('/');
     if (this.mapKey !== key) {
-      this.mapKey = key;
-      this.rimStyle = rimMetrics(scale);
+      const rimStyle = rimMetrics(scale);
       this.maps = makeMaps(w, h, r, width, devicePixelRatio, false, power, false, {
         neutralRim: this.neutralRim,
         vectorScale,
-        ...this.rimStyle,
+        ...rimStyle,
       });
+      // Only installed maps can satisfy a later blur probe or refresh.
+      this.rimStyle = rimStyle;
+      this.vectorScale = vectorScale;
+      this.mapKey = key;
       this.rim.style.maskImage = 'url("' + this.maps.mask + '")';
       this.rim.style.maskSize = '100% 100%';
     }

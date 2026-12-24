@@ -67,7 +67,10 @@ export class PanelOptics {
       // SheetGesture already refreshes after measuring the new detents.
       owner.on(window, 'resize', () => this.refresh());
     }
-    this.observer = new ResizeObserver(() => this.refresh());
+    this.observer = new ResizeObserver((entries) => {
+      this.sampling?.record(entries);
+      this.refresh();
+    });
     this.observer.observe(host);
     if (this.sheet && autoLens() === 'svg') this.sampling = observeBlur(host, this.observer, panelBlur);
     owner.undo.push(() => {
@@ -98,12 +101,8 @@ export class PanelOptics {
     const key = [w, scale, mapHeight, devicePixelRatio, !!moving, dark, limit].join('/');
     this.field.resize(w, h);
     if (this.key === key) return;
-    this.key = key;
     const radius = Math.min(maxRadius, w / 7, h / 3);
     const { span, power } = cssContour(w, h, radius);
-    this.set('--lg-panel-radius', radius + 'px');
-    this.set('--lg-panel-span', span + 'px');
-    this.set('--lg-panel-shape', power === 2 ? 'round' : 'superellipse(' + Math.log2(power) + ')');
     // Reuse the same raster in either direction instead of encoding the
     // first height visited in each band. Only snap where even the shortest
     // height leaves room for two full shoulders and the bevel. feImage
@@ -127,9 +126,14 @@ export class PanelOptics {
       vectorScale: Math.max(limit, 8 / (dark ? depth : bevel)),
       ...rimMetrics(scale),
     });
+    // A failed idle raster must stay retryable at the same size on show.
+    this.set('--lg-panel-radius', radius + 'px');
+    this.set('--lg-panel-span', span + 'px');
+    this.set('--lg-panel-shape', power === 2 ? 'round' : 'superellipse(' + Math.log2(power) + ')');
     this.field(autoLens(), maps.vector, 18 * unit, panelBlur, 1.52, w, h);
     this.set('--lg-panel-field', this.field.pane.style.backdropFilter);
     this.set('--lg-panel-mask', 'url("' + maps.mask + '")');
+    this.key = key;
   }
 }
 

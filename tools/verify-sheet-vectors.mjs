@@ -69,6 +69,19 @@ async function checkLiveScale(p) {
     factor(root, '');
     document.body.classList.add('sharp');
     await read('off');
+    // Both writes happen before the next resize delivery. The synchronous
+    // refresh samples a different band, then CSS returns to the old one.
+    document.body.classList.remove('sharp');
+    g.refresh();
+    sheet.optics.refresh();
+    const intermediate = g.maps.vector;
+    document.body.classList.add('sharp');
+    await wait();
+    const reverted = [
+      await width(intermediate),
+      await width(g.maps.vector),
+      await width(sheet.host.querySelector(':scope > svg feImage').getAttribute('href')),
+    ];
     factor(g.host, '1');
     g.set({ blur: 7, bezel: 12 });
     await read('local');
@@ -97,7 +110,7 @@ async function checkLiveScale(p) {
       return [refreshes, await width(g.maps.vector)];
     };
     g.set({ blur: 7 });
-    const probes = { capped: await change('2') };
+    const probes = { reverted, capped: await change('2') };
     g.set({ lens: 'css' });
     probes.css = await change('0');
     g.set({ lens: 'svg' });
@@ -127,6 +140,25 @@ async function checkLiveScale(p) {
     probes.flatAgain = await change('calc(1 / 2)');
     g.set({ refraction: 20 });
     probes.refracting = [await width(g.maps.vector), filter(), offset()];
+
+    // Fail an uncached map on the way from frosted to sharp. Restoring
+    // the canvas and refreshing the same geometry must recover on its own.
+    factor(g.host, '1');
+    g.set({ blur: 14, bezel: 22 });
+    const sparse = g.maps;
+    const proto = HTMLCanvasElement.prototype;
+    const context = proto.getContext;
+    proto.getContext = () => null;
+    try {
+      g.set({ blur: 0 });
+    } catch (error) {
+      probes.failure = error.message;
+    } finally {
+      proto.getContext = context;
+    }
+    g.refresh();
+    probes.retry = [await width(sparse.vector), await width(g.maps.vector), sparse.mask === g.maps.mask];
+    g.set({ bezel: 12 });
 
     // Unregistered factors with em resolve where the property is used.
     // Only the font changes between these samples, not the element size.
@@ -180,6 +212,7 @@ async function checkLiveScale(p) {
       ['2px', base.button],
     ]);
   assert.deepEqual(probes, {
+    reverted: [base.button, off.button, off.sheet],
     capped: [0, local.button],
     css: [0, off.button],
     sharp: off.button,
@@ -191,6 +224,8 @@ async function checkLiveScale(p) {
     dark: [[1, local.button], true, 0, true, true],
     flatAgain: [0, off.button],
     refracting: [base.button, true, 40],
+    failure: 'Cannot create a 2D canvas for the glass maps',
+    retry: [167, off.button, true],
     budget: [0, 949],
     rounding: [0, 131],
   });

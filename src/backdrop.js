@@ -27,13 +27,26 @@ export function observeBlur(parent, observer, blur) {
   set(blur);
   parent.append(probe);
   observer.observe(probe);
+  let delivered = 0;
   return {
     set,
+    record(entries) {
+      for (const entry of entries)
+        if (entry.target === probe) delivered = Math.round(entry.contentRect.width);
+    },
     // Read alongside the owner's existing layout measurements. A hidden
     // dialog prepared at idle has no offsetWidth, but has a computed width.
     limit() {
-      const band = Math.round(parseFloat(getComputedStyle(probe).width)) - 1;
-      return samplesPerPixel[band] ?? Infinity;
+      const width = Math.round(parseFloat(getComputedStyle(probe).width));
+      // A synchronous refresh can sample band B between two writes that
+      // leave the probe back at A. Re-arm only this probe if the observer
+      // still remembers A, or it will see no change and leave B installed.
+      if (delivered && delivered !== width) {
+        observer.unobserve(probe);
+        observer.observe(probe);
+        delivered = 0;
+      }
+      return samplesPerPixel[width - 1] ?? Infinity;
     },
     remove: () => probe.remove(),
   };
