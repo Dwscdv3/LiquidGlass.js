@@ -59,6 +59,155 @@ async function pageBoundary(browser) {
     await page.close();
   }
 }
+// Keep real controls mounted through a page or work change. Force replies to
+// arrive in the wrong order, including an error after leaving the old work.
+async function mediaTray(browser, glass) {
+  const page = await browser.newPage({
+    viewport: { width: 1376, height: 850 },
+    offline: true,
+    serviceWorkers: 'block',
+    reducedMotion: 'reduce',
+  });
+  page.setDefaultTimeout(6000);
+  const fixture = galleryFixture(),
+    errors = [],
+    reads = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  for (const r of fixture.data('/api/records').items.slice(0, 2))
+    Object.assign(r, { pages: 3, localPages: [0, 1, 2] });
+  const { media } = await routeGallery(page, fixture, errors);
+  const desc = Promise.withResolvers();
+  const next = Promise.withResolvers();
+  const late = Promise.withResolvers();
+  const work = Promise.withResolvers();
+  await page.route('**/api/description/10000', async (route) => {
+    await desc.promise;
+    await route.fulfill({ json: { description: '简介延迟到达' } });
+  });
+  await page.route(/\/api\/media\/\d+\/\d+$/, async (route) => {
+    const id = new URL(route.request().url()).pathname.slice('/api/media/'.length);
+    reads.push(id);
+    if (id === '10000/1') await next.promise;
+    if (id === '10000/2') await late.promise;
+    if (id === '10001/0') await work.promise;
+    if (id === '10000/2' || id === '10001/1')
+      return route.fulfill({ status: 500, json: { error: '模拟读取失败' } });
+    const original = id !== '10000/1';
+    return route.fulfill({ json: { hasOriginal: original, hasCompressed: !original } });
+  });
+  const box = page.locator('[data-media-box]');
+  const check = async (version, action) => {
+    await page.waitForSelector('[data-media-box]:not([inert]) [data-media-action="' + action + '"]');
+    const selected = box.locator('[data-media-version].on[aria-pressed=true]');
+    assert.equal(await selected.getAttribute('data-media-version'), version);
+    assert.equal(await box.locator('[data-media-version][aria-pressed=false]:not(.on)').count(), 1);
+    assert.equal(
+      await box.locator('.media-actions button').innerText(),
+      action === 'compress' ? '重新压缩…' : '下载原图'
+    );
+    assert.equal(await box.locator('[data-media-version].lg-button').count(), glass ? 2 : 0);
+  };
+  try {
+    await page.goto(galleryOrigin + (glass ? '' : '/?glass=off'));
+    await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
+    await page.locator('.card .frame').first().click();
+    await check('orig', 'compress');
+    assert.equal(await box.locator('[data-media-action=delete-orig]').count(), 1);
+    if (glass) {
+      // Only the quiet controls on the solid tray can skip their backdrop.
+      // The contour mask still paints the rim. Arrows sample the actual photo.
+      const optics = await page.evaluate(() => {
+        const buttons = document.querySelectorAll('.media-box .lg-button');
+        const idle = [...buttons].every((button) => {
+          const rim = getComputedStyle(button.querySelector('[data-glass-rim]'));
+          return (
+            rim.display !== 'none' &&
+            rim.maskImage !== 'none' &&
+            getComputedStyle(button.querySelector('[data-glass-pane]')).backdropFilter === 'none'
+          );
+        });
+        return [
+          buttons.length,
+          idle,
+          getComputedStyle(document.querySelector('#lbNext [data-glass-pane]')).backdropFilter.includes(
+            'url('
+          ),
+        ];
+      });
+      assert.deepEqual(optics, [3, true, true]);
+    }
+    const orig = await box.locator('[data-media-version=orig]').elementHandle();
+    const primary = await box.locator('.media-actions button').elementHandle();
+    desc.resolve();
+    await page.locator('#lbPanelBody').getByText('简介延迟到达').waitFor();
+    const title = await page.locator('#lbPanelBody h3').elementHandle();
+    await page.keyboard.press('ArrowDown');
+    await page.waitForSelector('[data-media-box][inert]');
+    assert.equal(await box.locator('[data-media-action^=delete]').count(), 0);
+    // Scripted clicks bypass native inert. Even those must not start a job.
+    await box.locator('[data-media-version=compressed]').evaluate((button) => button.click());
+    next.resolve();
+    await check('compressed', 'original');
+    assert.ok(await title.evaluate((el) => el.isConnected));
+    assert.equal(await box.locator('[data-media-action=delete-compressed]').count(), 1);
+    const failed = page.waitForResponse(/\/api\/media\/10000\/2$/);
+    await page.keyboard.press('ArrowDown');
+    await page.waitForSelector('[data-media-box][inert]');
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => String(lb.record.pid) === '10001' && lb.index === 0);
+    late.resolve();
+    await (await failed).finished();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    assert.ok(await box.evaluate((node) => node.inert));
+    work.resolve();
+    await check('orig', 'compress');
+    for (const element of [orig, primary]) assert.ok(await element.evaluate((el) => el.isConnected));
+    assert.ok(await title.evaluate((el) => !el.isConnected));
+    assert.deepEqual(reads, ['10000/0', '10000/1', '10000/2', '10001/0']);
+    await page.keyboard.press('ArrowDown');
+    await box.getByText('读取失败').waitFor();
+    assert.equal(await box.evaluate((node) => node.inert), false);
+    await page.keyboard.press('ArrowUp');
+    await check('orig', 'compress');
+    // A held button shall not become the next page's button on release.
+    const button = box.locator('[data-media-version=compressed]');
+    const held = await button.elementHandle();
+    await button.hover();
+    await page.mouse.down();
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => String(lb.record.pid) === '10000');
+    await check('orig', 'compress');
+    await page.mouse.up();
+    assert.equal(await held.evaluate((el) => el.isConnected), false);
+    assert.deepEqual(reads.slice(4), ['10001/1', '10001/0', '10000/0']);
+    // Same page, but a delayed version read changes the primary action.
+    // Pressing "compress" must not activate "download" on release.
+    await page.route(
+      '**/api/media/10000/0',
+      (route) => route.fulfill({ json: { hasOriginal: false, hasCompressed: true } }),
+      { times: 1 }
+    );
+    const action = box.locator('.media-actions button');
+    const down = await action.elementHandle();
+    await action.hover();
+    await page.mouse.down();
+    await page.evaluate(() => renderMediaBox(lb.record, lb.index));
+    await check('compressed', 'original');
+    await page.mouse.up();
+    assert.equal(await down.evaluate((el) => el.isConnected), false);
+    assert.equal(reads.length, 7);
+    assert.equal(
+      media.filter(([method, url]) => method !== 'GET' && url.startsWith('/api/media/')).length,
+      0
+    );
+    assert.deepEqual(errors, []);
+    console.log('Media tray reuse, late responses, release across pages OK, glass', glass);
+  } finally {
+    for (const gate of [desc, next, late, work]) gate.resolve();
+    await page.close();
+  }
+}
+
 // Real video frames exercise native controls and teardown. Encode a short
 // silent test pattern locally so the fixture never needs a codec binary.
 async function testMovie(page) {
@@ -102,6 +251,7 @@ for (const channel of channels) {
   const browser = await chromium.launch({ channel });
   try {
     await pageBoundary(browser);
+    for (const glass of [true, false]) await mediaTray(browser, glass);
     for (const width of [1376, 390]) {
       const page = await browser.newPage({
         viewport: { width, height: 850 },

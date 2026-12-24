@@ -650,6 +650,8 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
               (e) =>
                 e.classList.contains('lg-button') &&
                 !!LiquidGlassJS.glassFor(e) &&
+                getComputedStyle(e.querySelector('[data-glass-pane]')).backdropFilter === 'none' &&
+                getComputedStyle(e.querySelector('[data-glass-rim]')).display === 'block' &&
                 parseFloat(getComputedStyle(e).borderTopLeftRadius) >= e.offsetHeight / 2
             )
           );
@@ -659,13 +661,22 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
             const button = document.querySelector('.media-seg button');
             return (
               button.dataset.lgLifted === 'held' &&
+              getComputedStyle(button.querySelector('[data-glass-pane]')).backdropFilter.includes(
+                'url('
+              ) &&
               button.querySelector('[data-liquid-glass]').getBoundingClientRect().width >
                 button.getBoundingClientRect().width + 2
             );
           });
           await page.mouse.move(until.x + until.width + 20, until.y + 12, { steps: 5 });
           await page.mouse.up();
-          await page.waitForTimeout(100);
+          await page.waitForFunction(() => {
+            const button = document.querySelector('.media-seg button');
+            return (
+              !button.dataset.lgLifted &&
+              getComputedStyle(button.querySelector('[data-glass-pane]')).backdropFilter === 'none'
+            );
+          });
           assert.equal(await at('.media-seg .on').getAttribute('data-media-version'), 'compressed');
           assert.equal(await at('#lbImage').getAttribute('src'), image);
         }

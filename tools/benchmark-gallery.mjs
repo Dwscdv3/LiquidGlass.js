@@ -2,12 +2,23 @@
 // account, stored browser settings or real gallery media are used.
 // node tools/benchmark-gallery.mjs --base=9e69841 [--separate | --dense]
 // --library substitutes only the two LiquidGlass runtime assets in memory.
+// --panes opens both sidebars. --rim compares the same two panels with
+// and without the grid-facing highlights, on the current working tree.
+// --jpeg serves raster thumbnails encoded once before the first run.
 import { startTrace, finishTrace, displayWindow } from './compositor-trace.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright';
-import { galleryFixture, galleryOrigin, galleryWeb, routeGallery } from './gallery-fixture.mjs';
+import {
+  galleryFixture,
+  galleryJpegs,
+  galleryOrigin,
+  galleryWeb,
+  routeGallery,
+} from './gallery-fixture.mjs';
 import { galleryRuntime } from './gallery-runtime.mjs';
 
 const { values } = parseArgs({
@@ -23,17 +34,34 @@ const { values } = parseArgs({
     experimental: { type: 'boolean' },
     library: { type: 'boolean' },
     native: { type: 'boolean' },
+    panes: { type: 'boolean' },
+    rim: { type: 'boolean' },
+    jpeg: { type: 'boolean' },
   },
 });
-const { base, channel, separate, dense, experimental, library, native } = values;
+const { channel, separate, dense, experimental, library, native, rim } = values;
+const base = rim ? 'plain' : values.base;
+const panes = rim || values.panes;
 const viewport = { width: Number(values.width), height: Number(values.height) };
 const runs = Number(values.runs),
   deviceScaleFactor = Number(values.dpr);
-assert.ok(/^(HEAD|[0-9a-f]{7,40})$/.test(base));
+assert.ok(/^(HEAD|[0-9a-f]{7,40})$/.test(values.base));
+assert.ok(!rim || (!library && values.base === 'HEAD'), '--rim uses the working tree');
+assert.ok(!panes || viewport.width > 970, 'Two sidebars require a desktop viewport');
 assert.ok(Number.isInteger(runs) && runs > 0);
 assert.ok(Number.isFinite(deviceScaleFactor) && deviceScaleFactor > 0);
 const cache = new Map();
 function readBase(name) {
+  if (rim) {
+    if (!cache.has(name)) {
+      let asset = readFileSync(join(galleryWeb, name));
+      if (name === 'glass-ui.css') {
+        asset = asset.toString() + '\n.app-body::before,.app-body::after{content:none!important}';
+      }
+      cache.set(name, asset);
+    }
+    return cache.get(name);
+  }
   if (!cache.has(name))
     cache.set(
       name,
@@ -54,6 +82,7 @@ const candidate = library ? 'library' : 'working';
 function fixture() {
   const f = galleryFixture();
   const settings = f.data('/api/settings').settings;
+  if (panes) settings.rightOpen = true;
   settings.overlayInfo = !separate;
   if (dense) settings.cardWidth = 148;
   const data = f.data;
@@ -101,7 +130,7 @@ function measures(events) {
   }
   return result;
 }
-async function run(browser, source) {
+async function run(browser, source, covers) {
   const page = await browser.newPage({
     viewport,
     deviceScaleFactor,
@@ -122,8 +151,22 @@ async function run(browser, source) {
     : undefined;
   await routeGallery(page, fixture(), errors, source === candidate ? readCandidate : readBase);
   try {
+    if (covers) {
+      await page.route(galleryOrigin + '/api/thumb/**', (route) => {
+        const id = Number(new URL(route.request().url()).pathname.split('/')[3]);
+        return route.fulfill({ contentType: 'image/jpeg', body: covers[id % covers.length] });
+      });
+    }
     await page.goto(galleryOrigin);
     await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth);
+    if (covers)
+      assert.equal(
+        await page
+          .locator('.card img')
+          .first()
+          .evaluate((el) => el.naturalWidth),
+        384
+      );
     if (library && source === candidate) assert.deepEqual(loaded, new Set(runtime.keys()));
     const grid = page.locator('.grid-wrap');
     const at = async (y) =>
@@ -150,11 +193,18 @@ async function run(browser, source) {
     const before = await grid.evaluate((el) => el.scrollTop);
     const mode = await page.evaluate(() => ({
       glass: !!document.querySelector('.toolbar [data-glass-pane]'),
+      sides: document.querySelectorAll('.side:not(.collapsed)').length,
+      rims: ['::before', '::after'].filter((s) => {
+        const css = getComputedStyle(document.querySelector('.app-body'), s);
+        return css.content !== 'none' && css.maskImage !== 'none' && css.backdropFilter !== 'none';
+      }).length,
       overlay: document.body.classList.contains('overlay-info'),
       tags: document.querySelectorAll('.grid .card-tag').length,
       hdr: matchMedia('(dynamic-range: high)').matches,
     }));
     assert.ok(mode.glass && mode.tags && mode.overlay === !separate);
+    if (panes) assert.equal(mode.sides, 2);
+    if (rim) assert.equal(mode.rims, source === candidate ? 2 : 0);
     await startTrace(cdp);
     await page.evaluate(() => {
       performance.mark('grid-start');
@@ -188,11 +238,13 @@ try {
     deviceScaleFactor,
     native: !!native,
     experimental: !!experimental,
+    jpeg: !!values.jpeg,
   });
+  const covers = values.jpeg && (await galleryJpegs(browser));
   const all = [];
   for (let i = 0; i < runs; i++) {
     for (const ref of i % 2 ? [candidate, base] : [base, candidate]) {
-      const row = await run(browser, ref);
+      const row = await run(browser, ref, covers);
       all.push(row);
       console.log(JSON.stringify(row, (k, v) => (/^(draw|present)/.test(k) ? round(v) : v)));
     }

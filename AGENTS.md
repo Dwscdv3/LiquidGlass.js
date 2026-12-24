@@ -16,6 +16,9 @@
 | 定位掉帧、比较渲染路径 | [Chromium 实测](RESULTS.md)、[面板基准](tools/benchmark-sheets.mjs)及[冷启动对照](RESULTS.md#面板冷启动对照)、[面板滑入、拖动与滚动](tools/benchmark-sheet-scroll.mjs)、[触摸起滚与正文帧时](RESULTS.md#在滑入的面板里触摸滚动)及[面板离线统计](tools/report-sheet-scroll.mjs)、[按压光斑对照](tools/compare-panel-light.mjs)、[位移采样误差](tools/verify-sheet-vectors.mjs)、[浏览器模糊分档](tools/probe-blur.mjs)、[首次展开菜单](tools/benchmark-first-menu.mjs)、[着色器跟踪](RESULTS.md#菜单着色器跟踪)及[菜单离线汇总](tools/report-first-menu.mjs)、[色廊滚动](tools/benchmark-gallery.mjs) |
 | 半高面板首次上滑卡顿 | [展开与滚动口径](RESULTS.md#半高面板边展开边滚动)、[封面编译对照](RESULTS.md#编辑相册的首张封面)、[封面像素与焦点](tools/compare-sheet-cover.mjs)、[滚动遮罩编译](RESULTS.md#滚动顶栏的遮罩编译) |
 | 调整字体、子集和再分发 | [字体说明](FONTS.md) |
+| 验证色廊接入 | 需要独立的 `.worktrees/PERView` 工作树。运行 `npm run verify:gallery`，覆盖[资源回退与账号切换](tools/verify-gallery-resilience.mjs)、[切换作品与翻页](tools/verify-gallery-navigation.mjs)、[浮动侧栏](tools/verify-gallery-panes.mjs)、[阅读器](tools/verify-gallery-reader.mjs)、[应用接入](tools/verify-perview.mjs)和[离线预览](tools/verify-gallery-preview.mjs)。只用[合成数据](tools/gallery-fixture.mjs)，无需启动后端 |
+| 测色廊侧栏与翻页帧时 | 运行[双侧栏滚动对照](tools/benchmark-gallery.mjs)的 `--rim --jpeg` 模式，或运行[作品查看器基准](tools/benchmark-gallery-viewer.mjs)检查按键、图片加载、动画提交和实际呈现间隔。依次单独运行，避免同时跑其他浏览器回归 |
+| 导出色廊接入补丁 | `python tools/pack-perview.py` 在 [固定的文件清单](tools/pack-perview.py)中收录页面、最小服务端账号校验、测试和文档。基线 `b441971`，库本身的发布包不含这份补丁。新增文件需要同步清单后再导出 |
 | 调整加载时预热 | [接入示例](GUIDE.md#加载时预热菜单和面板)、[预热序列](src/prewarm.js)、[取消与画面回归](tools/verify-prewarm.mjs)、[加载对照](tools/benchmark-prewarm.mjs)、[撤下加载层](tools/benchmark-reveal.mjs)、[菜单首击](RESULTS.md#从加载入口到首次点击菜单)、[面板起滚](RESULTS.md#从加载入口到面板首次滚动)和[从准备到交互的总等待](RESULTS.md#不额外等待的加载示例) |
 | 测试、打包、更新演示 | [开发与验证](GUIDE.md#开发与验证)、[发布静态站点](GUIDE.md#发布静态站点)、[本地打包与测试](GUIDE.md#本地打包与测试) |
 
