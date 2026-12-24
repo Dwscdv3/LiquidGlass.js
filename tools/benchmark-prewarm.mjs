@@ -1,8 +1,35 @@
+import assert from 'node:assert/strict';
+
 export const warmEnabled = process.env.GLASS_BENCH_WARM === '1';
 export const warmBudgetMs = Number(process.env.GLASS_BENCH_WARM_MS ?? 5500);
 
 export function benchmarkPrewarm(page, options) {
   return page.evaluate(warmLoadingPage, { budgetMs: warmBudgetMs, ...options });
+}
+
+// Wrap only the demo's loading hook. Keep the real modal, application
+// startup and control tree identical for the sheet and menu trials.
+export async function openCatalog(page, url, { enabled, abortMs }) {
+  let loading;
+  await page.exposeFunction('prepareCatalog', async () => {
+    loading = await benchmarkPrewarm(page, {
+      enabled,
+      surfaces: ['menu', 'sheet'],
+      catalog: true,
+      abortMs,
+    });
+  });
+  await page.route(url + '/src/prewarm.js', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: 'export const prewarmGlass = () => window.prepareCatalog()',
+    })
+  );
+  await page.goto(url + '/?prewarm=1#components');
+  await page.waitForFunction(() => !document.querySelector('.loading-screen'));
+  assert(loading, 'Demo did not run the loading hook');
+  if (abortMs == null) assert.equal(loading.prewarmed, enabled);
+  return loading;
 }
 
 // Self-contained so both benchmarks can run this via page.evaluate().

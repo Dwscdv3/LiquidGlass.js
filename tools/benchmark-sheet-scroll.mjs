@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { benchmarkPrewarm, warmEnabled } from './benchmark-prewarm.mjs';
+import { benchmarkPrewarm, openCatalog, warmEnabled } from './benchmark-prewarm.mjs';
 import { compareSources } from './benchmark-source.mjs';
 import { browsers } from './browsers.mjs';
 import { serve } from './serve.mjs';
+import { sheetScrollWindows } from './sheet-trace.mjs';
 import {
   startTrace,
   finishTrace,
-  frameTimes,
   median,
   displayWindow,
   summarizeLoadingTrace,
@@ -21,6 +21,8 @@ import {
 const base = process.env.GLASS_BENCH_BASE;
 const rounds = Number(process.env.GLASS_BENCH_RUNS ?? 3);
 const touch = process.env.GLASS_BENCH_TOUCH === '1';
+const catalog = process.env.GLASS_BENCH_CATALOG === '1';
+assert(!catalog || warmEnabled, 'GLASS_BENCH_CATALOG requires GLASS_BENCH_WARM=1');
 const hold = Number(process.env.GLASS_BENCH_HOLD_MS ?? 0);
 const deviceScaleFactor = Number(process.env.GLASS_BENCH_DPR ?? (touch ? 3 : 1.5));
 const native = process.env.GLASS_BENCH_NATIVE === '1';
@@ -38,7 +40,7 @@ const { server, url } = await serve();
 const round = (v) => +v.toFixed(1);
 
 function windowStats(events, phase, start, end) {
-  const { frames, fps, p95ms, maxMs, gapStart, gapEnd } = displayWindow(events, start, end);
+  const { frames, sameTime, fps, p95ms, maxMs, gapStart, gapEnd } = displayWindow(events, start, end);
   let phaseFXCms, gapFXCms;
   if (profile) {
     const shaders = shaderCompiles(events, start, end);
@@ -57,10 +59,11 @@ function windowStats(events, phase, start, end) {
   }
   // A cold compile can occupy the entire overlap window. Preserve that
   // sample with a missing P95 instead of dropping it from the comparison.
-  if (!warmEnabled && !touch)
+  if (phase !== 'overlap' && !warmEnabled)
     assert(p95ms != null, 'Too few display events for ' + phase + ': ' + frames);
   return {
     frames,
+    sameTime,
     fps,
     p95ms: p95ms == null ? null : round(p95ms),
     maxMs: round(maxMs),
@@ -70,14 +73,9 @@ function windowStats(events, phase, start, end) {
 
 function stats(events, phase) {
   const mark = (name) => events.find((e) => e.name === name).ts;
-  const opening = phase === 'slide' || phase === 'overlap';
-  const start = opening ? mark('slide') + (phase === 'overlap' ? 200000 : 0) : mark(phase) + 150000;
-  const end = opening ? mark('slide') + 800000 : mark(phase + '-end') - 150000;
-  return {
-    phase,
-    ...windowStats(events, phase, start, end),
-    ...(phase === 'overlap' && { firstScrollMs: round((mark('scrolled') - mark('slide')) / 1000) }),
-  };
+  const start = phase === 'slide' ? mark('slide') : mark(phase) + 150000;
+  const end = phase === 'slide' ? mark('slide') + 800000 : mark(phase + '-end') - 150000;
+  return { phase, ...windowStats(events, phase, start, end) };
 }
 
 function firstOpenStats(events) {
@@ -96,7 +94,6 @@ function firstOpenStats(events) {
     inputToSlideMs: round((mark('slide') - down) / 1000),
     openMs: round((mark('slide') - mark('sheet-click')) / 1000),
     inputToRestMs: round((rest - down) / 1000),
-    inputToScrollMs: round((scrolled - down) / 1000),
     waitMs: input.maxMs,
     ...(profile && {
       loadingFXCms: loading.fxcMs,
@@ -138,16 +135,13 @@ async function swipeSheet(cdp, { x, y }, distance) {
 // The default medium sheet spends the first upward gesture expanding.
 // Set large before the measured open and target the moving scrollport
 // only after it has passed the pointer. Check both delivery and distance.
-async function openingScroll(p, cdp, dialog, port, opener, file, source) {
+async function openingScroll(p, cdp, dialog, port, opener, file, source, loading) {
   const point = touch ? { x: 195, y: 680 } : { x: 840, y: 840 };
   // Keep the entire touch path inside the viewport, including the end.
   const distance = touch ? 480 : 1200;
   await port.evaluate((el, touch) => {
-    el.addEventListener('scroll', function started() {
-      if (el.scrollTop > 0) {
-        performance.mark('scrolled');
-        if (!touch) el.removeEventListener('scroll', started);
-      }
+    el.addEventListener('scroll', () => {
+      if (el.scrollTop > 0) performance.mark('scrolled');
     });
     if (touch) {
       el.addEventListener('touchstart', () => performance.mark('swipe'), { once: true, passive: true });
@@ -163,9 +157,8 @@ async function openingScroll(p, cdp, dialog, port, opener, file, source) {
       el.addEventListener('pointerdown', () => performance.mark('sheet-down'), options);
       el.addEventListener('click', () => performance.mark('sheet-click'), options);
     });
-  await startTrace(cdp, { raster: profile, timeline });
-  let loading;
-  if (warmEnabled) {
+  if (!catalog) await startTrace(cdp, { raster: profile, timeline });
+  if (warmEnabled && !catalog) {
     // When comparing revisions, run both through the same prewarm API.
     const enabled = source !== 'control';
     loading = await benchmarkPrewarm(p, { enabled, surfaces: ['sheet'] });
@@ -185,7 +178,7 @@ async function openingScroll(p, cdp, dialog, port, opener, file, source) {
     { timeout: warmEnabled ? 10000 : 2500 }
   );
   if (touch) await swipeSheet(cdp, point, distance);
-  else
+  else {
     await cdp.send('Input.synthesizeScrollGesture', {
       ...point,
       yDistance: -distance,
@@ -193,6 +186,9 @@ async function openingScroll(p, cdp, dialog, port, opener, file, source) {
       gestureSourceType: 'mouse',
       preventFling: true,
     });
+    // The CDP acknowledgement can precede delivery of the final scroll.
+    await p.evaluate(() => new Promise(requestAnimationFrame));
+  }
   if (warmEnabled) await p.waitForFunction(() => performance.getEntriesByName('slide-end').length > 0);
   const events = await finishTrace(cdp, file);
   const moved = await port.evaluate((el) => el.scrollTop);
@@ -202,27 +198,14 @@ async function openingScroll(p, cdp, dialog, port, opener, file, source) {
   assert(Math.abs(moved - distance) < tolerance, 'Incomplete scroll during entry: ' + moved);
   assert.equal(await dialog.getAttribute('data-detent'), 'large');
   assert.match(await dialog.evaluate((el) => getComputedStyle(el).backdropFilter), /url\(/);
-  const result = stats(events, 'overlap');
-  if (touch) {
-    const swipe = events.find((e) => e.name === 'swipe');
-    const firstMove = events.find((e) => e.name === 'swipe-move');
-    assert(swipe && firstMove, 'No touch movement on the sheet');
-    // Report native scroll delivery separately from the fixed entry
-    // window. Neither DOM event measures physical input-to-photon latency.
-    const scrolls = frameTimes(events, 'scrolled', swipe.ts, Infinity);
-    assert(scrolls.length, 'No scroll events on the sheet');
-    result.touchToMoveMs = round((firstMove.ts - swipe.ts) / 1000);
-    result.touchToScrollMs = round((scrolls[0] - swipe.ts) / 1000);
-    result.scrollEvents = scrolls.length;
-    result.scrollSpanMs = round((scrolls.at(-1) - scrolls[0]) / 1000);
-    const active = scrolls.length > 1 ? displayWindow(events, scrolls[0], scrolls.at(-1)) : null;
-    result.scrollP95ms = active?.p95ms == null ? null : round(active.p95ms);
-    result.scrollMaxMs = active ? round(active.maxMs) : null;
-    result.moved = round(moved);
-  }
-  // Very late input is an outcome of the cold trial, not an invalid run.
+  const { start, end, scroll } = sheetScrollWindows(events, { touch });
+  const result = {
+    phase: 'overlap',
+    ...windowStats(events, 'overlap', start, end),
+    ...scroll,
+    moved: round(moved),
+  };
   if (warmEnabled) return { ...result, ...loading, ...firstOpenStats(events) };
-  if (!touch) assert(result.firstScrollMs > 0 && result.firstScrollMs < 800, 'No scroll during entry');
   return result;
 }
 
@@ -239,7 +222,12 @@ async function run(browser, source, file) {
   p.on('pageerror', (e) => errors.push(e.message));
   try {
     if (compare) await compare(p, url, source);
-    await p.goto(url + '/#components');
+    const cdp = await p.context().newCDPSession(p);
+    let loading;
+    if (catalog) {
+      await startTrace(cdp, { raster: profile, timeline });
+      loading = await openCatalog(p, url, { enabled: source !== 'control' });
+    } else await p.goto(url + '/#components');
     const opener = p.locator('[data-lg-open=sheet-edit]');
     await opener.evaluate(async (el) => {
       await document.fonts.ready;
@@ -276,9 +264,8 @@ async function run(browser, source, file) {
       { overlap, first: warmEnabled }
     );
     if (!warmEnabled) await p.waitForTimeout(450);
-    const cdp = await p.context().newCDPSession(p);
     if (overlap) {
-      const result = await openingScroll(p, cdp, dialog, port, opener, file, source);
+      const result = await openingScroll(p, cdp, dialog, port, opener, file, source, loading);
       assert.deepEqual(errors, []);
       return [{ source, ...result }];
     }
@@ -359,7 +346,7 @@ async function trial(browser, key, source, i) {
   const result = await run(browser, source, file);
   // Keep the unrounded rate for the median. A single frame in the
   // 600 ms overlap window changes the rate by a recurring fraction.
-  const formatted = JSON.stringify(result, (k, v) => (k === 'fps' ? round(v) : v));
+  const formatted = JSON.stringify(result, (k, v) => (v != null && /fps$/i.test(k) ? round(v) : v));
   if (i === 'warm') console.log('Warm-up', formatted);
   else console.log(formatted);
   return result;
@@ -372,6 +359,7 @@ async function logDevice(browser) {
     native,
     overlap,
     touch,
+    catalog,
     ...(touch && { hold }),
     rounds,
   });
@@ -386,11 +374,7 @@ function report(key, rows) {
         assert.equal(sample.length, rounds, 'Incomplete trials for ' + source);
         const result = { source, phase };
         for (const field of Object.keys(sample[0])) {
-          if (
-            typeof sample[0][field] !== 'number' &&
-            !['p95ms', 'scrollP95ms', 'scrollMaxMs'].includes(field)
-          )
-            continue;
+          if (typeof sample[0][field] !== 'number' && sample[0][field] !== null) continue;
           result[field] = median(sample, field);
         }
         return result;
@@ -417,8 +401,8 @@ try {
       await logDevice(browser);
       // A second open can still trigger cold GPU work. Exercise the entire
       // sequence once before measuring either revision, in a separate page.
-      // Touching an older panel can require a distinct gradient pipeline.
-      if (touch && base) await trial(browser, key, base, 'warm');
+      // Older panels can require different gradient and blur pipelines.
+      if (base) await trial(browser, key, base, 'warm');
       await trial(browser, key, 'working', 'warm');
       const rows = [];
       for (const [source, i] of order()) rows.push(...(await trial(browser, key, source, i)));

@@ -5,7 +5,7 @@
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
 import { compareSources } from './benchmark-source.mjs';
-import { benchmarkPrewarm, warmEnabled } from './benchmark-prewarm.mjs';
+import { benchmarkPrewarm, openCatalog, warmEnabled } from './benchmark-prewarm.mjs';
 import { startTrace, finishTrace, summarizeLoadingTrace } from './compositor-trace.mjs';
 import { summarizeMenuTrace } from './menu-trace.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -70,12 +70,11 @@ async function measure(browser, variant, file) {
     }
     const cdp = profile && (await p.context().newCDPSession(p));
     let loading;
-    if (warmEnabled)
+    if (warmEnabled && !catalog)
       await p.exposeFunction('prepareMenu', async () => {
         loading = await benchmarkPrewarm(p, {
           enabled: variant === 'prewarm',
-          surfaces: catalog ? ['menu', 'sheet'] : ['menu'],
-          catalog,
+          surfaces: ['menu'],
           abortMs,
         });
         if (abortMs == null) assert.equal(loading.prewarmed, variant === 'prewarm');
@@ -84,22 +83,8 @@ async function measure(browser, variant, file) {
       await p.exposeFunction('pressMenuSource', () =>
         p.locator(catalog ? '#menu-more' : '#source').click({ delay: 62 })
       );
-    if (catalog) {
-      // Only wrap the demo's loading hook. Its own modal, control tree,
-      // SVG icons and handlers remain mounted for the measured clicks.
-      await p.route(url + '/src/prewarm.js', (route) =>
-        route.fulfill({
-          contentType: 'text/javascript',
-          body: 'export const prewarmGlass = () => window.prepareMenu()',
-        })
-      );
-    }
     if (profile) await startTrace(cdp, { raster: !timing, timeline: !timing, skia });
-    if (catalog) {
-      await p.goto(url + '/?prewarm=1#components');
-      await p.waitForFunction(() => !document.querySelector('.loading-screen'));
-      assert(loading, 'Demo did not run the loading hook');
-    }
+    if (catalog) loading = await openCatalog(p, url, { enabled: variant === 'prewarm', abortMs });
     const result = await p.evaluate(
       async ({ variant, title, profile, click, catalog }) => {
         const { GlassMenu, controlFor } = await import('/src/liquid-glass.js');
