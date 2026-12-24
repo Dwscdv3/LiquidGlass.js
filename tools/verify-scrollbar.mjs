@@ -3,6 +3,71 @@ import { browsers } from './browsers.mjs';
 import { serve } from './serve.mjs';
 
 const { server, url } = await serve();
+async function sheetActions(page) {
+  const pan = 'pan-y pinch-zoom';
+  const fit = 'pinch-zoom';
+  await page.evaluate(async () => {
+    const { GlassDialog } = await import('/src/liquid-glass.js');
+    const dialog = document.createElement('dialog');
+    dialog.innerHTML = '<div class="filler"></div>';
+    document.body.append(dialog);
+    const sheet = (window.sheet = new GlassDialog(dialog));
+    window.actions = () => [dialog, sheet.sheet.content].map((el) => getComputedStyle(el).touchAction);
+    sheet.show();
+  });
+  const check = async (bar, action) => {
+    await page.waitForFunction((bar) => !!sheet.host.querySelector('.lg-scrollbar') === bar, bar);
+    assert.deepEqual(await page.evaluate(() => actions()), [action, action]);
+  };
+  await check(true, pan);
+  const close = () =>
+    page.evaluate(async () => {
+      sheet.close('', true);
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+  await close();
+  assert.deepEqual(
+    await page.evaluate(() => {
+      const retained = !!sheet.host.querySelector('.lg-scrollbar');
+      sheet.show();
+      return [retained, ...actions()];
+    }),
+    [true, pan, pan],
+    'Reopening the same long sheet invalidated vertical panning'
+  );
+  await check(true, pan);
+  await close();
+  // Content can also change while closed. A positive height must always
+  // trigger a fresh measurement before the next display.
+  await page.evaluate(() => {
+    sheet.host.querySelector('.filler').hidden = true;
+    sheet.show();
+  });
+  await check(false, fit);
+  await page.evaluate(() => (sheet.host.querySelector('.filler').hidden = false));
+  await check(true, pan);
+  await page.evaluate(() => (sheet.host.querySelector('.filler').hidden = true));
+  await check(false, fit);
+  await page.emulateMedia({ forcedColors: 'active' });
+  await check(false, pan);
+  await page.emulateMedia({ forcedColors: 'none' });
+  await check(false, fit);
+  await page.evaluate(() => (sheet.host.querySelector('.filler').hidden = false));
+  await check(true, pan);
+  await close();
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.waitForSelector('dialog .lg-scrollbar', { state: 'detached' });
+  await page.emulateMedia({ forcedColors: 'none' });
+  await page.evaluate(() => sheet.show());
+  await check(true, pan);
+  await close();
+  await page.evaluate(() => {
+    sheet.destroy();
+    if (sheet.host.querySelector('.lg-scrollbar')) throw Error('A closed sheet leaked its scrollbar');
+    sheet.host.remove();
+  });
+}
+
 try {
   await browsers(async (browser, key) => {
     const page = await browser.newPage({
@@ -108,6 +173,7 @@ try {
       collapseUI.destroy();
     });
     assert.equal(await page.locator('.lg-scrollbar,[data-lg-scroll-overlay]').count(), 0);
+    await sheetActions(page);
     await page.close();
     assert.deepEqual(errors, []);
     console.log(key, 'overlay insets, no reflow, wheel, drag to end, forced colors and teardown OK');

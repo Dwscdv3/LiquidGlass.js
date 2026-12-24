@@ -40,6 +40,11 @@ export function overlayScrollbar(owner, port, frame, insets) {
   }
   function layout() {
     const height = frame.clientHeight;
+    // A closed sheet has no measurable overflow. Keep its last rail until
+    // the next visible measurement instead of toggling :has() and therefore
+    // touch-action on the entire form every time it opens. A captured drag
+    // must still release its target, and forced colors use native bars.
+    if (!height && owner.kind === 'sheet' && !frame.open && !drag && !forced.matches) return;
     if (!height || forced.matches) {
       hide();
       return;

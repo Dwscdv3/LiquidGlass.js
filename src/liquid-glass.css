@@ -2712,8 +2712,9 @@ dialog.lg-photo-view::backdrop {
 }
 
 /* Keep horizontal pulls available while the browser pans vertical overflow.
-   With no overflow, keep both axes. The overlay scrollbar is mounted only
-   while its port can scroll. Forced colors use the native scrollbars. */
+   With no overflow, keep both axes. Visible ports mount the indicator only
+   when they can scroll. Closed sheets retain the last measurement until
+   they reopen. Forced colors use the native scrollbars. */
 .lg-morph-viewport > .lg-menu,
 .lg-overlay,
 .lg-sheet-scroll {
