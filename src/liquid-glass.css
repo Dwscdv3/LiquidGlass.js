@@ -3054,8 +3054,31 @@ dialog.lg-photo-view::backdrop {
   user-select: text;
   font-weight: 400;
 }
-.lg-ui.lg-toolbar .lg-search input::placeholder {
-  color: var(--lg-soft);
+/* Separate text from the photo or contact beneath it without duplicating
+   editable glyphs. Let forced colors supply the native placeholder ink. */
+@media (forced-colors: none) {
+  /* The optional tint system below owns its own background, including
+     joined material. Give standalone fields a subdued backing as well. */
+  :where(.lg-search:not([data-lg-joined]) > [data-liquid-glass]) {
+    background-color: light-dark(#fff4, #06081066);
+  }
+  .lg-search input,
+  .lg-ui :is(input.lg-text, textarea) {
+    text-shadow: 0 0 2px light-dark(#fff, #000a);
+  }
+  .lg-search input::placeholder,
+  .lg-ui :is(input.lg-text, textarea)::placeholder {
+    opacity: 1;
+    color: light-dark(#303647, #c8cdd9);
+    text-shadow: inherit;
+  }
+  .lg-search[data-lg-lifted] input,
+  .lg-search[data-lg-lifted] input::placeholder {
+    text-shadow: 0 0 2px light-dark(#fff, #000c);
+  }
+  .lg-search[data-lg-lifted] input::placeholder {
+    color: light-dark(#303647, #dce0ea);
+  }
 }
 .lg-ui.lg-toolbar .lg-search-content::before,
 .lg-ui.lg-toolbar .lg-clear {

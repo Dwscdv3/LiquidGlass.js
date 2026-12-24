@@ -797,6 +797,10 @@ export function bindMotion(glass, mounted) {
     }
     const field = beam && size ? buttonField(beam, beam.mix, fx, fy, w, h, glass.face) : null;
     const intensity = shine * (field?.strength ?? 1);
+    // Native editing and selection need a real input. A white contact field
+    // behind light text can erase the glyphs even at peak SDR white. Attenuate
+    // only the two interior planes, preserving the rim and the press motion.
+    const inkBacking = editable && glass.dark ? 0.4 : 1;
     const darkSymbol = flash(field || motion.matches || accent ? 0 : state.symbol.x * shine);
     light.el.style.transform = transform;
     const extended = glass.state.hdr && glass.state.light !== 'sdr' && peak > 1;
@@ -821,7 +825,7 @@ export function bindMotion(glass, mounted) {
         lamp.paint('standard', symbol * intensity, amount, false, field);
       } else lamp.disable();
       light.paint(
-        amount * intensity,
+        amount * intensity * inkBacking,
         extended,
         peak,
         fx,
@@ -860,9 +864,9 @@ export function bindMotion(glass, mounted) {
       // Leave the separate 4x contact and glyph planes at their original gain.
       const opacity = Math.max(base, special ? edgeLevel : amount * wash * intensity);
       glow.style.background = materialMask(field, base, opacity);
-      glow.style.opacity = opacity;
+      glow.style.opacity = opacity * inkBacking;
     } else if (!special) {
-      glow.style.opacity = amount * (bloom ? 1 : 0.57) * shine;
+      glow.style.opacity = amount * (bloom ? 1 : 0.57) * shine * inkBacking;
       const center = fx * 100 + '% ' + fy * 100 + '%';
       glow.style.background =
         'radial-gradient(circle at ' +

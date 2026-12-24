@@ -6,6 +6,7 @@ const names = [
   'verify-geometry',
   'verify-density',
   'verify-ink',
+  'verify-field-ink',
   'verify-edges',
   'verify-ripple',
   'verify-scrollbar',
