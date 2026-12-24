@@ -30,6 +30,7 @@
     "verify:ui": "node tools/verify-components.mjs",
     "verify:menu": "node tools/verify-menu.mjs",
     "verify:album": "node tools/verify-album.mjs",
+    "verify:gallery": "node tools/build-gallery.mjs && node tools/verify-gallery-resilience.mjs && node tools/verify-gallery-navigation.mjs && node tools/verify-gallery-panes.mjs && node tools/verify-gallery-reader.mjs && node tools/verify-perview.mjs && node tools/verify-gallery-preview.mjs",
     "verify:reports": "node tools/check-report.mjs && node tools/check-phone.mjs",
     "verify:all": "npm run build && npm test && npm run verify:reports && node tools/verify-all.mjs",
     "benchmark:motion": "node tools/benchmark-motion.mjs",
