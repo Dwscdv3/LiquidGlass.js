@@ -112,6 +112,53 @@ async function reflect(page, dpr) {
   return { arc, worst };
 }
 
+// Two nearby colours on the same panel must stay independent. Cover just
+// the adjacent area with a neutral band, then swap the distant colours:
+// a global tint or broad mirrored image would still recolour the edges.
+async function localColours(page, dpr) {
+  const shots = [];
+  for (const far of [false, true]) {
+    for (const flipped of [false, true]) {
+      await page.evaluate(
+        async ({ far, flipped }) => {
+          slot.classList.remove('plain');
+          slot.style.background =
+            'linear-gradient(' + (flipped ? 'to left' : 'to right') + ',red 50%,blue 50%)';
+          base.style.boxShadow = far ? '0 0 0 64px #202020' : '';
+          await settle();
+        },
+        { far, flipped }
+      );
+      shots.push(PNG.sync.read(await page.screenshot()));
+    }
+  }
+  const [near, swapped, far, distant] = shots;
+  const pixel = (x, y) => 4 * (Math.floor(y * dpr) * near.width + Math.floor(x * dpr));
+  const hue = (img, i) => img.data[i] - img.data[i + 2];
+  const outside = pixel(16, 250);
+  assert.ok(hue(far, outside) > 240 && hue(distant, outside) < -240);
+  for (const [x, y] of [
+    [128.25, 250],
+    [367.75, 250],
+    [180, 100.25],
+    [316, 100.25],
+    [180, 399.75],
+    [316, 399.75],
+  ]) {
+    const i = pixel(x, y);
+    const direction = x < 248 ? 1 : -1;
+    const shift = direction * (hue(near, i) - hue(swapped, i));
+    assert.ok(shift > 28, 'neighbouring colours mixed at ' + [dpr, x, y, shift]);
+    for (let c = i; c < i + 3; c++) {
+      assert.ok(Math.abs(far.data[c] - distant.data[c]) <= 2, 'distant colour at ' + [dpr, x, y]);
+    }
+  }
+  await page.evaluate(() => {
+    slot.style.background = '';
+    base.style.boxShadow = '';
+  });
+}
+
 async function lifecycle(page) {
   const state = await page.evaluate(async () => {
     const pane = material.host;
@@ -246,6 +293,7 @@ try {
         try {
           await prepare(page, url);
           const arc = await reflect(page, dpr);
+          await localColours(page, dpr);
           await page.emulateMedia({ contrast: 'more' });
           assert.deepEqual(
             await page.evaluate(() => [
