@@ -40,6 +40,14 @@ async function stripes(browser, key, scale) {
       await p.screenshot({ path: dir + key + '-pull-' + scale + '-' + name + '.png' })
     );
     const half = shot.width / 2;
+    // The first row is bare background. A one-level difference in a single
+    // raster tile here can change the mean even when the glass is at rest.
+    assert.deepEqual(
+      shot.data.subarray(0, half * 4),
+      shot.data.subarray(half * 4, shot.width * 4),
+      name + ' has inconsistent reference stripes'
+    );
+    assert.ok(shot.data[6 * scale * 4] - shot.data[0] > 220, name + ' lost stripe contrast');
     let sum = 0,
       count = 0;
     for (let y = 0; y < shot.height; y++)

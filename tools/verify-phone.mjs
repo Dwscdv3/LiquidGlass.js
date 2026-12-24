@@ -41,6 +41,7 @@ async function focusBorder(p, path) {
   const grab = async (name) =>
     PNG.sync.read(await stage.screenshot({ path: path + '-' + name + '.png', caret: 'hide' }));
   const base = await grab('rest');
+  const restingSize = await p.locator('#liftNow').textContent();
   const layout = await stage.boundingBox();
   const box = await shell.boundingBox();
   const { width, height } = box;
@@ -80,11 +81,20 @@ async function focusBorder(p, path) {
   await compare('keyboard');
   await field.blur();
   await field.click({ delay: 85 });
-  await p.waitForFunction(() => {
-    const el = document.querySelector('#liftRack .lg-search [data-liquid-glass]');
-    return new DOMMatrix(el.style.transform || undefined).isIdentity;
-  });
+  // A spring can cross the identity before the following undershoot.
+  // The driver clears its inline matrix only at rest. Wait for light and
+  // the demo's live dimensions too, then let the compositor present them.
+  await p.waitForFunction((size) => {
+    const shell = document.querySelector('#liftRack .lg-search');
+    return (
+      shell.querySelector('[data-liquid-glass]').style.transform === '' &&
+      shell.querySelector('[data-glass-light]').style.opacity === '0' &&
+      document.getElementById('liftNow').textContent === size
+    );
+  }, restingSize);
+  await delay(p);
   await compare('click');
+  assert.equal(await p.locator('#liftNow').textContent(), restingSize);
   await field.blur();
 }
 async function verify(browser, key, offline) {
