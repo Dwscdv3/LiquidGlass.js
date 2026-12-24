@@ -133,7 +133,8 @@ async function mediaTray(browser, glass) {
     assert.equal(await box.locator('[data-media-action=delete-orig]').count(), 1);
     if (glass) {
       // Only the quiet controls on the solid tray can skip their backdrop.
-      // The contour mask still paints the rim. Arrows sample the actual photo.
+      // A bright photo can show through the inspector. Its top actions
+      // still need the local reflection, just like the arrows over the photo.
       const optics = await page.evaluate(() => {
         const buttons = document.querySelectorAll('.media-box .lg-button');
         const idle = [...buttons].every((button) => {
@@ -144,15 +145,18 @@ async function mediaTray(browser, glass) {
             getComputedStyle(button.querySelector('[data-glass-pane]')).backdropFilter === 'none'
           );
         });
-        return [
-          buttons.length,
-          idle,
-          getComputedStyle(document.querySelector('#lbNext [data-glass-pane]')).backdropFilter.includes(
-            'url('
-          ),
-        ];
+        const live = ['lbNext', 'lbShare', 'lbCopy', 'lbClose'].filter((id) =>
+          getComputedStyle(
+            document.querySelector('#' + id + ' [data-glass-pane]')
+          ).backdropFilter.includes('url(')
+        );
+        return { count: buttons.length, idle, live };
       });
-      assert.deepEqual(optics, [3, true, true]);
+      assert.deepEqual(optics, {
+        count: 3,
+        idle: true,
+        live: ['lbNext', 'lbShare', 'lbCopy', 'lbClose'],
+      });
     }
     const orig = await box.locator('[data-media-version=orig]').elementHandle();
     const primary = await box.locator('.media-actions button').elementHandle();

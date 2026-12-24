@@ -3,6 +3,8 @@
 // node tools/benchmark-gallery-viewer.mjs --channel=chrome --runs=3 [--gpu]
 // --compare=DIR alternates the working tree with a local copy of its three
 // viewer assets. The copy must implement the same two-page transition.
+// --rim disables just the perimeter colour in the comparison group.
+// --layers compares four treatments with the same layout (four runs by default).
 import { chromium } from 'playwright';
 import { parseArgs } from 'node:util';
 import { mkdir, readFile } from 'node:fs/promises';
@@ -27,16 +29,19 @@ import {
 const { values } = parseArgs({
   options: {
     channel: { type: 'string', default: 'chrome' },
-    runs: { type: 'string', default: '3' },
+    runs: { type: 'string' },
     dpr: { type: 'string', default: '1.5' },
     compare: { type: 'string' },
+    rim: { type: 'boolean' },
+    layers: { type: 'boolean' },
     gpu: { type: 'boolean' },
     save: { type: 'boolean' },
   },
 });
-const { channel, gpu, save, compare } = values;
-const runs = Number(values.runs),
+const { channel, gpu, save, compare, rim, layers } = values;
+const runs = Number(values.runs ?? (layers ? 4 : 3)),
   dpr = Number(values.dpr);
+assert.ok([compare, rim, layers].filter(Boolean).length <= 1, 'Choose --compare, --rim or --layers');
 assert.ok(['chrome', 'msedge'].includes(channel));
 assert.ok(Number.isInteger(runs) && runs > 0 && dpr > 0 && Number.isFinite(dpr));
 if (save) await mkdir('.test-output', { recursive: true });
@@ -44,6 +49,49 @@ const baseline = new Map();
 if (compare)
   for (const asset of ['app.js', 'glass-ui.js', 'glass-ui.css'])
     baseline.set(asset, await readFile(join(compare, asset)));
+
+const actions = '.lightbox > :is(.lb-panel,.lb-pages,.lb-share,.lb-copy,.lb-close)';
+const overrides = {
+  plain: '.lightbox > .lg-panel-optics::before {content:none!important}',
+  css: '.lightbox > .lg-panel {backdrop-filter:blur(calc(18px * var(--lg-blur-scale,1))) saturate(1.52)!important}',
+  controls:
+    actions +
+    ' [data-glass-pane] {backdrop-filter:none!important}' +
+    actions +
+    ' [data-glass-rim] {display:block!important}',
+  none: '.lightbox > .lg-panel {backdrop-filter:none!important}',
+};
+// A missing panel, a disabled lens, or a collapsed page tray would also
+// make the test faster. Inspect computed styles once, outside the trace.
+async function checkLayers(page, variant, run) {
+  const actual = await page.evaluate(() => {
+    const host = document.querySelector('#lbPanel');
+    const live = (selector) =>
+      [...document.querySelectorAll(selector + ' [data-glass-pane]')].filter(
+        (el) => el.offsetWidth && getComputedStyle(el).backdropFilter !== 'none'
+      ).length;
+    return {
+      blur: getComputedStyle(host).backdropFilter.replace(/url\([^)]+\)/g, 'url'),
+      rims: [...document.querySelectorAll('.lightbox > .lg-panel-optics')].filter(
+        (el) => el.offsetWidth && getComputedStyle(el, '::before').content !== 'none'
+      ).length,
+      top: live('.lightbox > :is(.lb-share,.lb-copy,.lb-close)'),
+      inner: live('.lightbox > :is(.lb-panel,.lb-pages)'),
+      nav: live('.lightbox > :is(.lb-prev,.lb-next)'),
+      width: host.clientWidth,
+    };
+  });
+  console.log('probe', run, variant, JSON.stringify(actual));
+  const base = 'blur(18px) saturate(1.52)';
+  assert.deepEqual(actual, {
+    blur: variant === 'none' ? 'none' : variant === 'css' ? base : base + ' url',
+    rims: variant === 'plain' ? 0 : 2,
+    top: variant === 'controls' ? 0 : 3,
+    inner: 0,
+    nav: 2,
+    width: 340,
+  });
+}
 
 const viewport = { width: 1376, height: 850 };
 const width = 1800,
@@ -203,6 +251,7 @@ async function trial(run, variant) {
     });
     await page.addInitScript(observeTurns);
     await page.goto(galleryOrigin);
+    if (overrides[variant]) await page.addStyleTag({ content: overrides[variant] });
     await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth);
     await page.locator('.card .frame').first().click();
     await page.waitForFunction((w) => document.getElementById('lbImage').naturalWidth === w, width);
@@ -223,6 +272,7 @@ async function trial(run, variant) {
         hdr: await page.evaluate(() => matchMedia('(dynamic-range: high)').matches),
       });
     }
+    if (layers || rim) await checkLayers(page, variant, run);
     const cdp = await page.context().newCDPSession(page);
     await startTrace(cdp, { raster: !!gpu, timeline: !!gpu });
     for (const [i, [key, pid, index]] of moves.entries()) {
@@ -260,10 +310,23 @@ async function trial(run, variant) {
   }
 }
 const samples = [];
-const variants = compare ? ['before', 'current'] : ['current'];
-for (let i = 1; i <= runs; i++)
-  for (const variant of i % 2 ? variants : variants.toReversed())
-    samples.push(...(await trial(i, variant)));
+const variants = layers
+  ? ['current', 'css', 'controls', 'none']
+  : rim
+    ? ['plain', 'current']
+    : compare
+      ? ['before', 'current']
+      : ['current'];
+for (let i = 1; i <= runs; i++) {
+  // In four runs each layer treatment occupies each position once and
+  // precedes every other treatment once (balanced Latin square).
+  const order = layers
+    ? [0, 1, 3, 2].map((j) => variants[(i - 1 + j) % 4])
+    : i % 2
+      ? variants
+      : variants.toReversed();
+  for (const variant of order) samples.push(...(await trial(i, variant)));
+}
 for (const variant of variants)
   for (const phase of ['first', 'work', 'page']) {
     const rows = samples.filter((r) => r.variant === variant && r.phase === phase);
