@@ -204,7 +204,12 @@ async function verify(browser, key, bundle, deviceScaleFactor) {
     loader.style.setProperty('--lg-blur-scale', '0.5');
     window.pending = warm({ container: loader, theme: 'light', surfaces: ['sheet'] });
   });
-  await step(640);
+  // The sheet-only path must also keep its nested scrollport out of
+  // the page's scroll/focus chain and out of the loader's pixels.
+  await step(49);
+  assert.deepEqual(await p.evaluate(() => state()), { ...baseline, mounted: true });
+  assert.equal(difference(before, await capture()).max, 0);
+  await step(591);
   assert.equal(await result(), true);
   assert.equal(await count(), prior + 3, 'Material blur changed without invalidating the profile');
   await check();
@@ -318,7 +323,8 @@ try {
     await verify(browser, key, false, 1);
     await verify(browser, key, true, 1.5);
     if (!['webkit', 'firefox'].includes(key)) {
-      // The dense sheet sample also draws a clipped image at the rim.
+      // Verify the masked scrollport and clipped image in both builds.
+      await verify(browser, key, true, 2);
       await verify(browser, key, false, 3);
       for (const skip of ['mouse', 'tap', 'Escape', false]) await demo(browser, key, skip);
     }

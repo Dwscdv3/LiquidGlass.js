@@ -14,7 +14,7 @@ const veil = 'linear-gradient(transparent, transparent)';
 
 // The three gradient header bands near 30px of scroll exercise different
 // separable kernels. Use raster pixels, including a partially blended band.
-function header(root, density, mask) {
+function header(density, mask) {
   const port = element('div');
   port.style.cssText =
     'position:absolute;inset:0;overflow:hidden;will-change:opacity;background:#31415b';
@@ -59,8 +59,22 @@ function header(root, density, mask) {
     bar.append(band);
   }
   port.append(mark, clip, bar);
-  root.append(port);
-  return port;
+  if (density < 2) return [port];
+
+  // A masked header in a moving scrollport also uses PerEdgeAAQuad
+  // on dense screens. A flat clip or a translated band alone only
+  // warmed CoverBounds. Leave 2px of real overflow in this same pose.
+  // At 2x, scaling around the centre missed both masked quad variants.
+  const frame = element('div');
+  frame.style.cssText = 'position:absolute;inset:0;transform:scale(1.05);transform-origin:75% 75%';
+  Object.assign(port.style, { height: '100px', overflow: 'auto', scrollbarWidth: 'none' });
+  bar.style.transform = 'translateY(' + 0.5 / density + 'px)';
+  frame.append(port);
+  // Preserve the flat, partially transparent variant too. A small patch
+  // above the scaled frame suffices. Behind it we missed this compile.
+  const still = bar.firstElementChild.cloneNode();
+  Object.assign(still.style, { inset: '0 auto auto 0', width: '16px', height: '12px', zIndex: '1' });
+  return [frame, still];
 }
 
 // Drive the same geometry, masks and focus filters as a pull-down without
@@ -157,12 +171,13 @@ function* sample(root, theme, menu, sheet) {
     const { glass } = button;
     if (sheet) {
       const density = devicePixelRatio * (root.host.currentCSSZoom || 1);
-      const port = header(root, density, glass.maps?.mask);
+      const layers = header(density, glass.maps?.mask);
+      root.append(...layers);
       // A sliding sheet also composites a solid quad between device pixels.
       half.style.willChange = 'transform';
       half.style.transform = 'translateX(' + 0.5 / density + 'px)';
       yield;
-      port.remove();
+      for (const layer of layers) layer.remove();
     }
     const unit = scaleOf(target);
     const rect = target.getBoundingClientRect();
