@@ -300,6 +300,15 @@ pwsh -NoProfile -Command '$env:GLASS_BENCH_NATIVE="1"; $env:GLASS_BENCH_OVERLAP=
 
 例如[同版预热对照](#同一版在加载时预热面板的效果)中，Edge 预热组滑入窗口的反馈频率中位数是 59.2 次/秒，合并相同时间戳后为 45.8 次/秒。Chrome 触摸对照组的正文滚动 P95 从 58.5 修正为 91.8 ms，预热组仍为 25.1 ms。单轮只有十几个间隔时，P95 很容易等于该轮最大值。
 
+[离线统计](tools/report-sheet-scroll.mjs)和[实时基准](tools/benchmark-sheet-scroll.mjs)共用[窗口划分](tools/sheet-trace.mjs)。`firstScrollMs` 从 `glassopen` 算起，`inputToScrollMs` 从触发按钮按下算起。正文滚动从第一个到最后一个非零 `scroll` 事件，右端点不计入呈现次数。若事件被合并，窗口会缩短，须结合 `scrollSpanMs` 和起滚耗时解读。旧滚轮记录只有一个标记，无法计算正文帧时。回放时传入各轮的原始跟踪，按去掉末尾轮次的路径分组。用不同名字保存不同配置，不要混入 `-warm` 预跑。
+
+```powershell
+$samples = (Get-ChildItem .test-output/*-sheet-touch-touchhot-*-*.json.gz -File |
+  Where-Object Name -Match '-\d+\.json\.gz$').FullName
+node tools/report-sheet-scroll.mjs @samples
+node tools/report-sheet-scroll.mjs --json @samples > .test-output/scroll-report.json
+```
+
 #### 在加载期间准备首次弹出的面板
 
 用 [`benchmark-sheet-scroll.mjs`](tools/benchmark-sheet-scroll.mjs) 在同一版 `79762c0` 比较等时等待和只预热 `sheet`。每个样本单独启动浏览器，深色完整组件页，1680 × 1050，进程和页面都为 150%，RTX 4060 Laptop，GraphiteDawnD3D11。给编辑面板追加 120 行，预设全高，首次显示前没有真的打开过面板。加载期各给 4500 ms，按住触发按钮 62 ms。滑入至少 120 ms 且滚动区露出后发出滚轮手势，实际滚动 1200 CSS px。计时包括等待该位置可接收输入的时间。每列取四轮中位数，时间单位为 ms。
