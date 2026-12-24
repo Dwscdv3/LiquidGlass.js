@@ -10,6 +10,75 @@ import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 const url = pathToFileURL('dist/ColorGallery-preview.html').href;
+// Isolate both clipboard APIs before activating a command, including on
+// older previews. A denied writeText also exercises the legacy fallback.
+function mockClipboard() {
+  const attempts = (window.clipboardAttempts = []);
+  Object.defineProperty(navigator, 'clipboard', {
+    value: {
+      async writeText() {
+        attempts.push('writeText');
+        throw new Error('Clipboard disabled in preview test');
+      },
+      async write() {
+        attempts.push('write');
+      },
+    },
+  });
+  Object.defineProperty(document, 'execCommand', {
+    value(command) {
+      attempts.push('execCommand:' + command);
+      return false;
+    },
+  });
+}
+
+async function checkReadOnlyMenu(page) {
+  await page.evaluate(mockClipboard);
+  const card = page.locator('.card[data-pid]').first();
+  const menu = page.locator('.lg-menu-layer[data-state=open] #glassCardActions');
+  await card.locator('.frame').click({ button: 'right' });
+  await menu.waitFor();
+  await menu.getByText('复制 PID', { exact: true }).click();
+  const hint = page.locator('#previewHint');
+  const mouse = await hint.textContent();
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.lg-menu-layer:popover-open', { state: 'hidden' });
+  await card.locator('.card-bm').focus();
+  await page.keyboard.press('Shift+F10');
+  await menu.waitFor();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), '复制 pixiv 链接');
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(() => window.clipboardAttempts), []);
+  assert.match(mouse, /不执行账号、复制或下载操作/);
+  assert.match(await hint.textContent(), /不执行账号、复制或下载操作/);
+  // A single-page record skips the picker. Give only this command a
+  // synthetic second page so that opening the picker would be observable.
+  const pages = await card.evaluate((el) => {
+    const previous = el._record.pages;
+    el._record.pages = 2;
+    return previous;
+  });
+  await menu.getByText('分享指定页…', { exact: true }).click();
+  assert.equal(await page.locator('#shareModal').isVisible(), false);
+  await card.evaluate((el, count) => (el._record.pages = count), pages);
+  // Blocking commands must leave the actual artwork preview usable.
+  await page.keyboard.press('Tab');
+  assert.equal(await page.locator('.glass-card-preview:focus').count(), 1);
+  await page.locator('.glass-card-preview').click();
+  await page.waitForFunction(() => document.querySelector('#lbImage').naturalWidth === 720);
+  await page.waitForSelector('.lg-photo-transfer', { state: 'detached' });
+  await page.locator('#lbClose').focus();
+  await page.keyboard.press('e');
+  assert.equal(await page.locator('#bmModal').isVisible(), false);
+  await page.keyboard.press('l');
+  await page.locator('#lbCopy').click();
+  assert.deepEqual(await page.evaluate(() => window.clipboardAttempts), []);
+  await page.locator('#lbClose').click();
+  await page.waitForSelector('.lg-photo-transfer', { state: 'detached' });
+}
+
 // A valid computed clip is insufficient. At fractional scale Chromium
 // can composite the *whole* strip, including the gaps between cards.
 async function checkTagMask(browser, channel, dpr) {
@@ -164,6 +233,7 @@ for (const channel of channels) {
       assert.equal(await page.locator('html').getAttribute('data-glass-appearance'), 'dark');
       await page.keyboard.press('Escape');
       await page.waitForSelector('.lg-menu-layer:popover-open', { state: 'hidden' });
+      await checkReadOnlyMenu(page);
       await page.locator('.card .frame').first().click();
       await page.waitForFunction(() => document.querySelector('#lbImage').naturalWidth === 720);
       await page.locator('#lbClose').click();
@@ -179,6 +249,11 @@ for (const channel of channels) {
       assert.equal(await page.locator('[data-liquid-glass]').count(), 0);
       assert.ok(await page.locator('body.overlay-info').count());
       assert.equal(await page.locator('.grid[data-tag-blur]').count(), 0);
+      await page.evaluate(mockClipboard);
+      await page.locator('.card .frame').first().click({ button: 'right' });
+      await page.locator('#ctxMenu').getByText('复制 PID', { exact: true }).click();
+      assert.deepEqual(await page.evaluate(() => window.clipboardAttempts), []);
+      await page.keyboard.press('Escape');
       await page.locator('#previewSwap').click();
       await page.waitForURL(/glass=on/);
       await ready();

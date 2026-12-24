@@ -331,6 +331,8 @@
 
 按[发布说明](GUIDE.md#发布静态站点)运行 `npm run verify:pages` 和[打包入口测试](tools/verify-package.mjs)。色廊静态预览使用合成素材与模拟接口，业务代码在独立仓库。对照[预览测试](tools/verify-gallery-preview.mjs)，不要把线上数据或个人录屏打进公开包。
 
+**离线操作 · 已规避**　断网不能防止改写剪贴板。作品右键菜单改用玻璃后，原有的 `.ctx-menu` 点击拦截漏掉了新命令。只在[预览生成器](tools/build-gallery.mjs)里拦截命令和编辑快捷键，保留预览图进入大图的操作。验证时先用记录桩替代 Clipboard API 和 `execCommand`，再用鼠标、Shift+F10 和 Enter 触发复制，并检查普通外观和多页分享入口。
+
 <a id="maintain"></a>
 ## 怎样持续维护
 

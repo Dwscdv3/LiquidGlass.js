@@ -57,9 +57,11 @@ function preview(fixture, illustrate) {
   document.addEventListener(
     'click',
     (e) => {
+      // Both keyboard activation and pointer selection click a command row.
+      // The artwork preview is a sibling of the commands in the same popover.
       if (
         e.target.closest(
-          'a:not(#previewSource), #accountPop button,#accountPop .acct-row,#btnConfig,#lbShare,#lbCopy,.card-copy,.card-bm,.side-right button,.lb-panel button,.stars,.ctx-menu,.side-menu,#followsRefresh,#addAuthor,.auto-fetch button'
+          'a:not(#previewSource), #accountPop button,#accountPop .acct-row,#btnConfig,#lbShare,#lbCopy,.card-copy,.card-bm,.side-right button,.lb-panel button,.stars,.ctx-menu,#glassCardActions,.side-menu,#followsRefresh,#addAuthor,.auto-fetch button'
         )
       )
         readonly(e);
@@ -76,7 +78,7 @@ function preview(fixture, illustrate) {
         e.altKey
       )
         return;
-      if (['t', 'c', 'l', 'b'].includes(e.key.toLowerCase())) readonly(e);
+      if (['t', 'c', 'l', 'b', 'e'].includes(e.key.toLowerCase())) readonly(e);
     },
     true
   );
