@@ -2182,7 +2182,7 @@ pre {
   width: 100%;
 }
 .art-0 {
-  background:
+  --case-art:
     linear-gradient(160deg, transparent 52%, #fff5 53%, #926dee22 57%),
     radial-gradient(
       85% 120% at 28% 110%,
@@ -2193,6 +2193,7 @@ pre {
       #fea788 89%,
       #a36bad
     );
+  background: var(--case-art);
 }
 .art-1 {
   background: radial-gradient(
@@ -2515,6 +2516,19 @@ pre {
   min-height: 0;
   aspect-ratio: 1.16;
   border-radius: 20px;
+}
+/* Clip both fills together. Splitting just the stripe moves the cold
+   LinearGradient8 compile from touch scrolling to desktop expansion. */
+#sheet-edit .case-covers .art-0 {
+  overflow: clip;
+  background: none;
+}
+#sheet-edit .case-covers .art-0::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--case-art);
+  pointer-events: none;
 }
 #sheet-edit .case-covers input {
   position: absolute;

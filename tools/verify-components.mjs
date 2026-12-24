@@ -464,6 +464,29 @@ async function run(browser, key, offline = false) {
   await checkPull(sheet, sheet.locator('h2'));
   await p.waitForFunction(() => !document.querySelector('#sheet-edit').getAnimations().length);
   await checkCornerButtons(sheet);
+  const covers = sheet.locator('.case-covers input');
+  await covers.first().check();
+  await p.keyboard.press('ArrowRight');
+  assert(await covers.nth(1).isChecked());
+  await p.keyboard.press('ArrowLeft');
+  assert(
+    await covers.first().evaluate((input) => {
+      const cover = input.nextElementSibling;
+      const art = getComputedStyle(cover, '::before');
+      return (
+        input.checked &&
+        input.matches(':focus-visible') &&
+        getComputedStyle(cover).outlineStyle === 'solid' &&
+        art.backgroundImage.includes('linear-gradient') &&
+        art.backgroundImage.includes('radial-gradient') &&
+        art.pointerEvents === 'none'
+      );
+    }),
+    'The cover must preserve native selection, keyboard focus and its highlight'
+  );
+  await p.keyboard.press('ArrowRight');
+  await p.keyboard.press('ArrowRight');
+  assert(await covers.nth(2).isChecked());
   await sheet.locator('.lg-sheet-scroll').evaluate((el) => (el.scrollTop = el.scrollHeight));
   await checkCornerButtons(sheet);
   await checkHeaderGradient(sheet);

@@ -512,6 +512,25 @@ node tools/report-sheet-scroll.mjs @samples
 node tools/report-sheet-scroll.mjs --shader=LinearGradient8 @samples
 ```
 
+#### 编辑相册的首张封面
+
+半高面板上滑时，渐变封面和控件会进入新绘制的瓦片。触摸组里遇到的慢编译有完整的管线名 `RP((BGRA8+D16 x1).rgba) + AnalyticRRectRenderStep + LocalMatrix[LinearGradient8+PreAlpha]+Dither SrcOver`。在 Chrome 上逐项去掉开关、第四张条纹图、首张图或仅首张图的高光。前两项仍出现该编译，后两项不再出现。跟踪本身没有提供管线对应的 DOM 节点。
+
+把线性高光单独放到子层，3 倍缩放的触摸组有收益，但桌面 1.5 倍缩放在 `D24_S8 x4->1` 目标上触发了同一类编译。Chrome 单轮对照中，滑入最长间隔从 66.6 增至 134.1 ms。给这一层加 `will-change: opacity` 又在触摸组遇到编译。最后让同一个伪元素绘制完整图案，交给原来的圆角轮廓一起裁切。单选框和焦点轮廓都留在原处。该调整只涉及演示页，没有为封面给库增加新的预热工作。
+
+对照 `43efa12`，库代码相同。采用[半高面板脚本](#半高面板边展开边滚动)，另设 `GLASS_BENCH_BASE=43efa12` 和 `GLASS_BENCH_DEMO_STYLES=1`。两组均完成预热，加载预算为零，按输入方式在 Chrome、Edge 各交替启动四对新进程。
+
+| 输入 | 浏览器 | 滑入最长间隔 | 正文最长间隔 | 正文 P95 | 正文 FPS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 触摸 | Chrome | 133.1 → 66.8 | 133.1 → 66.8 | 50.2 → 50.2 | 36.3 → 41.9 |
+| 触摸 | Edge | 141.8 → 58.2 | 141.8 → 58.2 | 66.7 → 41.7 | 39.0 → 43.2 |
+| 滚轮 | Chrome | 66.7 → 66.7 | 66.7 → 66.7 | 25.1 → 33.2 | 56.0 → 54.6 |
+| 滚轮 | Edge | 66.8 → 66.5 | 66.8 → 66.5 | 33.1 → 17.2 | 55.1 → 56.1 |
+
+时间单位为 ms。触摸组主要减少偶发的长间隔，Chrome 的 P95 没有变化。桌面组最长间隔没有明显回退，两个浏览器的 P95 变化方向相反，未见一致的提速。使用 `node tools/compare-sheet-cover.mjs chrome edge` 在 390、1200 CSS px 宽度，进程与页面 DPR 1、1.5、2、3，深浅色和未选、键盘选中两种状态对照 64 组截图。按每像素最大的 RGB 通道差统计，均值最高 0.4939，P99 最高 1，最大值 2，单位为 8 位色阶。
+
+触摸组在按下后至最后一次正文滚动之间，八个旧版进程都编译了上述圆角渐变，新版八个进程都未见该管线。滚轮组两个版本共十六个进程也未见该管线。改回预设全高，保持其余设置再跑四对，滚轮正文 P95 为 Chrome 17.2 → 17.2、Edge 17.1 → 17.1 ms，触摸为 33.7 → 33.5、33.7 → 33.7 ms。全高触摸的呈现频率在 Chrome 从 51.8 降到 45.0、Edge 从 48.4 降到 47.1 次/秒，样本较少，不把半高时的改善外推到所有面板。关闭详细 GPU 跟踪，仅保留呈现与交互事件，各重测八对。Chrome 的全高触摸正文 P95 为 33.6 → 33.5 ms、呈现频率 50.9 → 48.4 次/秒，Edge 为 33.6 → 33.2 ms、49.7 → 54.3 次/秒。各轮帧数波动较大，Chrome 两批频率中位数都略低。
+
 #### 预热后的主线程成本
 
 详细跟踪中，在 `beforetoggle` 与焦点交接之间，首个原生模态框的 `UpdateLayoutTree` 可达 1857 次样式解析，随后另有一次布局。在早期两个预热样本中，这两步分别花了 Chrome 28.5、15.4 ms 和 Edge 44.6、22.7 ms。样式计数可能包含伪元素，不能等同于重新布局的 DOM 节点数。Chromium 主线在[首个模态框开启时](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/html/html_dialog_element.cc#L105-L126)会标记根元素，更新[后台不可交互状态](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/css/resolver/style_resolver.cc#L559-L597)。这是对照主线源码的解释，未核对测试版本的精确源码快照。
