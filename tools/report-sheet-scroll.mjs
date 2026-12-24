@@ -5,23 +5,28 @@ import { readFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { displayWindow, median } from './compositor-trace.mjs';
-import { inspectSheetGap, sheetScrollWindows } from './sheet-trace.mjs';
+import { inspectSheetGap, inspectSheetShader, sheetScrollWindows } from './sheet-trace.mjs';
 
 const { values, positionals } = parseArgs({
-  options: { json: { type: 'boolean' }, gap: { type: 'string' } },
+  options: { json: { type: 'boolean' }, gap: { type: 'string' }, shader: { type: 'string' } },
   allowPositionals: true,
 });
 assert(
-  positionals.length && (values.gap == null || ['input', 'overlap', 'scroll'].includes(values.gap)),
-  'Usage: node tools/report-sheet-scroll.mjs [--json] [--gap=input|overlap|scroll] trace.json.gz [...]'
+  positionals.length &&
+    (values.gap == null || ['input', 'overlap', 'scroll'].includes(values.gap)) &&
+    (values.shader == null || (values.shader.trim() && !values.gap)),
+  'Usage: node tools/report-sheet-scroll.mjs [--json] [--gap=input|overlap|scroll | --shader=substring] trace.json.gz [...]'
 );
 assert.equal(new Set(positionals).size, positionals.length, 'Repeated input trace');
 const groups = new Map();
-const gaps = [];
+const details = [];
 for (const file of positionals) {
   const { traceEvents } = JSON.parse(gunzipSync(await readFile(file)));
-  if (values.gap) {
-    gaps.push({ file, ...inspectSheetGap(traceEvents, values.gap) });
+  if (values.gap || values.shader) {
+    const result = values.gap
+      ? inspectSheetGap(traceEvents, values.gap)
+      : inspectSheetShader(traceEvents, values.shader);
+    details.push({ file, ...result });
     continue;
   }
   const { start, end, scroll } = sheetScrollWindows(traceEvents);
@@ -45,9 +50,14 @@ const summaries = Array.from(groups, ([series, rows]) => {
   const medians = Object.fromEntries(keys.map((k) => [k, median(rows, k)]));
   return { series, n: rows.length, medians, rows };
 });
-if (values.json) console.log(JSON.stringify(values.gap ? gaps : summaries, null, 2));
-else if (values.gap) {
-  for (const { file, tasks, ...gap } of gaps) {
+if (values.json) console.log(JSON.stringify(details.length ? details : summaries, null, 2));
+else if (values.shader) {
+  for (const { file, compiles, ...times } of details) {
+    console.log(file, times);
+    if (compiles.length) console.table(compiles);
+  }
+} else if (values.gap) {
+  for (const { file, tasks, ...gap } of details) {
     console.log(file, gap);
     console.log('Peak overlap per task and thread (>= 8 ms). Wall and CPU cover the entire task.');
     console.table(tasks);

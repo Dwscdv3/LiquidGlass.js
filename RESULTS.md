@@ -312,6 +312,8 @@ node tools/report-sheet-scroll.mjs --gap=overlap @samples
 
 `--gap` 逐轮列出最长间隔内各线程重叠至少 8 ms 的任务，每个线程与任务名只列重叠最长的一次。与[首开菜单](tools/report-first-menu.mjs)共用[跟踪解析](tools/compositor-trace.mjs)，墙钟与线程 CPU 覆盖完整任务，重叠列只计入间隔内的部分。父子任务时间有重叠，不能累加。用 `input` 分析首次按下至滑入和起滚都完成，`overlap` 分析滑入 200–800 ms，`scroll` 分析正文开始至结束滚动。时间均相对于 `glassopen`，`clipped` 表示间隔触及窗口边界。需要 FXC 归因时先用 `GLASS_BENCH_TRACE=1` 采集。
 
+`--shader` 按管线标签中的字符串筛选，区分大小写，列出匹配的编译阶段、完整标签和相对于 `glassopen` 的开始时间。每轮分四段报告匹配的 FXC 时间并集。加载段从 `warm-begin` 至请求撤层，撤层段至按下，起滚前一段从按下至首次非零滚动，正文一段到最后一次非零滚动。没有按下标记的复开测试从 `glassopen` 起算。跨段任务在各段内裁切，明细仍给出完整墙钟。缺少窗口时返回 `null`。未能还原标签的编译单独记入 `unlabelledFXC`，不能通过标签排除这些编译。此选项与 `--gap` 分开使用。
+
 #### 在加载期间准备首次弹出的面板
 
 用 [`benchmark-sheet-scroll.mjs`](tools/benchmark-sheet-scroll.mjs) 在同一版 `79762c0` 比较等时等待和只预热 `sheet`。每个样本单独启动浏览器，深色完整组件页，1680 × 1050，进程和页面都为 150%，RTX 4060 Laptop，GraphiteDawnD3D11。给编辑面板追加 120 行，预设全高，首次显示前没有真的打开过面板。加载期各给 4500 ms，按住触发按钮 62 ms。滑入至少 120 ms 且滚动区露出后发出滚轮手势，实际滚动 1200 CSS px。计时包括等待该位置可接收输入的时间。每列取四轮中位数，时间单位为 ms。
@@ -505,6 +507,7 @@ $env:GLASS_BENCH_NAME='mediumtouch'
 node tools/benchmark-sheet-scroll.mjs chrome edge
 $samples=(Get-ChildItem .test-output/*-sheet-touch-expand-mediumtouch-*.json.gz).FullName
 node tools/report-sheet-scroll.mjs @samples
+node tools/report-sheet-scroll.mjs --shader=LinearGradient8 @samples
 ```
 
 #### 预热后的主线程成本

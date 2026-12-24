@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict';
-import { displayWindow, frameTimes, inspectFrameGap } from './compositor-trace.mjs';
+import {
+  coveredMs,
+  displayWindow,
+  frameTimes,
+  inspectFrameGap,
+  shaderCompiles,
+} from './compositor-trace.mjs';
 
 const round = (v) => +v.toFixed(1);
 
@@ -72,5 +78,38 @@ export function inspectSheetGap(events, phase) {
     phase,
     clipped: gapStart === from || gapEnd === to,
     ...inspectFrameGap(events, gapStart, gapEnd, { origin: 'slide', input: slide }),
+  };
+}
+
+// A pipeline can move from the scroll into the expansion, or into the
+// loader. The longest gap alone cannot tell these cases apart. Clip
+// concurrent compiles to each interval and retain the full pipeline names.
+export function inspectSheetShader(events, shader) {
+  const { slide, down, first, last } = sheetScrollWindows(events);
+  const start = events.find((e) => e.name === 'warm-begin')?.ts;
+  const finish = events.find((e) => e.name === 'warm-finish')?.ts;
+  const input = down ?? slide;
+  assert(input <= slide, 'Invalid input marker');
+  if (start != null || finish != null)
+    assert(start <= finish && finish <= input, 'Missing or inverted loading marks');
+  const all = shaderCompiles(events, start ?? input, last);
+  assert(
+    all.length || events.some((e) => e.cat?.includes('gpu.dawn')),
+    'Missing Dawn trace. Record with GLASS_BENCH_TRACE=1'
+  );
+  const matches = all.filter((e) => e.label?.includes(shader));
+  return {
+    input: down == null ? 'slide' : 'sheet-down',
+    loadingFXCms: start == null ? null : coveredMs(matches, start, finish),
+    revealFXCms: finish == null ? null : coveredMs(matches, finish, input),
+    beforeScrollFXCms: coveredMs(matches, input, first),
+    scrollFXCms: last > first ? coveredMs(matches, first, last) : null,
+    unlabelledFXC: all.filter((e) => !e.label).length,
+    compiles: matches.map((e) => ({
+      startMs: (e.ts - slide) / 1000,
+      wallMs: e.dur / 1000,
+      stage: e.stage,
+      label: e.label,
+    })),
   };
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { displayWindow } from '../tools/compositor-trace.mjs';
-import { inspectSheetGap, sheetScrollWindows } from '../tools/sheet-trace.mjs';
+import { inspectSheetGap, inspectSheetShader, sheetScrollWindows } from '../tools/sheet-trace.mjs';
 
 const mark = (name, ms) => ({ name, ts: ms * 1000, ph: 'I' });
 const scroll = (ms) => mark('scrolled', ms);
@@ -96,4 +96,55 @@ test('a long presentation task during entry is separate from the compiler and sc
   assert.equal(active.waitFXCms, 0);
   assert.throws(() => inspectSheetGap([mark('slide', 10), scroll(50)], 'scroll'), /Missing or empty/);
   assert.throws(() => inspectSheetGap(events, 'slide'), /Unknown/);
+});
+
+test('a shader crossing loading and scroll boundaries counts once per elapsed interval', () => {
+  const compile = (tid, start, end, label) => {
+    const task = { pid: 1, tid, ph: 'X', ts: start * 1000, dur: (end - start) * 1000 };
+    const fx = { ...task, name: 'CompileShaderFXC' };
+    if (!label) return [fx];
+    return [fx, { ...task, name: 'CreatePipelineAsyncEvent::InitializeImpl', args: { label } }];
+  };
+  const events = [
+    mark('warm-begin', 10),
+    mark('warm-finish', 60),
+    mark('sheet-down', 100),
+    mark('slide', 150),
+    scroll(200),
+    scroll(240),
+    ...compile(1, 120, 215, 'D16 LinearGradient8'),
+    ...compile(2, 195, 270, 'D24 LinearGradient8'),
+    ...compile(3, 0, 110, 'D16 LinearGradient8'),
+    ...compile(4, 110, 180, 'D16 LinearGradient4'),
+    ...compile(5, 110, 190),
+  ];
+  const report = inspectSheetShader(events, 'LinearGradient8');
+  assert.deepEqual(
+    [report.loadingFXCms, report.revealFXCms, report.beforeScrollFXCms, report.scrollFXCms],
+    [50, 40, 90, 40]
+  );
+  assert.equal(report.unlabelledFXC, 1);
+  assert.deepEqual(
+    report.compiles.map((c) => c.startMs),
+    [-150, -30, 45]
+  );
+  assert.deepEqual(
+    report.compiles.map((c) => c.wallMs),
+    [110, 95, 75]
+  );
+  assert.equal(report.compiles[2].label, 'D24 LinearGradient8');
+  assert.equal(inspectSheetShader(events, 'Other').scrollFXCms, 0);
+});
+
+test('shader reports distinguish missing coverage from a measured zero', () => {
+  const events = [mark('slide', 50), scroll(100)];
+  assert.throws(() => inspectSheetShader(events, 'Blur'), /Missing Dawn/);
+  events.push({ cat: 'gpu.dawn', name: 'Task' });
+  const report = inspectSheetShader(events, 'Blur');
+  assert.equal(report.input, 'slide');
+  assert.equal(report.loadingFXCms, null);
+  assert.equal(report.revealFXCms, null);
+  assert.equal(report.beforeScrollFXCms, 0);
+  assert.equal(report.scrollFXCms, null);
+  assert.throws(() => inspectSheetShader([...events, mark('warm-begin', 2)], 'Blur'), /loading marks/);
 });
