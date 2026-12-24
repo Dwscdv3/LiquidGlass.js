@@ -2,19 +2,103 @@
 // reusable library bundle. None of the application server code is imported.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { transform } from 'esbuild';
 import { galleryFixture } from './gallery-fixture.mjs';
 import { landscape } from '../demo/landscape.js';
 const app = '.worktrees/PERView',
   src = join(app, 'web');
 const read = (name) => readFile(join(src, name), 'utf8');
 const script = (text) => '<script>' + text.replace(/<\/script/gi, '<\\/script') + '</script>';
-function preview(fixture, illustrate) {
+// A short original text keeps the chapter list, bookmarks and progress
+// usable in a single file, including on machines with no local server.
+function sampleBook() {
+  const chapters = [
+    [
+      '一　渡口',
+      '最后一只渡船离岸时，阿澄在候船室捡到一本图书证。塑封的边沿磨得发白，照片栏里画着一艘蓝色小船。',
+      '背面盖了枚小小的章。她把纸片侧向灯光，才读出那几个凹进去的字。',
+      '“还书处随水位移动。”',
+    ],
+    [
+      '二　借阅日',
+      '第二天正好赶集。她问过卖豆花的阿婆，又问了补鞋的师傅。两人都说，那是老沙洲上的图书室，早就搬走了。',
+      '“几点搬的？”一个扎红头绳的孩子从摊子底下钻出来。',
+      '阿澄愣住了。她原本想问的是哪一年。',
+    ],
+    [
+      '三　水尺',
+      '孩子领她走到石阶尽头。桥墩上钉着三把水尺，一把标着数字，另两把写着地名。',
+      '这会儿，水刚漫过“南街”，离“榕树码头”还差两指。孩子指着岸边那棵大树说，等到影子碰着你的鞋尖，就往下看。',
+    ],
+    [
+      '四　开门',
+      '树影只差一点的时候，水面下先传来一声铃响。',
+      '一艘平底船从桥洞里滑了出来。船舱两侧全是书架，靠窗留着一张小桌，台灯的拉线轻轻敲着玻璃。',
+      '“今天开得晚，”船上的老人说，“上游有风。”',
+    ],
+    [
+      '五　失物',
+      '阿澄把图书证递过去。老人从抽屉里拿出一沓一模一样的证，铺得满桌都是，每张上面都画着一艘小船。',
+      '“我想还给丢了它的人。”',
+      '“那你得先借一本书。”老人翻开登记簿，指了指最后一栏。那一栏写着“下一位读者”。',
+    ],
+    [
+      '六　夹页',
+      '她借了一本河道图志。书里夹着历年读者画的地图，有的标出哪里能捡到蓝玻璃，有的只画了一条回家的近路。',
+      '最新的一张画到候船室就断了。纸的右下角，铅笔写着一句话。',
+      '“请把你今天走过的路接上。”',
+    ],
+    [
+      '七　下游',
+      '傍晚，阿澄用红铅笔画上豆花摊、补鞋的棚子和三把水尺。她小心地把纸夹回书里，沿着河堤跑到下一站。',
+      '船还没来。等船的长椅上坐着一个背书包的小姑娘，正用鞋尖在地上画画。',
+      '阿澄把图书证放在长椅的另一头，让那艘蓝色小船朝着她。',
+    ],
+  ];
+  const content = chapters
+    .map(
+      ([title, ...lines]) => '[chapter:' + title + ']\n' + lines.map((line) => '　　' + line).join('\n')
+    )
+    .join('\n[newpage]\n');
+  const marks = [
+    '还书处随水位移动。',
+    '她原本想问的是哪一年。',
+    '水刚漫过“南街”',
+    '水面下先传来一声铃响。',
+    '下一位读者',
+    '请把你今天走过的路接上。',
+    '让那艘蓝色小船朝着她。',
+  ].map((quote, i) => {
+    const position = content.indexOf(quote);
+    if (position < 0) throw Error('Missing preview bookmark');
+    return { position, end: position + quote.length, note: '', updated: i + 1 };
+  });
+  return {
+    pid: '21005',
+    title: '水上的图书室',
+    pages: chapters.length,
+    cover: true,
+    content,
+    reading: { uid: '1001', position: 0, percent: 0, marks },
+  };
+}
+
+function preview(fixture, illustrate, book) {
   const params = new URLSearchParams(location.search);
   const off = params.get('glass') === 'off';
-  const { art, data } = fixture(innerWidth < 600, illustrate);
+  const { art, data } = fixture(innerWidth < 600, illustrate, book);
   if (params.get('overlay') === '1') data('/api/settings').settings.overlayInfo = true;
+  if (params.get('panes') === '1') data('/api/settings').settings.rightOpen = true;
+  if (params.get('reader') === '1') data('/api/settings').settings.filterTypes = ['novel'];
   const cache = new Map();
   window.galleryPhoto = (path) => {
+    path = path
+      .split('?')[0]
+      .replace('/cover/', '/thumb/')
+      .replace(
+        /^\/api\/(?:full|thumb)\/(\d+)\/(\d+)$/,
+        (_, pid, n) => '/api/thumb/' + (Number(pid) + Number(n) * 3)
+      );
     if (!cache.has(path))
       cache.set(
         path,
@@ -26,7 +110,11 @@ function preview(fixture, illustrate) {
     const method = (opts.method || 'GET').toUpperCase();
     if (typeof path !== 'string' || !path.startsWith('/api/'))
       return new Response(null, { status: 404 });
-    if (method !== 'GET' && method !== 'HEAD' && path !== '/api/settings')
+    const progress =
+      path === '/api/novel-reading/' + book.pid &&
+      method === 'POST' &&
+      JSON.parse(opts.body).op === 'progress';
+    if (method !== 'GET' && method !== 'HEAD' && path !== '/api/settings' && !progress)
       return Response.json({ error: '离线预览不执行写操作' }, { status: 403 });
     return Response.json(data(path, method, opts.body));
   };
@@ -61,7 +149,7 @@ function preview(fixture, illustrate) {
       // The artwork preview is a sibling of the commands in the same popover.
       if (
         e.target.closest(
-          'a:not(#previewSource), #accountPop button,#accountPop .acct-row,#btnConfig,#lbShare,#lbCopy,.card-copy,.card-bm,.side-right button,.lb-panel button,.stars,.ctx-menu,#glassCardActions,.side-menu,#followsRefresh,#addAuthor,.auto-fetch button'
+          'a:not(#previewSource), #accountPop button,#accountPop .acct-row,#btnConfig,#lbShare,#lbCopy,.card-copy,.card-bm,.side-right button,.lb-panel button,.stars,.ctx-menu,#glassCardActions,.side-menu,#followsRefresh,#addAuthor,.auto-fetch button,#rdEdit,#rdMark,#rdCopy,#rdMarks button:not(.rd-place)'
         )
       )
         readonly(e);
@@ -71,6 +159,10 @@ function preview(fixture, illustrate) {
   document.addEventListener(
     'keydown',
     (e) => {
+      if (document.querySelector('#reader:not([hidden])')) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') readonly(e);
+        return;
+      }
       if (
         e.target.closest('input,textarea,[contenteditable=true]') ||
         e.ctrlKey ||
@@ -108,7 +200,15 @@ html = html
   </style>
   <div id="previewBar"><span id="previewHint" role="status"></span><button id="previewSwap" type="button"></button><a id="previewSource" href="https://github.com/Dwscdv3/pixiv-PERView/tree/experiment/liquid-glass-ui" rel="noopener noreferrer" target="_blank">色廊源码 ↗</a></div>` +
       script(
-        '(' + preview.toString() + ')(' + galleryFixture.toString() + ',' + landscape.toString() + ')'
+        '(' +
+          preview.toString() +
+          ')(' +
+          galleryFixture.toString() +
+          ',' +
+          landscape.toString() +
+          ',' +
+          JSON.stringify(sampleBook()) +
+          ')'
       )
   );
 for (const [, name] of [...html.matchAll(/<link rel="stylesheet" href="([\w.-]+)\?v=\d+">/g)]) {
@@ -123,10 +223,19 @@ for (const [, name] of [...html.matchAll(/<link rel="stylesheet" href="([\w.-]+)
 for (const [tag, name] of [...html.matchAll(/<script src="([\w.-]+)\?v=\d+"><\/script>/g)]) {
   let js = await read(name);
   if (name === 'app.js') {
+    const markup = await transform(await read('novel-markup.js'), {
+      format: 'iife',
+      globalName: 'GalleryNovelMarkup',
+      target: 'chrome120',
+      charset: 'utf8',
+    });
+    const loadMarkup = /import\('\.\/novel-markup\.js\?v=\d+'\)/;
+    if (!loadMarkup.test(js)) throw Error('Check the offline reader import');
+    js = markup.code + '\n' + js.replace(loadMarkup, 'Promise.resolve(GalleryNovelMarkup)');
     // Make the image URL expressions emit local, synthetic data URLs.
     // Their source is entirely deterministic, no runtime prototype changes.
     js = js.replace(
-      /\/api\/(?:avatar|thumb|full)\/\$\{[^}]+\}[^"`\n]*/g,
+      /\/api\/(?:avatar|thumb|full|cover)\/\$\{[^}]+\}[^"`\n]*/g,
       (path) => '${galleryPhoto(`' + path + '`)}'
     );
   }

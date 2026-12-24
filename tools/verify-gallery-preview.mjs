@@ -53,16 +53,9 @@ async function checkReadOnlyMenu(page) {
   assert.deepEqual(await page.evaluate(() => window.clipboardAttempts), []);
   assert.match(mouse, /不执行账号、复制或下载操作/);
   assert.match(await hint.textContent(), /不执行账号、复制或下载操作/);
-  // A single-page record skips the picker. Give only this command a
-  // synthetic second page so that opening the picker would be observable.
-  const pages = await card.evaluate((el) => {
-    const previous = el._record.pages;
-    el._record.pages = 2;
-    return previous;
-  });
+  assert.ok(await card.evaluate((el) => el._record.pages > 1));
   await menu.getByText('分享指定页…', { exact: true }).click();
   assert.equal(await page.locator('#shareModal').isVisible(), false);
-  await card.evaluate((el, count) => (el._record.pages = count), pages);
   // Blocking commands must leave the actual artwork preview usable.
   await page.keyboard.press('Tab');
   assert.equal(await page.locator('.glass-card-preview:focus').count(), 1);
@@ -236,7 +229,38 @@ for (const channel of channels) {
       await checkReadOnlyMenu(page);
       await page.locator('.card .frame').first().click();
       await page.waitForFunction(() => document.querySelector('#lbImage').naturalWidth === 720);
+      await page.waitForSelector('.lg-photo-transfer', { state: 'detached' });
+      assert.equal(await page.locator('.lb-page-thumb').count(), 5);
+      const first = await page.locator('#lbImage').getAttribute('src');
+      await page.keyboard.press('ArrowDown');
+      await page.waitForFunction(
+        () =>
+          document.querySelector('.lb-page-thumb:nth-child(2).active') &&
+          document.querySelector('#lbImage').naturalWidth === 720
+      );
+      assert.notEqual(await page.locator('#lbImage').getAttribute('src'), first);
+      await image('viewer');
       await page.locator('#lbClose').click();
+      await page.locator('#scopeBar [data-v=novel]').click();
+      const book = page.locator('.card[data-pid="21005"] .frame');
+      await book.waitFor();
+      await book.click();
+      await page.waitForSelector('#reader:not(.rd-wait) #rdBody article');
+      await page.locator('#rdBookmarks').click();
+      assert.equal(await page.locator('#rdToc button').count(), 7);
+      assert.equal(await page.locator('#rdMarks .rd-place').count(), 7);
+      await image('reader');
+      await page.locator('#rdMarks .rd-place').nth(2).click();
+      assert.equal(await page.locator('#rdPage').inputValue(), '3');
+      await page.keyboard.press('Control+d');
+      assert.equal(await page.locator('#rdNoteDialog').isVisible(), false);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#reader', { state: 'hidden' });
+      await book.click();
+      await page.waitForSelector('#reader:not(.rd-wait) #rdBody article');
+      assert.equal(await page.locator('#rdPage').inputValue(), '3');
+      await page.keyboard.press('Escape');
+      assert.deepEqual(await page.evaluate(() => window.clipboardAttempts), []);
       await page.goto(url + '?overlay=1');
       await ready();
       await page.evaluate(() => document.fonts.ready);

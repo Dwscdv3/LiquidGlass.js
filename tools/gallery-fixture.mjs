@@ -3,7 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { landscape } from '../demo/landscape.js';
-export function galleryFixture(narrow = false, art = landscape) {
+export function galleryFixture(narrow = false, art = landscape, book) {
   const labels = [
     '云海之上',
     '盛夏列车',
@@ -68,6 +68,24 @@ export function galleryFixture(narrow = false, art = landscape) {
     tags: ['风景', subjects[(i + 2) % 8]],
     bookmark_tags: [subjects[i % 8], 8 + (i % 3) + '/10'],
   }));
+  if (book) {
+    Object.assign(items[0], { pages: 5, localPages: [0, 1, 2, 3, 4] });
+    items.unshift({
+      ...items[5],
+      pid: book.pid,
+      bid: '90000',
+      type: 'novel',
+      source: 'novelPublic',
+      title: book.title,
+      pages: book.pages,
+      hasImage: false,
+      hasCover: true,
+      localNovel: true,
+      localPages: [],
+      tags: ['短篇', '渡口'],
+      bookmark_tags: ['远行', '9/10'],
+    });
+  }
   const sources = ['illustPublic', 'illustPrivate', 'novelPublic', 'novelPrivate'].map((key, i) => {
     const count = items.filter((r) => r.source === key).length;
     return {
@@ -113,6 +131,16 @@ export function galleryFixture(narrow = false, art = landscape) {
   function data(url, method = 'GET', body) {
     const { pathname, searchParams: q } = new URL(url, 'http://gallery.test');
     const api = pathname.replace(/^\/api\//, '');
+    if (book && api === 'novel/' + book.pid && method === 'GET') return book;
+    if (book && api === 'novel-reading/' + book.pid && method === 'POST') {
+      const patch = JSON.parse(body);
+      if (patch.op === 'progress' && patch.uid === book.reading.uid) {
+        Object.assign(book.reading, { position: patch.position, percent: patch.percent });
+        return book.reading;
+      }
+      throw Error('Only temporary reading progress is supported');
+    }
+    if (api.startsWith('series/')) return { entries: [] };
     if (method !== 'GET') {
       if (api === 'settings' && body) Object.assign(settings, JSON.parse(body).settings ?? {});
       return { ok: true };
@@ -123,6 +151,7 @@ export function galleryFixture(narrow = false, art = landscape) {
       case 'accounts':
         return { current: '1001', accounts };
       case 'state':
+        return { ...stats, account: { uid: accounts[0].uid, name: accounts[0].name } };
       case 'stats':
         return stats;
       case 'queue':
@@ -185,6 +214,37 @@ export function galleryFixture(narrow = false, art = landscape) {
 export const galleryOrigin = 'http://gallery.test';
 export const galleryWeb = '.worktrees/PERView/web';
 const types = { html: 'text/html', css: 'text/css', js: 'application/javascript', svg: 'image/svg+xml' };
+
+// Real gallery responses are already raster images. Encode the synthetic
+// artwork once outside the trace, keeping the usual URLs for each record.
+export async function galleryJpegs(browser, width = 384, height = 512) {
+  const page = await browser.newPage({ offline: true, serviceWorkers: 'block' });
+  try {
+    const { art } = galleryFixture();
+    const sources = Array.from({ length: 16 }, (_, k) => art('/api/thumb/' + (10000 + k)));
+    const jpeg = await page.evaluate(
+      async ({ sources, width, height }) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        const results = [];
+        for (const svg of sources) {
+          const img = new Image();
+          img.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+          await img.decode();
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          results.push(canvas.toDataURL('image/jpeg', 0.88).split(',')[1]);
+        }
+        return results;
+      },
+      { sources, width, height }
+    );
+    return jpeg.map((s) => Buffer.from(s, 'base64'));
+  } finally {
+    await page.close();
+  }
+}
 
 // Intercept the entire page, including the UI and media requests. There is
 // no fallback to a running application or to external network resources.
