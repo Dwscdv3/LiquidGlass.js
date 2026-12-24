@@ -371,7 +371,7 @@ lens.set({ cornerSmoothing: 0.55 })
 
 已有加载界面时，可以用 `prewarmGlass()` 提前绘制一组按压、展开和滚动姿态。在这台 Windows 设备上，这能让 Chromium 把部分昂贵的图形管线编译移到第一下交互之前。预热本身会占用 CPU 和 GPU，也可能让加载动画短暂停顿。普通页面默认不启动，已经能交互的页面不建议再做。
 
-下面的 `loading` 是已经显示的加载层，`loadContent()` 代表应用自己的资源加载。两者并行，资源就绪即停止后续预热。
+下面的 `loading` 是已经显示的加载层。示例沿用应用自己的两个操作，`loadContent()` 加载资源，`dismissLoading()` 在当前点击或触摸结束后关闭加载层。没有正在进行的手势时可直接关闭。资源加载与预热并行，资源一就绪就停止后续预热。
 
 ```js
 import { prewarmGlass } from './liquid-glass.js';
@@ -387,13 +387,13 @@ try {
 } finally {
   controller.abort();
   await warm;
-  loading.remove();
+  await dismissLoading();
 }
 ```
 
 也可以在 `try` 中写 `await Promise.all([loadContent(), warm])`，让进入应用的时机取决于两者中较晚的一项。没有固定等待时间。可在「跳过」操作中调用 `controller.abort()`。
 
-预热会在手指按下时停止。如果此时应用已就绪，先让加载层接完这次点击再移除，否则松手时可能点到底下的按钮。[演示入口](demo/main.js)在 `pointerdown` 时记录这次操作，等点击或取消后才关闭模态框。[预热测试](tools/verify-prewarm.mjs)覆盖触摸、鼠标和 Esc。
+预热会在手指按下时停止。`await warm` 可能在松手前就返回，立即移除加载层会让这次点击落到底下的按钮。可参考[演示入口](demo/main.js)的 `showLoader()`，在启动预热前就监听 `pointerdown`，等抬起或取消后才关闭模态框。把等待手势的监听与预热取消信号分开，避免资源就绪时一并取消等待。[预热测试](tools/verify-prewarm.mjs)覆盖长按、触摸和 Esc。
 
 - `surfaces` 默认包含 `menu` 和 `sheet`。只用菜单可传 `['menu']`。只用底部面板可传 `['sheet']`，覆盖触点、面板采样和渐变顶栏。不会打开实际的菜单或对话框。
 - `container` 默认为 `document.body`。预热需要一个已经挂载、可见且位于视口内的容器。用原生模态加载框时，先调用 `showModal()` 再传入这个框。可以给加载层设置 `will-change: transform`，减少 Windows 文字抗锯齿切换。不要将容器设为透明或移到屏幕外。

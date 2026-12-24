@@ -260,13 +260,25 @@ async function demo(browser, key, skip) {
     path: '.test-output/' + key + '-loading-' + (skip || 'mobile') + '.png',
   });
   if (skip === 'mouse') {
+    const overflow = () =>
+      dialog.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]);
+    await p.setViewportSize({ width: 256, height: 420 });
+    assert.deepEqual(await overflow(), [0, 0]);
     await p.setViewportSize({ width: 544, height: 228 });
+    assert.deepEqual(await overflow(), [0, 0]);
     const label = await dialog.locator('#loading-label').boundingBox();
     const compact = await dialog.locator('button').boundingBox();
     assert(label && compact && label.y + label.height <= compact.y);
     assert(compact.y + compact.height <= p.viewportSize().height);
     await p.screenshot({ path: '.test-output/' + key + '-loading-compact.png' });
-    await p.mouse.click(compact.x + 10, compact.y + 15);
+    await p.mouse.move(compact.x + 10, compact.y + 15);
+    await p.mouse.down();
+    // Even a long press cancels the work immediately. Leave the modal in
+    // place while held so the release cannot reach another control.
+    await p.clock.runFor(960);
+    assert.equal(await dialog.locator(':scope > [inert]').count(), 0);
+    assert.equal(await dialog.count(), 1);
+    await p.mouse.up();
     await p.setViewportSize({ width: 1100, height: 720 });
   } else if (skip === 'tap') {
     // A modal removed on pointerdown used to deliver the compatibility

@@ -284,8 +284,10 @@ export async function prewarmGlass({
     node = element('div');
     node.inert = true;
     node.setAttribute('aria-hidden', 'true');
+    // A transformed loader becomes the fixed containing block. Clip our
+    // sample to its padding box so a small dialog never acquires overflow.
     node.style.cssText =
-      'all:initial;visibility:inherit;direction:ltr;position:fixed;z-index:2147483647;left:0;top:0;width:288px;height:354px;contain:strict;isolation:isolate;pointer-events:none;overflow:hidden;background:#12345b';
+      'all:initial;visibility:inherit;direction:ltr;position:fixed;z-index:2147483647;left:0;top:0;width:288px;height:354px;max-width:100%;max-height:100%;contain:strict;isolation:isolate;pointer-events:none;overflow:hidden;background:#12345b';
     node.style.setProperty('mask-image', veil, 'important');
     const root = node.attachShadow({ mode: 'closed' });
     container.append(node);
