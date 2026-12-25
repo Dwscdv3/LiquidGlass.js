@@ -73,7 +73,11 @@ const gradient = new GlassScrollEdge(view, {
 gradient.setGradient({ dim: 0 });
 new GlassNavigation(view, { edge: true }).edge?.setGradient({ blur: 0 });
 new GlassDialog(document.createElement('dialog'), { kind: 'sheet', edge: { dim: 0.2 } }).edge?.refresh();
-const surface = new GlassPanel(document.createElement('aside'), { theme: 'dark', radius: 20 });
+const surface = new GlassPanel(document.createElement('aside'), {
+  theme: 'dark',
+  radius: 20,
+  refraction: 0,
+});
 surface.refresh();
 surface.destroy();
 const viewer = new GlassPhotoViewer(view);

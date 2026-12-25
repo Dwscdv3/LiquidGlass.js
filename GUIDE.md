@@ -219,6 +219,8 @@ feed.edge.setGradient({ blur: 8, dim: 0.3 });
 
 调用 `enhance(document)` 即可挂载。也可对没有声明标记的元素执行 `new GlassPanel(host, { radius: 20, theme: 'inherit' })`，卸载时调用实例的 `destroy()`。半径以 CSS 像素计，连续曲率会延伸圆角两侧的肩部。用 `--lg-panel-color` 覆盖底色，例如给阅读器沿用纸张颜色。提高对比度、减少透明度或强制颜色时，面板改用实色和轮廓线。
 
+`refraction` 指定位移强度，默认 18 CSS 像素。可以用 `enhance(document, { byId: { sidebar: { refraction: 0 } } })` 单独关闭某个面板的折射。这会跳过位移贴图、SVG 滤镜和模糊采样探针，保留连续圆角、高光、近色反射和普通 CSS 磨砂。固定侧栏后面没有内容时，可再对该栏设置 `backdrop-filter: none`。如果窄屏改为覆盖内容的抽屉，将这条样式限制在桌面宽度。
+
 滤镜定义和边框在父容器末尾的独立装饰层上，避免影响 `:empty`、`replaceChildren()` 和内容滚动。该层用 CSS 锚点跟随面板，不接收指针事件。布局选择器应明确指定业务元素，避免假定最后一个子节点始终是面板。在缺少锚点定位的浏览器中保留面板底色和支持的背景滤镜。启用 `enhance(root, { observe: true })` 后可以在同一根内移动面板。直接使用构造器时，改换父节点后调用 `refresh()`。
 
 需要淡入淡出时，优先在共同父容器上设置动画，或为面板和同级的 `.lg-panel-optics` 同时设置透明度动画。位置由锚点跟随，无须在装饰层重复平移。

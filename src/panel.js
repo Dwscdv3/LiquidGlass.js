@@ -8,6 +8,7 @@ import { Spring, bindSurface } from './motion.js';
 
 const sheetMapStep = 62;
 const panelBlur = 18;
+const panelRefraction = 18;
 
 function scopedProperties(owner, names) {
   const style = owner.host.style;
@@ -49,7 +50,11 @@ export class PanelOptics {
       if (layer && name !== '--lg-panel-field') layer.style.setProperty(name, value);
       if (!layer || (name !== '--lg-panel-mask' && name !== '--lg-panel-light')) set(name, value);
     };
-    this.field = makeBackdrop(layer ?? host, 0, false);
+    // A docked panel may have no artwork behind it. Its local rim still
+    // needs the same contour and mask, but no displacement or blur probe.
+    this.refraction = options.refraction ?? panelRefraction;
+    if (this.refraction) this.field = makeBackdrop(layer ?? host, 0, false);
+    else this.set('--lg-panel-field', 'initial');
     // A fixed panel owns its material. Press feedback belongs to its
     // controls, so a drag in a list never stretches the entire sidebar.
     if (!layer)
@@ -81,12 +86,12 @@ export class PanelOptics {
       this.refresh();
     });
     this.observer.observe(host, layer ? { box: 'border-box' } : undefined);
-    if ((layer || this.sheet) && autoLens() === 'svg')
+    if (this.field && (layer || this.sheet) && autoLens() === 'svg')
       this.sampling = observeBlur(layer ?? host, this.observer, panelBlur);
     owner.undo.push(() => {
       this.observer.disconnect();
       this.sampling?.remove();
-      this.field.dispose();
+      this.field?.dispose();
     });
   }
   refresh() {
@@ -117,7 +122,8 @@ export class PanelOptics {
       // app can animate the pair with a common ancestor or CSS timeline.
       const opacity = style.opacity === '1' || host.getAnimations().length ? '' : style.opacity;
       if (this.layer.style.opacity !== opacity) this.layer.style.opacity = opacity;
-      this.appliedBlur = parseFloat(style.backdropFilter.match(/blur\(([^)]*)\)/)?.[1]);
+      if (this.sampling)
+        this.appliedBlur = parseFloat(style.backdropFilter.match(/blur\(([^)]*)\)/)?.[1]);
     }
     this.prepare(w, h, scaleOf(host));
   }
@@ -133,7 +139,7 @@ export class PanelOptics {
     // when returning to a resting detent, including changes during the drag.
     const limit = moving ? Infinity : (this.sampling?.limit(this.appliedBlur) ?? Infinity);
     const key = [w, scale, mapHeight, devicePixelRatio, !!moving, dark, limit].join('/');
-    this.field.resize(w, h);
+    this.field?.resize(w, h);
     if (this.key === key) return;
     const radius = this.layer ? Math.min(maxRadius, w / 2, h / 2) : Math.min(maxRadius, w / 7, h / 3);
     const { span, power } = cssContour(w, h, radius);
@@ -153,6 +159,7 @@ export class PanelOptics {
     const depth = 16.25 * unit;
     const maps = makeMaps(w, mapHeight, span, bevel, ratio, false, power, false, {
       neutralRim: true,
+      maskOnly: !this.field,
       pull: dark && this.sheet,
       depth,
       // Keep at least eight samples across the bent edge without resizing
@@ -164,8 +171,10 @@ export class PanelOptics {
     this.set('--lg-panel-radius', radius + 'px');
     this.set('--lg-panel-span', span + 'px');
     this.set('--lg-panel-shape', power === 2 ? 'round' : 'superellipse(' + Math.log2(power) + ')');
-    this.field(autoLens(), maps.vector, 18 * unit, panelBlur, 1.52, w, h);
-    this.set('--lg-panel-field', this.field.pane.style.backdropFilter);
+    if (this.field) {
+      this.field(autoLens(), maps.vector, this.refraction * unit, panelBlur, 1.52, w, h);
+      this.set('--lg-panel-field', this.field.pane.style.backdropFilter);
+    }
     this.set('--lg-panel-mask', 'url("' + maps.mask + '")');
     this.key = key;
   }
@@ -176,9 +185,10 @@ export class PanelOptics {
 // reflection out of the host, and let CSS track the actual border box.
 // Appending at the end preserves adjacent selectors between layout slots.
 export class GlassPanel extends Enhancement {
-  constructor(host, { radius = 20, theme = 'inherit' } = {}) {
+  constructor(host, { radius = 20, theme = 'inherit', refraction = panelRefraction } = {}) {
     super(host);
     if (!Number.isFinite(radius) || radius < 0) throw RangeError('Invalid panel radius');
+    if (!Number.isFinite(refraction) || refraction < 0) throw RangeError('Invalid panel refraction');
     if (!['inherit', 'auto', 'dark', 'light'].includes(theme)) throw RangeError('Unknown panel theme');
     if (host instanceof HTMLDialogElement) throw TypeError('Use GlassDialog for a native dialog');
     this.cls(host, 'lg-panel');
@@ -200,7 +210,7 @@ export class GlassPanel extends Enhancement {
     host.parentNode?.append(layer);
     this.undo.push(() => layer.remove());
     try {
-      this.optics = new PanelOptics(this, { radius }, layer);
+      this.optics = new PanelOptics(this, { radius, refraction }, layer);
       this.refresh();
       // Local overrides and stacking changes need not resize the host.
       // Inspect only its own attributes. Never observe content or scrolling.

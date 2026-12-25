@@ -258,7 +258,42 @@ async function lifecycle(page) {
     panel.destroy();
     const unmounted =
       detached.style.anchorName === '--original' && !slot.querySelector('.lg-panel-optics');
+    // With no scene to bend a panel needs neither SVG nodes nor a blur
+    // observer. Match the full lens's mask even across a resize and a
+    // change to an enclosing material, then restore the author's styles.
+    detached.style.setProperty('--lg-panel-field', 'blur(2px)');
+    const fixed = new GlassPanel(detached, { refraction: 0 });
+    const rim = slot.querySelector('.lg-panel-optics');
+    const original = rim.style.getPropertyValue('--lg-panel-mask');
+    const rimOnly =
+      !rim.childElementCount &&
+      original.startsWith('url(') &&
+      getComputedStyle(detached).backdropFilter.startsWith('blur(18px)') &&
+      getComputedStyle(rim, '::before').backdropFilter !== 'none';
+    slot.style.setProperty('--lg-blur-scale', '.5');
+    detached.style.width = '147px';
+    await settle();
+    const resizedMask = rim.style.getPropertyValue('--lg-panel-mask');
+    const resized =
+      !rim.childElementCount &&
+      rim.offsetWidth === 147 &&
+      resizedMask !== original &&
+      getComputedStyle(detached).backdropFilter.startsWith('blur(9px)');
+    fixed.destroy();
+    const released =
+      !rim.isConnected && detached.style.getPropertyValue('--lg-panel-field') === 'blur(2px)';
+    const lens = new GlassPanel(detached, { refraction: 12 });
+    const full = slot.querySelector('.lg-panel-optics');
+    const sameRim =
+      full.style.getPropertyValue('--lg-panel-mask') === resizedMask &&
+      +full.querySelector('feDisplacementMap').getAttribute('scale') === 2 * 12;
+    lens.destroy();
+    slot.style.removeProperty('--lg-blur-scale');
     return {
+      rimOnly,
+      resized,
+      released,
+      sameRim,
       widths,
       hidden,
       outer,

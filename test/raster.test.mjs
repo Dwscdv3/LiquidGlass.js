@@ -6,20 +6,23 @@ import { cornerGeometry } from '../src/contour.js';
 import { fusionContour, fusionField, paintFusion, join } from '../src/fusion.js';
 import { deformation, pullVector } from '../src/motion.js';
 
-test('split rasters preserve the original rim and sample vectors directly at the requested size', (t) => {
+function captureMaps(t) {
   // Capture the exact pixels given to the PNG encoder, before colour
   // management or premultiplication can obscure a channel mismatch.
-  let encodes = 0;
+  const stats = { allocations: 0, encodes: 0 };
   globalThis.document = {
     createElement() {
       let pixels;
       return {
         getContext: () => ({
-          createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+          createImageData(w, h) {
+            stats.allocations++;
+            return { data: new Uint8ClampedArray(w * h * 4) };
+          },
           putImageData: ({ data }) => (pixels = data),
         }),
         toDataURL() {
-          encodes++;
+          stats.encodes++;
           assert.equal(pixels.length, this.width * this.height * 4);
           return createHash('sha256').update(pixels).digest('hex');
         },
@@ -27,6 +30,42 @@ test('split rasters preserve the original rim and sample vectors directly at the
     },
   };
   t.after(() => delete globalThis.document);
+  return stats;
+}
+
+test('a panel without refraction allocates and encodes only the original native rim', (t) => {
+  const stats = captureMaps(t);
+  const { span, power } = cornerGeometry(276, 721, 34);
+  const draw = (options) =>
+    makeMaps(276, 721, span, 24, 1.25, false, power, false, {
+      neutralRim: true,
+      rimScale: 1.375,
+      rimAA: 0.8,
+      ...options,
+    });
+  const rim = draw({ maskOnly: true, vectorScale: 0.4 });
+  assert.equal(rim.vector, '');
+  assert.ok(rim.mask);
+  assert.equal(draw({ maskOnly: true }), rim);
+  assert.deepEqual(stats, { allocations: 1, encodes: 1 });
+
+  // A lens for the same outline must get its own vector and can reuse the rim.
+  const split = draw({ vectorScale: 0.4 });
+  assert.ok(split.vector);
+  assert.equal(split.mask, rim.mask);
+  assert.deepEqual(stats, { allocations: 2, encodes: 2 });
+
+  // Force an independent, combined raster to compare all the mask bytes.
+  const full = draw({ key: 'reference' });
+  assert.ok(full.vector);
+  assert.equal(full.mask, rim.mask);
+  assert.deepEqual(draw({ key: 'reference', maskOnly: true }), rim);
+  assert.equal(draw({ key: 'reference' }), full);
+  assert.deepEqual(stats, { allocations: 4, encodes: 4 });
+});
+
+test('split rasters preserve the original rim and sample vectors directly at the requested size', (t) => {
+  const stats = captureMaps(t);
   for (const [w, h, bezel, ratio, vectorScale, pull] of [
     [223, 60, 12, 1.5, 0.84, false],
     [406, 432, 24, 1.25, 0.5, true],
@@ -38,22 +77,22 @@ test('split rasters preserve the original rim and sample vectors directly at the
     const draw = (density, cap, frost = false) =>
       makeMaps(w, h, span, bezel, density, false, power, frost, { ...style, vectorScale: cap });
     const split = draw(ratio, vectorScale);
-    const before = encodes;
+    const before = stats.encodes;
     const full = draw(ratio);
-    assert.equal(encodes, before + 2);
+    assert.equal(stats.encodes, before + 2);
     assert.equal(split.mask, full.mask);
     assert.notEqual(split.vector, full.vector);
     assert.equal(split.vector, draw(vectorScale).vector);
     assert.equal(split, draw(ratio, vectorScale));
     assert.equal(full, draw(ratio, ratio + 1));
-    const cached = encodes;
+    const cached = stats.encodes;
     const medium = draw(ratio, (ratio + vectorScale) / 2);
-    assert.equal(encodes, cached + 1, 'changing blur should only encode a new vector');
+    assert.equal(stats.encodes, cached + 1, 'changing blur should only encode a new vector');
     assert.equal(medium.mask, full.mask);
     assert.notEqual(medium.vector, full.vector);
     assert.notEqual(medium.vector, split.vector);
     assert.equal(draw(ratio, vectorScale), split);
-    assert.equal(encodes, cached + 1);
+    assert.equal(stats.encodes, cached + 1);
     assert.equal(draw(ratio, vectorScale, true), draw(ratio, undefined, true));
   }
 });

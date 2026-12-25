@@ -287,10 +287,10 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
   // smooth displacement separately; downsampling an encoded PNG instead
   // would interpolate premultiplied displacement channels. Keep the
   // subpixel rim, freeform masks and dispersive lenses at native density.
-  const vectorScale =
-    held || frosted || style.field || style.ray || style.vectorOnly
-      ? scale
-      : Math.min(scale, style.vectorScale ?? scale);
+  const fixedDensity = held || frosted || style.field || style.ray || style.vectorOnly;
+  // A stationary panel without a backdrop lens needs only the native rim.
+  const maskOnly = style.maskOnly && !fixedDensity;
+  const vectorScale = fixedDensity || maskOnly ? scale : Math.min(scale, style.vectorScale ?? scale);
   const vw = mapLength(w, vectorScale),
     vh = mapLength(h, vectorScale);
   const split = vw !== width || vh !== height;
@@ -317,7 +317,7 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
     style.coreStart,
     style.key,
   ].join('/');
-  const key = vw + '/' + vh + '/' + shape;
+  const key = (maskOnly ? 'rim/' : vw + '/' + vh + '/') + shape;
   const cached = cache.get(key);
   if (cached) {
     cache.delete(key);
@@ -328,10 +328,11 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
   // a single highlight texel. Look only in the existing bounded LRU,
   // and leave the maps still in use by other controls immutable.
   let mask;
-  if (style.vectorScale != null && !style.field) {
+  if (maskOnly || (style.vectorScale != null && !style.field)) {
     for (const item of cache.values()) {
       if (item.shape === shape) {
         mask = item.maps.mask;
+        if (maskOnly) return { vector: '', mask };
         break;
       }
     }
@@ -343,14 +344,14 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
   // CPU to avoid a synchronous GPU readback during the first animation.
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw Error('Cannot create a 2D canvas for the glass maps');
-  const displacement = ctx.createImageData(vw, vh);
+  const displacement = maskOnly ? null : ctx.createImageData(vw, vh);
   // The lens uses a single rim for all three colour channels and all
   // poses. Only encode a mask for the pose that actually displays it.
   const highlight = style.vectorOnly || mask ? null : ctx.createImageData(width, height);
   const frost = frosted ? ctx.createImageData(width, height) : null;
   const coverage = style.field ? ctx.createImageData(width, height) : null;
   paintMaps(
-    displacement.data,
+    displacement?.data,
     split ? null : highlight?.data,
     vw,
     vh,
@@ -370,8 +371,8 @@ export function makeMaps(w, h, r, bezel, ratio, held = false, power = 2, frosted
     ctx.fillStyle = '#80808080';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
-  ctx.putImageData(displacement, pad, pad);
-  const vector = canvas.toDataURL();
+  if (displacement) ctx.putImageData(displacement, pad, pad);
+  const vector = displacement ? canvas.toDataURL() : '';
   if ((split && highlight) || (pad && (highlight || frost || coverage))) {
     canvas.width = width;
     canvas.height = height;

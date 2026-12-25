@@ -318,6 +318,8 @@ export class GlassWheel extends FormControl<HTMLSelectElement> {
 export interface PanelOptions {
   /** Nominal corner radius in CSS pixels, before extending the shoulders. */
   radius?: number;
+  /** Displacement in CSS pixels. Zero retains the CSS frost and rim without a lens. Default 18. */
+  refraction?: number;
   theme?: SurfaceTheme;
 }
 export class GlassPanel extends Component {
