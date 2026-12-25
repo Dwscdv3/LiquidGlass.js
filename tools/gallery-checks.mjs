@@ -1,5 +1,99 @@
 import assert from 'node:assert/strict';
 
+// Measure what Chromium paints. A superellipse extends farther along the
+// axes than a circle with the same diagonal inset. Comparing borderRadius
+// values alone would miss ordinary round corners on the inner thumbnail.
+export async function checkPanelCorner(page, panel, child, corner, artwork = false) {
+  const data = await page
+    .locator(child)
+    .first()
+    .evaluate(
+      (node, { panel, corner }) => {
+        const host = document.querySelector(panel);
+        const outer = getComputedStyle(host);
+        const inner = getComputedStyle(node);
+        const a = host.getBoundingClientRect();
+        const b = node.getBoundingClientRect();
+        const side = (corner[0] === 't' ? 'Top' : 'Bottom') + (corner[1] === 'l' ? 'Left' : 'Right');
+        const shape = (s) =>
+          Number(s['corner' + side + 'Shape']?.match(/superellipse\(([\d.]+)\)/)?.[1] ?? 1);
+        const nominal = (el, rect) => {
+          const span = Math.min(
+            rect.width / 2,
+            rect.height / 2,
+            parseFloat(el['border' + side + 'Radius'])
+          );
+          return (span * (1 - 2 ** (-1 / 2 ** shape(el)))) / (1 - Math.SQRT1_2);
+        };
+        return {
+          x: corner.endsWith('l') ? b.left - a.left : a.right - b.right,
+          y: corner.startsWith('t') ? b.top - a.top : a.bottom - b.bottom,
+          outer: nominal(outer, a),
+          inner: nominal(inner, b),
+          shapes: [shape(outer), shape(inner)],
+          radius: parseFloat(outer.getPropertyValue('--pv-panel-radius')),
+        };
+      },
+      { panel, corner }
+    );
+  const reason = panel + ' / ' + child + ' ' + corner + ' ' + JSON.stringify(data);
+  assert.ok(Math.abs(data.outer - data.radius) < 0.1, reason);
+  if (artwork) assert.ok(data.shapes[0] > 1 && data.shapes[0] === data.shapes[1], reason);
+  for (const inset of [data.x, data.y])
+    assert.ok(inset > 0 && Math.abs(data.outer - data.inner - inset) <= 1, reason);
+}
+
+// A visual match is not enough: check the registered control, live
+// displacement filter and independent reflection against the host box.
+export async function checkGlassPanel(page, selector) {
+  const host = page.locator(selector);
+  await host.waitFor();
+  const r = await host.evaluate((node) => {
+    const lib = window.LiquidGlassJS;
+    const css = getComputedStyle(node);
+    const box = node.getBoundingClientRect();
+    const layer = [...node.parentElement.querySelectorAll(':scope > .lg-panel-optics')].find((el) =>
+      css.anchorName.split(', ').includes(el.style.positionAnchor)
+    );
+    const rim = layer?.getBoundingClientRect();
+    return {
+      x: box.x,
+      y: box.y,
+      right: box.right,
+      bottom: box.bottom,
+      width: box.width,
+      height: box.height,
+      radius: parseFloat(css.borderTopLeftRadius),
+      panel: lib.controlFor(node) instanceof lib.GlassPanel,
+      aligned: !!rim && ['x', 'y', 'height', 'width'].every((k) => Math.abs(box[k] - rim[k]) <= 1),
+      gap: Math.min(box.left, box.top, innerWidth - box.right, innerHeight - box.bottom),
+      overflow: node.scrollWidth - node.clientWidth,
+      lens: css.backdropFilter,
+      contrast: matchMedia('(prefers-contrast: more), (forced-colors: active)').matches,
+    };
+  });
+  assert.ok(r.panel, 'Missing GlassPanel on ' + selector);
+  assert.ok(r.gap >= 5 && r.radius >= 22 && r.overflow <= 1, selector + ' ' + JSON.stringify(r));
+  assert.ok(r.aligned, 'Reflection detached from ' + selector);
+  if (r.contrast) assert.equal(r.lens, 'none');
+  else assert.match(r.lens, /url\(.*liquid-optics/, selector);
+  return r;
+}
+
+export async function checkSuggestions(page, id) {
+  await page.waitForFunction((id) => {
+    const node = document.getElementById(id);
+    return node.offsetWidth && getComputedStyle(node).backdropFilter.includes('liquid-optics');
+  }, id);
+  await checkGlassPanel(page, '#' + id);
+  const state = await page.evaluate(() => ({
+    focus: document.activeElement?.id,
+    visible: [...document.querySelectorAll('.search-suggest:not([hidden])')].map((n) => n.id),
+  }));
+  assert.equal(state.focus, id === 'filterSuggest' ? 'defaultFilter' : 'search');
+  assert.deepEqual(state.visible, [id]);
+}
+
 // Observe the true element, even when the panel is in Chromium's top layer.
 export const watchMenus = (page) =>
   page.evaluate(() => {

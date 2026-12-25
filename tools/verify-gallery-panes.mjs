@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
+import { checkGlassPanel, checkPanelCorner, checkSuggestions } from './gallery-checks.mjs';
 import { galleryFixture, galleryOrigin, routeGallery } from './gallery-fixture.mjs';
 
 const channels = process.argv.slice(2);
@@ -44,38 +45,7 @@ for (const channel of channels) {
     await page.setViewportSize({ width, height });
     await settle();
   };
-  async function pane(selector) {
-    await at(selector).waitFor();
-    const r = await at(selector).evaluate((node) => {
-      const { x, y, right, bottom, width, height } = node.getBoundingClientRect();
-      const style = getComputedStyle(node);
-      const shell = [...node.parentElement.querySelectorAll(':scope > .lg-panel-optics')].find((s) =>
-        style.anchorName.split(', ').includes(s.style.positionAnchor)
-      );
-      const box = shell?.getBoundingClientRect();
-      return {
-        x,
-        y,
-        right,
-        bottom,
-        width,
-        height,
-        radius: parseFloat(style.borderTopLeftRadius),
-        overflow: node.scrollWidth - node.clientWidth,
-        gap: Math.min(x, y, innerWidth - right, innerHeight - bottom),
-        aligned:
-          !!box &&
-          [box.x - x, box.y - y, box.width - width, box.height - height].every((d) => Math.abs(d) <= 1),
-        lens: style.backdropFilter,
-        contrast: matchMedia('(prefers-contrast: more), (forced-colors: active)').matches,
-      };
-    });
-    assert.ok(r.gap >= 5 && r.radius >= 22 && r.overflow <= 1, selector + ' ' + JSON.stringify(r));
-    assert.ok(r.aligned, 'Reflection detached from ' + selector);
-    if (r.contrast) assert.equal(r.lens, 'none');
-    else assert.match(r.lens, /url\(.*liquid-optics/, selector);
-    return r;
-  }
+  const pane = (selector) => checkGlassPanel(page, selector);
   async function rims(left, right) {
     const state = await at('.app-body').evaluate((body) =>
       ['Left', 'Right'].map((side) => {
@@ -230,9 +200,24 @@ for (const channel of channels) {
           .map((el) => el.id)
           .sort();
       }),
-      ['lbPages', 'lbPanel', 'rdShelf', 'rdSide', 'sideLeft', 'sideRight']
+      [
+        'filterSuggest',
+        'lbPages',
+        'lbPanel',
+        'rdShelf',
+        'rdSide',
+        'searchSuggest',
+        'sideLeft',
+        'sideRight',
+      ]
     );
-    assert.equal(await at('.lg-panel-optics').count(), 6);
+    assert.equal(await at('.lg-panel-optics').count(), 8);
+    for (const zoom of [1, 1.5, 1.375]) {
+      await page.evaluate((z) => document.documentElement.style.setProperty('--lg-scale', z), zoom);
+      await settle();
+      await checkPanelCorner(page, '#sideLeft', '#sideTabs', 'tl');
+      await checkPanelCorner(page, '#sideLeft', '#addAuthor', 'br');
+    }
     const searchLens = () =>
       at('.glass-side-filters .lg-search [data-glass-pane]').evaluate(
         (el) => getComputedStyle(el).backdropFilter
@@ -253,6 +238,17 @@ for (const channel of channels) {
     const firstAuthor = at('#sideList [data-author]').first();
     assert.equal(await firstAuthor.locator('.cnt').innerText(), '9');
     assert.match(await firstAuthor.getAttribute('title'), /^10 件作品/);
+    const rating = firstAuthor.getByRole('slider');
+    const stars = firstAuthor.locator('.stars');
+    assert.ok(await stars.isHidden());
+    const score = await rating.getAttribute('aria-valuenow');
+    await rating.tap();
+    assert.ok(await stars.isVisible());
+    assert.equal(await rating.getAttribute('aria-valuenow'), score);
+    assert.ok(!media.some(([, path]) => path === '/api/artist-ratings'));
+    await at('#sideQuery').focus();
+    assert.ok(await stars.isHidden());
+    await at('#sideQuery').blur();
     // All three status banners occupy real space between toolbar and grid.
     // Neither the covers nor the soft scroll edge may cover their actions.
     await at('.grid-wrap').evaluate((el) => (el.scrollTop = 320));
@@ -309,6 +305,45 @@ for (const channel of channels) {
     assert.equal(count(), before);
     await resize(971, 680);
     await checkReflection('dark');
+    // Opening the filter dispatches a bubbling click after focus. It must
+    // not dismiss its own results. Test both sides of the compact breakpoint.
+    for (const [w, h] of [
+      [820, 390],
+      [571, 480],
+      [390, 844],
+    ]) {
+      await resize(w, h);
+      await at('#btnFilter').tap();
+      await settle();
+      await checkSuggestions(page, 'filterSuggest');
+      await at('#defaultFilter').fill('-ty');
+      await settle();
+      const filterWidth = (await at('#defaultFilter').boundingBox())?.width;
+      assert.ok(filterWidth >= 35, 'no room for filter text at ' + w + ': ' + filterWidth);
+      await checkSuggestions(page, 'filterSuggest');
+      await page.keyboard.press('Escape');
+      assert.equal(await at('#defaultFilter').inputValue(), '-ty');
+      await at('#filterSuggest').waitFor({ state: 'hidden' });
+      await at('#defaultFilter').fill('-type:n');
+      await at('#filterSuggest [data-term="type:novel"]').tap();
+      assert.equal(await at('#defaultFilter').inputValue(), '-type:novel');
+      await at('#filterSuggest').waitFor({ state: 'hidden' });
+      assert.ok(await at('#defaultFilter').evaluate((el) => document.activeElement === el));
+      await at('#defaultFilter').fill('');
+      if (w > 570) {
+        await at('#search').focus();
+        await settle();
+        await checkSuggestions(page, 'searchSuggest');
+        if (w === 820) await shot('suggestions-' + w);
+      }
+      await at('#btnFilter').tap();
+      await at('#search').focus();
+      await settle();
+      await checkSuggestions(page, 'searchSuggest');
+      await page.keyboard.press('Escape');
+      await at('#searchSuggest').waitFor({ state: 'hidden' });
+    }
+    await resize(971, 680);
     // Toggling tag settings below can legitimately flush its own preference
     // if a screenshot spans the debounce interval. Inspect the sent keys.
     const writes = [];
@@ -357,6 +392,8 @@ for (const channel of channels) {
         el.scrollTop = el.scrollHeight;
       });
       assert.ok(await at('#sideRight').evaluate((el) => el.scrollTop > 0));
+      await checkPanelCorner(page, '#sideRight', '#dlRebuildIndex', 'bl');
+      await checkPanelCorner(page, '#sideRight', '#dlRebuildIndex', 'br');
       if (w === 390 || w === 820) await shot('downloads-' + w);
       await page.touchscreen.tap(10, h - 55);
       await drawer('');
@@ -423,6 +460,11 @@ for (const channel of channels) {
       );
       const pages = await pane('#lbPages'),
         info = await pane('#lbPanel');
+      await checkPanelCorner(page, '#lbPages', '.lb-page-thumb', 'tl', true);
+      if (w > 760) {
+        await checkPanelCorner(page, '#lbPanel', '#lbClose', 'tr');
+        await checkPanelCorner(page, '#lbPanel', '.media-actions .lg-button', 'br');
+      }
       assert.ok(
         await at('#lbPanel > #lbPanelBody:not(:empty)').isVisible(),
         'missing or detached viewer details at ' + w
@@ -477,6 +519,7 @@ for (const channel of channels) {
     const tabs = at('#lbPages .lb-tabs .lg-segment');
     await tabs.waitFor();
     await pane('#lbPages');
+    await checkPanelCorner(page, '#lbPages', '.glass-series-tabs', 'tl');
     assert.equal(await tabs.locator('button').count(), 2);
     assert.ok(
       await tabs.evaluate((el) =>
@@ -495,7 +538,7 @@ for (const channel of channels) {
     await at('#lbPages:empty').waitFor({ state: 'attached' });
     assert.equal(await at('#lbPages').isVisible(), false);
     assert.equal(await at('#lbPanel .trans-seg').count(), 0);
-    assert.equal(await at('.lg-panel-optics').count(), 6);
+    assert.equal(await at('.lg-panel-optics').count(), 8);
     await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);
     console.log(

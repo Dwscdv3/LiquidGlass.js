@@ -5,6 +5,7 @@ import {
   checkScope,
   checkBlur,
   checkGalleryEdge,
+  checkSuggestions,
   checkScale,
   checkGridTrack,
   checkSelection,
@@ -175,7 +176,10 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         const beforeSearch = await shell.boundingBox();
         assert.equal(beforeSearch.height, width <= 970 ? 44 : 60);
         assert.equal(await shell.locator('#searchSuggest').count(), 0);
-        await field.focus();
+        // Click the magnifier, outside the actual input. The wrapper
+        // forwards focus before the same click reaches the document.
+        await page.mouse.click(beforeSearch.x + 18, beforeSearch.y + beforeSearch.height / 2);
+        await checkSuggestions(page, 'searchSuggest');
         assert(
           await field.evaluate((el) => {
             const shell = el.closest('.lg-search');
@@ -217,7 +221,22 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         assert.equal(await field.inputValue(), '');
         assert(await field.evaluate((el) => el === document.activeElement));
         assert(!(await clearButton.isVisible()));
+        await checkSuggestions(page, 'searchSuggest');
+        // A native overflow region is a tab stop in Chromium. It can keep
+        // keyboard focus for scrolling, but must not outlive the editor.
+        await page.keyboard.press('Tab');
+        assert(await suggest.evaluate((el) => el === document.activeElement));
+        await page.keyboard.press('ArrowDown');
+        await page.waitForFunction(() => document.getElementById('searchSuggest').scrollTop > 0);
         await page.keyboard.press('Escape');
+        assert(await suggest.isHidden());
+        assert(await field.evaluate((el) => el === document.activeElement));
+        await page.keyboard.press('Shift+Tab');
+        await field.focus();
+        await checkSuggestions(page, 'searchSuggest');
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        assert(await suggest.isHidden());
         await field.blur();
         await page.waitForTimeout(630);
         await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
@@ -507,11 +526,68 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         assert(Math.abs(editor.y - pill.y) < 1 && editor.x >= pill.x + pill.width);
         assert.equal((await at('.toolbar').boundingBox()).height, beforeEdit.height);
         assert(await at('#defaultFilter').evaluate((el) => document.activeElement === el));
+        await checkSuggestions(page, 'filterSuggest');
+        await page.keyboard.press('Escape');
+        await at('#filterSuggest').waitFor({ state: 'hidden' });
         const filter = await at('#filterEnabled').isChecked();
         await click('#filterPill .lg-switch');
         assert.notEqual(await at('#filterEnabled').isChecked(), filter);
         await click('#btnFilter');
         if (!(await at('#sideLeft').isVisible())) await click('#btnLeft');
+        const picker = at('#authorFilter .lg-picker-button');
+        await picker.waitFor();
+        assert.ok(await at('#authorSort').isHidden());
+        assert.ok(
+          await picker.evaluate((el) => {
+            const face = el.querySelector('[data-glass-content]');
+            const tool = document.querySelector('.toolbar .lg-picker-button');
+            const a = el.getBoundingClientRect(),
+              b = face.getBoundingClientRect();
+            return (
+              getComputedStyle(face).justifyContent ===
+                getComputedStyle(tool.querySelector('[data-glass-content]')).justifyContent &&
+              getComputedStyle(el).color === getComputedStyle(tool).color &&
+              Math.abs(a.left + a.right - b.left - b.right) < 1 &&
+              !face.matches(':empty') &&
+              face.scrollWidth <= face.clientWidth + 2
+            );
+          }),
+          'The author picker should use the toolbar picker template'
+        );
+        for (const value of ['score', 'count']) {
+          await picker.click();
+          await waitOpen('#authorFilter .lg-picker .lg-menu');
+          await click('#authorFilter .lg-picker [data-value=' + value + ']');
+          await settle();
+          assert.equal(await at('#authorSort').inputValue(), value);
+        }
+        if (width > 970) {
+          const row = at('#sideList [data-author]');
+          const name = row.locator('.name');
+          const slider = row.getByRole('slider');
+          const ratingState = () =>
+            slider.evaluate((el) => [
+              +getComputedStyle(el).opacity,
+              getComputedStyle(el).pointerEvents,
+              getComputedStyle(el.parentElement.querySelector('.cnt')).visibility,
+            ]);
+          await page.mouse.move(2, 2);
+          const before = await name.boundingBox();
+          assert.deepEqual(await ratingState(), [0, 'none', 'visible']);
+          await shot('authors');
+          await name.hover();
+          assert.deepEqual(await ratingState(), [1, 'auto', 'hidden']);
+          assert.deepEqual(await name.boundingBox(), before);
+          await shot('author-hover');
+          await page.mouse.move(2, 2);
+          assert.deepEqual(await ratingState(), [0, 'none', 'visible']);
+          await name.focus();
+          await page.keyboard.press('Tab');
+          assert.ok(await slider.evaluate((el) => document.activeElement === el));
+          assert.deepEqual(await ratingState(), [1, 'auto', 'hidden']);
+          await page.keyboard.press('Tab');
+          assert.deepEqual(await ratingState(), [0, 'none', 'visible']);
+        }
         await click('#sideTabs [data-panel=tags]');
         assert.equal(await at('#sideTabs .active').getAttribute('data-panel'), 'tags');
         await at('#sideTabs [data-panel=tags]').focus();

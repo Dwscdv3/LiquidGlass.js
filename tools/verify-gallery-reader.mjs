@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { checkPanelCorner } from './gallery-checks.mjs';
 import { galleryFixture, galleryOrigin, routeGallery } from './gallery-fixture.mjs';
 
 const titles = [
@@ -285,8 +286,10 @@ for (const channel of channels) {
           await capture('contents-end');
           await scrollPanel('#rdSide', false);
         }
+        await checkPanelCorner(page, '#rdSide', '#rdCoverBox', 'tl', true);
         await click('#rdBookmarks');
         const both = await capture('bookmarks');
+        await checkPanelCorner(page, '#rdShelf', '#rdFold', 'tr');
         check(both.shelf && Boolean(both.side) === !compact, 'opening bookmarks changes left panel');
         const trackX = both.shelf[2] - 9;
         const trackY = Math.round(both.shelf[1] + 0.78 * (both.shelf[3] - both.shelf[1]));

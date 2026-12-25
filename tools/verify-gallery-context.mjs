@@ -230,6 +230,8 @@ for (const channel of channels) {
     const original = await name.innerText();
     await name.evaluate((el) => (el.textContent = '枫与深夜的森林 (Illustrator)'));
     const width = (await name.boundingBox()).width;
+    await author.getByRole('slider').tap();
+    assert.equal(await author.getByRole('slider').getAttribute('aria-valuenow'), '5');
     const lastStar = author.locator('[data-star="5"]');
     const box = await lastStar.boundingBox();
     assert.ok(width >= 100 && box.width >= 20 && box.height >= 24);
@@ -295,6 +297,25 @@ for (const channel of channels) {
     assert.equal(await page.evaluate(() => state.authorId), '');
     await key('Tab');
     assert.ok(await focused(author.locator('.author-more')));
+    // Touch has no hover. The reveal tap and tapping an actual half-star
+    // have different effects even at the same screen position.
+    assert.ok(await lastStar.isHidden());
+    const tapRight = { position: { x: box.width * 0.75, y: box.height / 2 } };
+    const bounds = await rating.boundingBox();
+    await page.touchscreen.tap(bounds.x + bounds.width - box.width * 0.25, bounds.y + bounds.height / 2);
+    assert.ok(await lastStar.isVisible());
+    assert.equal(await rating.getAttribute('aria-valuenow'), '1');
+    assert.deepEqual(writes, []);
+    const savedTouch = page.waitForResponse(/\/api\/artist-ratings$/);
+    await lastStar.tap(tapRight);
+    await (await savedTouch).finished();
+    await rest();
+    assert.deepEqual(
+      writes.splice(0).map(([, body]) => [body.artist_id, body.score]),
+      [['3001', 10]]
+    );
+    assert.equal(await rating.getAttribute('aria-valuenow'), '10');
+    assert.equal(await page.evaluate(() => state.authorId), '');
     await right(author.locator('.name'));
     assert.equal(await panel.getByRole('menuitem').count(), 3);
     assert.equal(await panel.locator('button svg').count(), 3);
