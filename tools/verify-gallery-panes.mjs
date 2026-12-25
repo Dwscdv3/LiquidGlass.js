@@ -202,6 +202,7 @@ for (const channel of channels) {
       }),
       [
         'filterSuggest',
+        'gridNotices',
         'lbPages',
         'lbPanel',
         'rdShelf',
@@ -211,7 +212,7 @@ for (const channel of channels) {
         'sideRight',
       ]
     );
-    assert.equal(await at('.lg-panel-optics').count(), 8);
+    assert.equal(await at('.lg-panel-optics').count(), 9);
     for (const zoom of [1, 1.5, 1.375]) {
       await page.evaluate((z) => document.documentElement.style.setProperty('--lg-scale', z), zoom);
       await settle();
@@ -249,8 +250,8 @@ for (const channel of channels) {
     await at('#sideQuery').focus();
     assert.ok(await stars.isHidden());
     await at('#sideQuery').blur();
-    // All three status banners occupy real space between toolbar and grid.
-    // Neither the covers nor the soft scroll edge may cover their actions.
+    // Showing a floating notice must never move a virtual row, shrink the
+    // scroller or turn off the soft edge behind the toolbar.
     await at('.grid-wrap').evaluate((el) => (el.scrollTop = 320));
     await page.waitForSelector('.toolbar > .lg-scroll-edge:not([hidden])');
     for (const id of ['guardBanner', 'pacerBanner', 'convertBanner']) {
@@ -261,6 +262,12 @@ for (const channel of channels) {
         const state = () => [
           parseFloat(getComputedStyle(grid).getPropertyValue('--overlap')),
           getComputedStyle(edge).display === 'none',
+          grid.getBoundingClientRect().top,
+          grid.clientHeight,
+          grid.scrollTop,
+          grid.querySelector('.card').getBoundingClientRect().top,
+          document.querySelector('#sideLeft').getBoundingClientRect().top,
+          document.querySelector('#sideRight').getBoundingClientRect().top,
         ];
         const normal = state();
         banner.hidden = false;
@@ -276,7 +283,8 @@ for (const channel of channels) {
         return [normal, shown, state(), reachable];
       }, id);
       assert.ok(normal[0] > 0 && !normal[1], id + ' default edge');
-      assert.deepEqual(shown, [0, true], id);
+      assert.ok(Math.abs(normal[2]) <= 1, 'grid must reach the top of the viewport');
+      assert.deepEqual(shown, normal, id);
       assert.deepEqual(restored, normal, id);
       assert.ok(reachable, id + ' action is obstructed');
     }
@@ -538,7 +546,7 @@ for (const channel of channels) {
     await at('#lbPages:empty').waitFor({ state: 'attached' });
     assert.equal(await at('#lbPages').isVisible(), false);
     assert.equal(await at('#lbPanel .trans-seg').count(), 0);
-    assert.equal(await at('.lg-panel-optics').count(), 8);
+    assert.equal(await at('.lg-panel-optics').count(), 9);
     await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);
     console.log(

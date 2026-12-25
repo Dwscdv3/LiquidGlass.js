@@ -403,8 +403,21 @@ for (const channel of channels) {
       await ready();
       assert.ok((await page.locator('[data-liquid-glass]').count()) > 5);
       assert.ok(await page.locator('body.overlay-info .grid[data-tag-blur]').count());
+      await page.goto(url + '?rest=1&panes=1');
+      await ready();
+      const timer = page.locator('#gridNotices [role=timer]');
+      await timer.waitFor();
+      const initialTime = await timer.textContent();
+      assert.match(initialTime, /^\d+:\d\d$/);
+      await page.waitForFunction(
+        (value) => document.querySelector('#gridNotices [role=timer]').textContent !== value,
+        initialTime
+      );
+      await image('rest');
+      await page.locator('#pacerSkip').click();
+      await page.locator('#gridNotices').waitFor({ state: 'hidden' });
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.reload();
+      await page.goto(url + '?overlay=1');
       await ready();
       await image('mobile');
       assert.deepEqual(network, []);

@@ -43,8 +43,8 @@ export async function checkPanelCorner(page, panel, child, corner, artwork = fal
     assert.ok(inset > 0 && Math.abs(data.outer - data.inner - inset) <= 1, reason);
 }
 
-// A visual match is not enough: check the registered control, live
-// displacement filter and independent reflection against the host box.
+// Check the registered control and independent reflection against the
+// host box. Only the two main sidebars can omit the displacement field.
 export async function checkGlassPanel(page, selector) {
   const host = page.locator(selector);
   await host.waitFor();
@@ -66,6 +66,8 @@ export async function checkGlassPanel(page, selector) {
       radius: parseFloat(css.borderTopLeftRadius),
       panel: lib.controlFor(node) instanceof lib.GlassPanel,
       reflection: layer && [layer.hidden, rim.x, rim.y, rim.width, rim.height],
+      opticsChildren: layer?.childElementCount,
+      hasMask: layer?.style.getPropertyValue('--lg-panel-mask').startsWith('url('),
       aligned: !!rim && ['x', 'y', 'height', 'width'].every((k) => Math.abs(box[k] - rim[k]) <= 1),
       gap: Math.min(box.left, box.top, innerWidth - box.right, innerHeight - box.bottom),
       overflow: node.scrollWidth - node.clientWidth,
@@ -76,7 +78,12 @@ export async function checkGlassPanel(page, selector) {
   assert.ok(r.panel, 'Missing GlassPanel on ' + selector);
   assert.ok(r.gap >= 5 && r.radius >= 22 && r.overflow <= 1, selector + ' ' + JSON.stringify(r));
   assert.ok(r.aligned, 'Reflection detached from ' + selector + ' ' + JSON.stringify(r));
-  if (r.contrast) assert.equal(r.lens, 'none');
+  if (selector === '#sideLeft' || selector === '#sideRight') {
+    assert.equal(r.opticsChildren, 0, selector + ' retained SVG or sampling probe');
+    assert.ok(r.hasMask, selector + ' missing rim mask');
+    if (r.contrast || page.viewportSize().width > 970) assert.equal(r.lens, 'none', selector);
+    else assert.match(r.lens, /^blur\([^)]+\) saturate\([^)]+\)$/, selector);
+  } else if (r.contrast) assert.equal(r.lens, 'none');
   else assert.match(r.lens, /url\(.*liquid-optics/, selector);
   return r;
 }

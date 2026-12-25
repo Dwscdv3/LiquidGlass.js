@@ -243,6 +243,12 @@ async function run(browser, source, covers) {
       glass: !!document.querySelector('.toolbar [data-glass-pane]'),
       sides: document.querySelectorAll('.side:not(.collapsed)').length,
       panels: document.querySelectorAll('.side.lg-panel:not(.collapsed)').length,
+      // Count host-sized filters separately from the neighbouring rim.
+      // Both versions still have the same number of GlassPanel instances.
+      sideFilters: [...document.querySelectorAll('.side.lg-panel:not(.collapsed)')].map((el) => {
+        const effects = getComputedStyle(el).backdropFilter;
+        return effects.includes('url(') ? 'lens' : effects === 'none' ? 'none' : 'css';
+      }),
       gridWidth: document.querySelector('.grid-wrap').clientWidth,
       rims: [...document.querySelectorAll('.app-body > .lg-panel-optics')].filter((s) => {
         // A collapsed host leaves its anchor layer mounted at zero size.

@@ -88,6 +88,23 @@ function preview(fixture, illustrate, book) {
   if (params.get('overlay') === '1') data('/api/settings').settings.overlayInfo = true;
   if (params.get('panes') === '1') data('/api/settings').settings.rightOpen = true;
   if (params.get('reader') === '1') data('/api/settings').settings.filterTypes = ['novel'];
+  // Optionally open mid-break. Let the app handle its normal startup
+  // snapshot, polling and dismissal, using only the in-memory queue.
+  let resume = params.get('rest') === '1' ? performance.now() + 125000 : 0;
+  if (resume) {
+    data('/api/queue').pacer = {
+      enabled: true,
+      get paused() {
+        return this.remainingMs > 0;
+      },
+      get remainingMs() {
+        return Math.max(0, resume - performance.now());
+      },
+      pauseMs: 240000,
+      pauseRequests: 132,
+      limits: { pauseChance: 0.015, perRequestMs: 2000, minPauseMs: 180000, maxPauseMs: 900000 },
+    };
+  }
   const cache = new Map();
   function picture(path) {
     path = path
@@ -128,6 +145,10 @@ function preview(fixture, illustrate, book) {
     const method = (opts.method || 'GET').toUpperCase();
     if (typeof path !== 'string' || !path.startsWith('/api/'))
       return new Response(null, { status: 404 });
+    if (resume && path === '/api/pacer/skip' && method === 'POST') {
+      resume = 0;
+      return Response.json({ skipped: true, pacer: data('/api/queue').pacer });
+    }
     const progress =
       path === '/api/novel-reading/' + book.pid &&
       method === 'POST' &&
