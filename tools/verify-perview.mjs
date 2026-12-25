@@ -601,6 +601,23 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
           const row = at('#sideList [data-author]');
           const name = row.locator('.name');
           const slider = row.getByRole('slider');
+          const checkAuthorRow = async (trailing) => {
+            const metrics = await row.evaluate((el, selector) => {
+              const bounds = el.getBoundingClientRect();
+              const name = el.querySelector('.name').getBoundingClientRect();
+              const right = el.querySelector(selector).getBoundingClientRect();
+              return {
+                height: bounds.height,
+                capsule: parseFloat(getComputedStyle(el).borderTopLeftRadius) >= bounds.height / 2,
+                singleLine:
+                  Math.abs(name.top + name.bottom - right.top - right.bottom) <= 1 &&
+                  name.right < right.left &&
+                  right.right <= bounds.right,
+                overflow: el.scrollWidth - el.clientWidth,
+              };
+            }, trailing);
+            assert.deepEqual(metrics, { height: 40, capsule: true, singleLine: true, overflow: 0 });
+          };
           const ratingState = () =>
             slider.evaluate((el) => [
               +getComputedStyle(el).opacity,
@@ -610,10 +627,12 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
           await page.mouse.move(2, 2);
           const before = await name.boundingBox();
           assert.deepEqual(await ratingState(), [0, 'none', 'visible']);
+          await checkAuthorRow('.cnt');
           await shot('authors');
           await name.hover();
           assert.deepEqual(await ratingState(), [1, 'auto', 'hidden']);
           assert.deepEqual(await name.boundingBox(), before);
+          await checkAuthorRow('.as-stars');
           await shot('author-hover');
           await page.mouse.move(2, 2);
           assert.deepEqual(await ratingState(), [0, 'none', 'visible']);

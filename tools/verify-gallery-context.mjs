@@ -16,6 +16,7 @@ function contextFixture() {
   for (let i = 0; i < 60; i++) {
     authors.push({ ...authors[0], author_id: String(4000 + i), name: '测试作者 ' + i });
   }
+  authors[0].name = '枫与深夜的森林 (Illustrator)';
   const groups = Array.from({ length: 28 }, (_, i) => {
     const a = i === 0 ? '晴日' : i === 1 ? '微风' : '季节 ' + i;
     const b = i === 0 ? '晴天' : i === 1 ? '清风' : '时节 ' + i;
@@ -99,6 +100,23 @@ for (const channel of channels) {
   };
   const action = (label) => panel.getByRole('menuitem', { name: label });
   const focused = (node) => node.evaluate((el) => el === document.activeElement);
+  async function checkCapsule(node) {
+    const metrics = await node.evaluate((el) => {
+      const row = el.getBoundingClientRect();
+      return {
+        height: row.height,
+        capsule: parseFloat(getComputedStyle(el).borderTopLeftRadius) >= row.height / 2,
+        overflow: el.scrollWidth - el.clientWidth,
+        offCenter: Array.from(el.children)
+          .filter((child) => {
+            const box = child.getBoundingClientRect();
+            return box.height && Math.abs(box.top + box.bottom - row.top - row.bottom) > 1;
+          })
+          .map((child) => child.className),
+      };
+    });
+    assert.deepEqual(metrics, { height: 44, capsule: true, overflow: 0, offCenter: [] });
+  }
   async function checkListEnd(label) {
     const list = at('#sideList');
     await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
@@ -223,18 +241,30 @@ for (const channel of channels) {
       return loadSidePanel();
     });
     await rest();
-    // A long name must keep its own target at rest and when rating.
+    // Only the trailing part of a long name yields to the touch targets.
     // Previewing half a star and moving to "more" in the same row
     // restores the real value without writing or changing the filter.
     const name = author.locator('.name');
-    const original = await name.innerText();
-    await name.evaluate((el) => (el.textContent = '枫与深夜的森林 (Illustrator)'));
-    const width = (await name.boundingBox()).width;
+    await checkCapsule(author);
+    assert.ok((await author.getAttribute('title')).includes(await name.innerText()));
+    const before = await name.boundingBox();
+    const moreBox = await author.locator('.author-more').boundingBox();
     await author.getByRole('slider').tap();
     assert.equal(await author.getByRole('slider').getAttribute('aria-valuenow'), '5');
     const lastStar = author.locator('[data-star="5"]');
     const box = await lastStar.boundingBox();
-    assert.ok(width >= 100 && box.width >= 20 && box.height >= 24);
+    const active = await name.boundingBox();
+    await checkCapsule(author);
+    assert.deepEqual(await author.locator('.author-more').boundingBox(), moreBox);
+    assert.deepEqual({ ...active, width: before.width }, before);
+    assert.ok(before.width >= 100 && active.width >= 42, JSON.stringify({ before, active }));
+    assert.ok(box.width >= 20 && box.height >= 24);
+    assert.ok(
+      await name.evaluate(
+        (el) => el.scrollWidth > el.clientWidth && getComputedStyle(el).textOverflow === 'ellipsis'
+      )
+    );
+    await shot('author-rating');
     const preview = () => author.locator('.stars').getAttribute('data-rating');
     for (const [at, score] of [
       [0.25, '9'],
@@ -242,16 +272,16 @@ for (const channel of channels) {
     ]) {
       await page.mouse.move(box.x + at * box.width, box.y + box.height / 2);
       assert.equal(await preview(), score);
-      assert.equal((await name.boundingBox()).width, width);
+      assert.deepEqual(await name.boundingBox(), active);
     }
     await author.locator('.author-more').hover();
     assert.equal(await preview(), '5');
     assert.deepEqual(writes, []);
-    await name.evaluate((el, text) => (el.textContent = text), original);
     // The author still on screen keeps the same button in both directions.
     // A retained, overscanned rating cannot keep writing from off screen.
     const kept = at('#sideList [data-author="3005"] .name');
     await kept.focus();
+    assert.deepEqual(await name.boundingBox(), before);
     const originalButton = await kept.elementHandle();
     const scrollList = async (top) => {
       await at('#sideList').evaluate((el, value) => (el.scrollTop = value), top);
@@ -376,6 +406,8 @@ for (const channel of channels) {
     await at('#sideTabs [data-panel=tags]').click();
     await tag.waitFor();
     await rest();
+    await checkCapsule(tag);
+    await checkCapsule(group.locator('.tag-group-head'));
     await checkListEnd('tag groups');
     // Font fallback or resized content can differ from a cached height.
     // The unseen last group must still land at the bottom on the first jump.
@@ -429,6 +461,7 @@ for (const channel of channels) {
       assert.ok(await focused(toggleGroup), 'group toggle lost focus during resize');
     }
     await member.waitFor();
+    await checkCapsule(member);
     await right(member.locator('.name'));
     assert.equal(await panel.getByRole('menuitem').count(), 5);
     assert.equal(await action('按整组筛选').count(), 0);
