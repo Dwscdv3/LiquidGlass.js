@@ -62,11 +62,22 @@ try {
       // The old fixed point can land on the larger slider. Both native
       // range ownership and a free swipe on the panel are checked below.
       assert.equal(await p.evaluate((y) => document.elementFromPoint(83, y).id, panelY), 'detail');
+      // A CDP touchMove may return while Chromium is still showing the
+      // previous sample. Measure during delivery of the requested move,
+      // after the stack handler, without polling for a passing position.
+      const targetX = 207;
+      await p.evaluate((target) => {
+        function sample(event) {
+          if (event.pointerType !== 'touch' || event.clientX !== target) return;
+          window.removeEventListener('pointermove', sample);
+          window.liveDrag = { x: document.getElementById('detail').getBoundingClientRect().left };
+        }
+        window.addEventListener('pointermove', sample);
+      }, targetX);
       await touch('touchStart', 83);
       await touch('touchMove', 126);
-      await touch('touchMove', 207);
-      await p.waitForTimeout(92);
-      const x = await p.locator('#detail').evaluate((el) => el.getBoundingClientRect().left);
+      await touch('touchMove', targetX);
+      const { x } = await (await p.waitForFunction(() => window.liveDrag)).jsonValue();
       assert.ok(
         Math.abs(x - 140) < 3,
         'live drag x ' +
