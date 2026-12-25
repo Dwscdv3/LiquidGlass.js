@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f6f7f9">
   <title>LiquidGlass.js · 液态玻璃组件库</title>
   <meta name="description" content="在普通 DOM 网页里体验液态玻璃。拖动水滴、按住按钮滑选菜单，切换深浅外观，观察实时折射与 HDR 高光。">
-  <link rel="stylesheet" href="./demo/style.css?v=ba62a25c292a">
+  <link rel="stylesheet" href="./demo/style.css?v=7286befcb1c7">
   <link rel="stylesheet" href="./liquid-glass.css">
   <link rel="icon" type="image/svg+xml" href="./mark.svg">
   <link rel="preload" as="image" href="./demo/alpine.webp">
@@ -14,7 +14,7 @@
 <body>
 <header class="lg-ui">
   <div class="brand">
-    <svg viewBox="0 0 40 43" fill="none" aria-hidden="true">
+    <svg id="brand-drop" viewBox="0 0 40 43" fill="none" aria-hidden="true">
       <defs>
         <linearGradient id="drop" x1=".16" y1="1" x2=".83" y2=".06">
           <stop stop-color="#3831d8"/><stop offset=".35" stop-color="#2786ff"/><stop offset=".65" stop-color="#7bccff"/><stop offset=".88" stop-color="#cf9afe"/><stop offset="1" stop-color="#ffa1be"/>
@@ -241,7 +241,17 @@
   </div>
   <p id="clip-error" hidden>视频无法载入。请检查网络，或打开原文查看。</p>
 </dialog>
+<template id="loading-screen">
+  <dialog class="loading-screen" aria-labelledby="loading-label">
+    <div>
+      <svg viewBox="0 0 40 43" aria-hidden="true"><use href="#brand-drop"/></svg>
+      <strong>LiquidGlass<span>.js</span></strong>
+      <p id="loading-label">正在准备菜单和面板…</p>
+    </div>
+    <button type="button" autofocus>直接进入 <span aria-hidden="true">→</span></button>
+  </dialog>
+</template>
 <script defer src="./demo/html2canvas.min.js"></script>
-<script defer src="./demo/main.js?v=bf04c4971696"></script>
+<script defer src="./demo/main.js?v=3344846c6b49"></script>
 </body>
 </html>

@@ -802,6 +802,119 @@ button.lg-clear.lg-clear-field {
 .lg-control [hidden] {
   display: none !important;
 }
+/* Dragging changes these every frame. Keep them out of the entire form
+   subtree. Only the two fixed pseudo-elements need the wash and rim.
+   Universal syntax preserves var() fallbacks on content-sized sheets. */
+@property --lg-sheet-height {
+  syntax: '*';
+  inherits: false;
+}
+@property --lg-sheet-down {
+  syntax: '*';
+  inherits: false;
+}
+@property --lg-sheet-depth {
+  syntax: '*';
+  inherits: false;
+}
+@property --lg-panel-wash {
+  syntax: '*';
+  inherits: false;
+}
+@property --lg-panel-mask {
+  syntax: '*';
+  inherits: false;
+}
+/* Persistent glass shares the panel lens, but never moves a scroller's
+   children. The shell and the panel use identical anchor geometry. */
+.lg-panel {
+  border: 0;
+  border-radius: var(--lg-panel-span, 31px);
+  corner-shape: var(--lg-panel-shape, superellipse(1.72));
+  backdrop-filter: var(--lg-panel-field, blur(calc(18px * var(--lg-blur-scale, 1))) saturate(1.52));
+  background-color: color-mix(
+    in srgb,
+    var(--lg-panel-color, light-dark(#fafafd, #22242c))
+      calc(82% - 26% * var(--lg-clear, 0) + 17% * var(--lg-dense, 0)),
+    transparent
+  );
+  box-shadow:
+    0 0 0 1px light-dark(#1a2d4c12, #ffffff0a),
+    0 2px 6px light-dark(#1520450b, #0002),
+    0 12px 28px -10px light-dark(#25376532, #0006);
+}
+.lg-panel-optics {
+  position: absolute;
+  pointer-events: none;
+  overflow: clip;
+  width: 0;
+  height: 0;
+  top: 0;
+  left: 0;
+  left: anchor(left, 0px);
+  top: anchor(top, 0px);
+  width: anchor-size(width, 0px);
+  height: anchor-size(height, 0px);
+}
+.lg-panel-optics > svg {
+  width: 0;
+  height: 0;
+}
+/* A one-pixel backdrop clamps every sample to its own colour. Let the
+   aperture reach out on all four sides, then keep just the curved 1px
+   border. Clip overflow on the square shell, never on a second rounded
+   ancestor: Chromium can discard the mask under that extra clip. */
+.lg-panel-optics::before {
+  /* Borders snap to device pixels. An integral aperture at 125%, 150%
+     and 175% avoids dropping half of the reflected edge on one side. */
+  --lg-aperture: 56px;
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--lg-aperture));
+  border: var(--lg-aperture) solid transparent;
+  border-radius: calc(var(--lg-aperture) + var(--lg-panel-span, 31px));
+  corner-shape: var(--lg-panel-shape, superellipse(1.72));
+  padding: 1px;
+  mask:
+    linear-gradient(black 0 0) padding-box,
+    linear-gradient(black 0 0) content-box;
+  mask-composite: exclude;
+  backdrop-filter: blur(22px) saturate(1.35);
+  opacity: 0.34;
+}
+.lg-panel-optics::after {
+  --lg-panel-mask: inherit;
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--lg-panel-span, 31px);
+  corner-shape: var(--lg-panel-shape, superellipse(1.72));
+  mask: var(--lg-panel-mask, linear-gradient(transparent, transparent)) center / 100% 100%;
+  background: var(--lg-panel-light, white);
+  opacity: 0.94;
+}
+@media (dynamic-range: high) {
+  .lg-panel-optics::after {
+    opacity: 0.48;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .lg-panel {
+    background: var(--lg-panel-color, light-dark(#fafafd, #22242c));
+    backdrop-filter: none;
+    box-shadow: none;
+    outline: 1px solid currentColor;
+    outline-offset: -1px;
+  }
+  .lg-panel:focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -3px;
+  }
+  .lg-panel-optics::before,
+  .lg-panel-optics::after {
+    content: none;
+  }
+}
 /* Native dialogs sample the page directly. As a sheet approaches the upper
    detent it becomes more opaque, keeping long text legible. */
 .lg-overlay {
@@ -830,6 +943,8 @@ button.lg-clear.lg-clear-field {
   scrollbar-width: thin;
 }
 .lg-overlay::after {
+  --lg-sheet-depth: inherit;
+  --lg-panel-mask: inherit;
   content: '';
   position: absolute;
   inset: 0;
@@ -1933,6 +2048,10 @@ button.lg-clear.lg-clear-field {
 .lg-colors:has(> .lg-color-heading > .lg-scroll-edge) {
   will-change: opacity;
 }
+.lg-sheet-scroll,
+.lg-sheet-scroll::after {
+  --lg-panel-wash: inherit;
+}
 .lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge)::after {
   content: '';
   position: absolute;
@@ -2011,8 +2130,18 @@ button.lg-clear.lg-clear-field {
      out of the interior of each blur band. */
   --lg-edge-step: 0.16;
   --lg-edge-stop: 65%;
-  backdrop-filter: blur(calc(var(--lg-edge-blur, 4px) * var(--lg-edge-step) * var(--lg-edge-progress)));
+  --lg-edge-sigma: calc(var(--lg-edge-blur, 4px) * var(--lg-edge-step) * var(--lg-edge-progress));
+  backdrop-filter: blur(var(--lg-edge-sigma));
   mask-image: linear-gradient(var(--lg-edge-direction), black var(--lg-edge-stop), transparent);
+}
+/* Subpixel blurs can compile a separate 2D shader for a single frame.
+   Below 1/sqrt(2) raster px, blend the smallest separable kernel with the
+   original at each band. Approximate the falloff of the first Gaussian
+   neighbour. A quadratic fade leaves a visible haze on fine stripes. */
+.lg-scroll-edge[data-style='gradient'][data-lg-kernel] > span {
+  --lg-edge-ratio: clamp(0.2, var(--lg-edge-sigma) / var(--lg-edge-min), 1);
+  backdrop-filter: blur(max(var(--lg-edge-sigma), var(--lg-edge-min)));
+  opacity: calc(2 / (1 + exp(1 / (var(--lg-edge-ratio) * var(--lg-edge-ratio)) - 1)));
 }
 .lg-scroll-edge[data-style='gradient'][data-side='bottom'] > span {
   top: auto;
@@ -2032,8 +2161,15 @@ button.lg-clear.lg-clear-field {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(var(--lg-edge-direction), black, rgb(0 0 0 / 0.76) 34%, transparent);
-  opacity: calc(var(--lg-edge-progress) * var(--lg-edge-dim, 0.4));
+  /* Put alpha in the stops. A separate opacity can compile a cold blend
+     shader, and promoting this layer can change the text AA behind it. */
+  --lg-edge-shade: calc(var(--lg-edge-progress) * var(--lg-edge-dim, 0.4));
+  background: linear-gradient(
+    var(--lg-edge-direction),
+    rgb(0 0 0 / var(--lg-edge-shade)),
+    rgb(0 0 0 / calc(0.76 * var(--lg-edge-shade))) 34%,
+    transparent
+  );
 }
 .lg-scroll-edge[data-style='hard'] {
   --lg-edge-extra: 0px;
@@ -2666,8 +2802,9 @@ dialog.lg-photo-view::backdrop {
 }
 
 /* Keep horizontal pulls available while the browser pans vertical overflow.
-   With no overflow, keep both axes. The overlay scrollbar is mounted only
-   while its port can scroll. Forced colors use the native scrollbars. */
+   With no overflow, keep both axes. Visible ports mount the indicator only
+   when they can scroll. Closed sheets retain the last measurement until
+   they reopen. Forced colors use the native scrollbars. */
 .lg-morph-viewport > .lg-menu,
 .lg-overlay,
 .lg-sheet-scroll {
@@ -2682,6 +2819,15 @@ dialog.lg-photo-view::backdrop {
 }
 .lg-menu-layer[data-lg-slide] .lg-menu:not(.lg-popover) {
   touch-action: none;
+}
+/* Slide selection already requires that the rows fit. A scrollable layer
+   around the zooming text can send Chromium down a costly blur path on
+   first open. Keep clipping and the same focus curve. Restore native
+   overflow at rest, including when content grows without resizing the box. */
+.lg-menu-layer[data-lg-slide]:is([data-state='opening'], [data-state='closing'])
+  .lg-morph-viewport
+  > .lg-menu:not(.lg-popover) {
+  overflow-y: hidden;
 }
 .lg-menu-capsule {
   position: absolute;
@@ -2998,8 +3144,31 @@ dialog.lg-photo-view::backdrop {
   user-select: text;
   font-weight: 400;
 }
-.lg-ui.lg-toolbar .lg-search input::placeholder {
-  color: var(--lg-soft);
+/* Separate text from the photo or contact beneath it without duplicating
+   editable glyphs. Let forced colors supply the native placeholder ink. */
+@media (forced-colors: none) {
+  /* The optional tint system below owns its own background, including
+     joined material. Give standalone fields a subdued backing as well. */
+  :where(.lg-search:not([data-lg-joined]) > [data-liquid-glass]) {
+    background-color: light-dark(#fff4, #06081066);
+  }
+  .lg-search input,
+  .lg-ui :is(input.lg-text, textarea) {
+    text-shadow: 0 0 2px light-dark(#fff, #000a);
+  }
+  .lg-search input::placeholder,
+  .lg-ui :is(input.lg-text, textarea)::placeholder {
+    opacity: 1;
+    color: light-dark(#303647, #c8cdd9);
+    text-shadow: inherit;
+  }
+  .lg-search[data-lg-lifted] input,
+  .lg-search[data-lg-lifted] input::placeholder {
+    text-shadow: 0 0 2px light-dark(#fff, #000c);
+  }
+  .lg-search[data-lg-lifted] input::placeholder {
+    color: light-dark(#303647, #dce0ea);
+  }
 }
 .lg-ui.lg-toolbar .lg-search-content::before,
 .lg-ui.lg-toolbar .lg-clear {

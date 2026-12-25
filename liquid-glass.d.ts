@@ -4,6 +4,16 @@ export as namespace LiquidGlassJS;
 export type Appearance = 'light' | 'dark';
 export type Theme = Appearance | 'auto';
 export type SurfaceTheme = Theme | 'inherit';
+export interface PrewarmOptions {
+  /** Defaults to both surfaces. */
+  surfaces?: readonly ('menu' | 'sheet')[];
+  /** Defaults to document.body. For a modal loader pass the open dialog. */
+  container?: HTMLElement;
+  theme?: SurfaceTheme;
+  signal?: AbortSignal;
+}
+/** Opt in during loading. True means the poses ran, not that the GPU is idle. */
+export function prewarmGlass(options?: PrewarmOptions): Promise<boolean>;
 export type Lens = 'auto' | 'css' | 'svg' | 'external';
 export type Light = 'auto' | 'sdr' | 'avif' | 'gpu' | 'css';
 export type Detent = 'medium' | 'large';
@@ -121,6 +131,10 @@ export interface MenuOptions extends PanelLightOptions {
   cornerSmoothing?: number;
   /** An independently authored preview for a context menu. */
   preview?: HTMLElement;
+  /** Maximum preview width in CSS pixels, subject to space available beside the menu. Default 480. */
+  previewMaxWidth?: number;
+  /** Maximum preview height in CSS pixels, subject to space available above the menu. Default 490. */
+  previewMaxHeight?: number;
   /** Delegate a context menu to matching descendants of the trigger. */
   contextTarget?: string;
   tracking?: boolean;
@@ -301,6 +315,17 @@ export class GlassWheel extends FormControl<HTMLSelectElement> {
   constructor(input: HTMLSelectElement, options?: { rowHeight?: number });
   choose(index: number): void;
 }
+export interface PanelOptions {
+  /** Nominal corner radius in CSS pixels, before extending the shoulders. */
+  radius?: number;
+  /** Displacement in CSS pixels. Zero retains the CSS frost and rim without a lens. Default 18. */
+  refraction?: number;
+  theme?: SurfaceTheme;
+}
+export class GlassPanel extends Component {
+  constructor(host: HTMLElement, options?: PanelOptions);
+  refresh(): void;
+}
 export class GlassDialog extends Component<HTMLDialogElement> {
   constructor(dialog: HTMLDialogElement, options?: DialogOptions);
   readonly edge?: GlassScrollEdge;
@@ -408,6 +433,7 @@ export type GlassControl =
   | GlassGroup
   | ConnectedGroup
   | GlassToolbar
+  | GlassPanel
   | GlassSidebar
   | GlassTabs
   | GlassSegment
@@ -460,7 +486,10 @@ export interface ControlOptions {
   collapse: { bar?: HTMLElement; distance?: number; edge?: HeaderEdge };
   edit: EditOptions;
 }
-type OptionsByControl = ControlOptions & Record<DialogKind, DialogOptions>;
+type OptionsByControl = ControlOptions &
+  Record<Exclude<DialogKind, 'panel'>, DialogOptions> & {
+    panel: PanelOptions | DialogOptions;
+  };
 export type EnhanceOptions = Partial<OptionsByControl> & {
   observe?: boolean;
   byId?: Record<string, OptionsByControl[keyof OptionsByControl]>;

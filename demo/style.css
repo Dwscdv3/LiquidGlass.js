@@ -120,6 +120,73 @@ a.lg-button {
   height: 34px;
   width: 32px;
 }
+.loading-screen[open] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 24px;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--ink);
+  background: var(--canvas);
+  /* Preserve text antialiasing when the first SVG backdrop is painted. */
+  will-change: transform;
+}
+/* After the loader has painted, let Chromium draw the page under it too.
+   Without this identity filter its opaque background can defer the page's
+   displacement pipelines until close. Limit the extra pass to warm-up. */
+.loading-screen[open]:has(> [inert]) {
+  filter: opacity(1);
+}
+.loading-screen svg {
+  display: block;
+  width: 64px;
+  margin: 0 auto 18px;
+}
+.loading-screen strong {
+  font: 660 30px/1.2 var(--lg-system-font);
+  letter-spacing: -1px;
+}
+.loading-screen strong span,
+.loading-screen #loading-label {
+  color: var(--muted);
+}
+.loading-screen #loading-label {
+  margin: 12px 0 32px;
+  font-size: 15px;
+}
+.loading-screen button {
+  position: absolute;
+  bottom: max(6vh, env(safe-area-inset-bottom));
+  min-height: 44px;
+  padding: 0 20px;
+  color: var(--blue);
+  border-radius: 24px;
+  font-weight: 550;
+}
+@media (max-height: 340px) {
+  .loading-screen[open] {
+    padding: 12px;
+    grid-template-rows: 1fr auto;
+  }
+  .loading-screen svg {
+    width: 40px;
+    margin-bottom: 6px;
+  }
+  .loading-screen #loading-label {
+    margin: 4px 0 12px;
+  }
+  .loading-screen button {
+    position: static;
+    margin-bottom: env(safe-area-inset-bottom);
+  }
+}
 h1 {
   font-size: 24px;
   letter-spacing: -1px;
@@ -2110,12 +2177,47 @@ pre {
     #233989
   );
 }
+/* Only the landscape changes. The panel uses the library's default material. */
+.case-panel-scene {
+  --sky: #eb6882;
+  --horizon: #ffcb8f;
+  --ridge: #a74577;
+  --lake: #703880;
+  position: relative;
+  display: grid;
+  align-items: center;
+  padding: 21px clamp(12px, 6%, 24px);
+  min-height: 164px;
+  border-radius: 24px;
+  corner-shape: superellipse(1.7);
+  background:
+    radial-gradient(circle at 84% 28%, #fff8e1 13px, transparent 14px),
+    linear-gradient(transparent 69%, var(--lake) 69%, var(--ridge)),
+    linear-gradient(158deg, transparent 57%, var(--ridge) 57.5%),
+    linear-gradient(198deg, transparent 55%, var(--lake) 55.5%),
+    linear-gradient(var(--sky), var(--horizon) 70%);
+}
+.case-panel-scene:has(input:checked) {
+  --sky: #203477;
+  --horizon: #48c9eb;
+  --ridge: #2455a8;
+  --lake: #17275d;
+}
+.case-panel-scene aside {
+  display: grid;
+  width: min(100%, calc(88px + 64px * var(--lg-scale)));
+  padding: 16px 18px;
+  gap: 6px;
+}
+.case-panel-scene .case-row {
+  cursor: pointer;
+}
 .case-thumb {
   font-size: 18px;
   width: 100%;
 }
 .art-0 {
-  background:
+  --case-art:
     linear-gradient(160deg, transparent 52%, #fff5 53%, #926dee22 57%),
     radial-gradient(
       85% 120% at 28% 110%,
@@ -2126,6 +2228,7 @@ pre {
       #fea788 89%,
       #a36bad
     );
+  background: var(--case-art);
 }
 .art-1 {
   background: radial-gradient(
@@ -2448,6 +2551,19 @@ pre {
   min-height: 0;
   aspect-ratio: 1.16;
   border-radius: 20px;
+}
+/* Clip both fills together. Splitting just the stripe moves the cold
+   LinearGradient8 compile from touch scrolling to desktop expansion. */
+#sheet-edit .case-covers .art-0 {
+  overflow: clip;
+  background: none;
+}
+#sheet-edit .case-covers .art-0::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--case-art);
+  pointer-events: none;
 }
 #sheet-edit .case-covers input {
   position: absolute;
