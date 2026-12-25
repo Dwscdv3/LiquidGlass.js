@@ -108,6 +108,7 @@ async function checkReadOnlyMenu(page) {
   const track = page.getByRole('group', { name: '图片版本' });
   const compressed = page.locator('#lbPanel .media-row').last();
   assert.equal(await compressed.locator('.media-row-name').innerText(), '压缩 WebP');
+  assert.match(await compressed.locator('.media-row-note').innerText(), /省 [1-9]\d?%/);
   await track.getByRole('button', { name: '压缩' }).click();
   await page.waitForFunction(() => {
     const image = document.querySelector('#lbImage');
@@ -155,10 +156,33 @@ async function checkTagMask(browser, channel, dpr) {
     const row = page.locator('.grid[data-tag-blur] .grid-row:has(.card-tag)').first();
     await row.waitFor();
     await page.evaluate(() => document.fonts.ready);
+    // At fractional scale the same rounded clip can rasterize differently
+    // from one capture to the next. Paint the test pattern and the actual
+    // title wash once across the row. This also gives every gap its own
+    // high-contrast signal without moving the cards or changing their mask.
+    const { wash, height, gap, offset } = await row.evaluate((node) => {
+      const [a, b] = node.querySelectorAll('.card');
+      const info = a.querySelector('.info');
+      const right = a.getBoundingClientRect().right;
+      const left = b.getBoundingClientRect().left;
+      return {
+        wash: getComputedStyle(info).backgroundImage,
+        height: info.getBoundingClientRect().height,
+        gap: (right + left) / 2,
+        offset: node.getBoundingClientRect().left,
+      };
+    });
+    assert.match(wash, /gradient\(/);
     await page.addStyleTag({
       content: `
     .grid .card .card-bm, .grid .frame img {visibility:hidden!important}
-    .grid .frame {background:repeating-linear-gradient(90deg,#fff 0 3px,#000 3px 6px)!important}
+    .grid .grid-row {
+      background:${wash} 0 100% / 100% ${height}px no-repeat,
+        repeating-linear-gradient(90deg,#fff 0 4px,#000 4px 8px)!important;
+    }
+    .grid .card, .grid .card .frame, .grid .card .info {
+      background:transparent!important; border-color:transparent!important; box-shadow:none!important;
+    }
     .grid .card, .grid .frame img {transition:none!important}
   `,
     });
@@ -175,9 +199,7 @@ async function checkTagMask(browser, channel, dpr) {
     const top = Math.floor((Math.min(...tags.map((tag) => tag.top)) - 4) * dpr);
     const bottom = Math.ceil((Math.max(...tags.map((tag) => tag.bottom)) + 4) * dpr);
     const take = async (name) => {
-      // A cold 1.5x render can change a one-pixel column on the rounded
-      // cover edge even between two frames with the same filter. Require
-      // two identical strips per state before comparing the two states.
+      // Require two consecutive identical strips for each filter state.
       const path = '.test-output/' + channel + '-gallery-tags-' + dpr + '-' + name + '.png';
       const captures = [];
       let previous;
@@ -196,22 +218,38 @@ async function checkTagMask(browser, channel, dpr) {
       assert.fail(`Unstable ${name} tag strip in ${channel} at ${dpr}x`);
     };
     const glass = await take('glass');
-    await page.addStyleTag({ content: '.grid .grid-row::before{backdrop-filter:none!important}' });
+    const toggle = await page.addStyleTag({
+      content: '.grid .grid-row::before{backdrop-filter:none!important}',
+    });
     const plain = await take('plain');
+    // Deliberately open an 8px window in the first gap. A fixture that
+    // no longer exposes the backdrop must fail even when outside === 0.
+    await toggle.evaluate(
+      (style, x) => {
+        style.textContent = `.grid .grid-row::before {
+        mask:linear-gradient(black,black) ${x}px 0 / 8px 100% no-repeat!important
+      }`;
+      },
+      gap - offset - 4
+    );
+    const leak = await take('gap');
     let inside = 0,
-      outside = 0;
+      outside = 0,
+      injected = 0;
     assert(top >= 0 && bottom <= glass.height);
     for (let i = top * glass.width * 4; i < bottom * glass.width * 4; i += 4) {
-      if (Math.abs(glass.data[i + 1] - plain.data[i + 1]) < 8) continue;
       const x = (((i / 4) % glass.width) + 0.5) / dpr;
+      if (Math.abs(x - gap) < 4 && Math.abs(leak.data[i + 1] - plain.data[i + 1]) >= 8) injected++;
+      if (Math.abs(glass.data[i + 1] - plain.data[i + 1]) < 8) continue;
       const y = (Math.floor(i / 4 / glass.width) + 0.5) / dpr;
       if (tags.some((t) => x >= t.left - 1 && x <= t.right + 1 && y >= t.top - 1 && y <= t.bottom + 1))
         inside++;
       else outside++;
     }
-    console.log(channel, dpr, 'blur pixels', { inside, outside });
+    console.log(channel, dpr, 'blur pixels', { inside, outside, injected });
     assert(inside > 300, 'Tag blur is missing');
     assert.equal(outside, 0, 'Blur spilled into the cover or the next card');
+    assert(injected > 100, 'Missed a deliberate leak between two cards');
   } finally {
     await page.close();
   }

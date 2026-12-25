@@ -114,7 +114,9 @@ function preview(fixture, illustrate, book) {
     await image.decode();
     const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
     canvas.getContext('2d').drawImage(image, 0, 0);
-    const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.4 });
+    // The tiny vector originals often beat a normal raster encode. Use a
+    // visibly lossy example at the same dimensions for the comparison.
+    const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.04 });
     photo.compressed = URL.createObjectURL(blob);
     return blob.size;
   }
