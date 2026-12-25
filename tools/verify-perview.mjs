@@ -646,36 +646,32 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
           const until = await version.boundingBox();
           assert.ok(until && until.height >= 32);
           assert(
-            await version.evaluate(
-              (e) =>
-                e.classList.contains('lg-button') &&
-                !!LiquidGlassJS.glassFor(e) &&
-                getComputedStyle(e.querySelector('[data-glass-pane]')).backdropFilter === 'none' &&
-                getComputedStyle(e.querySelector('[data-glass-rim]')).display === 'block' &&
-                parseFloat(getComputedStyle(e).borderTopLeftRadius) >= e.offsetHeight / 2
-            )
+            await version.evaluate((button) => {
+              const host = button.parentElement;
+              return (
+                LiquidGlassJS.controlFor(host) instanceof LiquidGlassJS.GlassSegment &&
+                host.querySelectorAll('[data-glass-selector]').length === 1 &&
+                host.querySelectorAll('[data-glass-inset]').length === 1 &&
+                !host.querySelector('.lg-button')
+              );
+            })
           );
           await page.mouse.move(until.x + 12, until.y + 12);
           await page.mouse.down();
           await page.waitForFunction(() => {
-            const button = document.querySelector('.media-seg button');
+            const host = document.querySelector('.media-seg');
             return (
-              button.dataset.lgLifted === 'held' &&
-              getComputedStyle(button.querySelector('[data-glass-pane]')).backdropFilter.includes(
-                'url('
-              ) &&
-              button.querySelector('[data-liquid-glass]').getBoundingClientRect().width >
-                button.getBoundingClientRect().width + 2
+              host.dataset.lgLifted === 'held' &&
+              parseFloat(getComputedStyle(host.querySelector('[data-glass-selector]')).opacity) > 0 &&
+              host.querySelector('[aria-pressed=true]').dataset.mediaVersion === 'orig' &&
+              host.querySelector('.on').dataset.mediaVersion === 'compressed'
             );
           });
           await page.mouse.move(until.x + until.width + 20, until.y + 12, { steps: 5 });
           await page.mouse.up();
           await page.waitForFunction(() => {
-            const button = document.querySelector('.media-seg button');
-            return (
-              !button.dataset.lgLifted &&
-              getComputedStyle(button.querySelector('[data-glass-pane]')).backdropFilter === 'none'
-            );
+            const host = document.querySelector('.media-seg');
+            return !host.dataset.lgLifted && host.querySelector('[aria-pressed=true].on');
           });
           assert.equal(await at('.media-seg .on').getAttribute('data-media-version'), 'compressed');
           assert.equal(await at('#lbImage').getAttribute('src'), image);

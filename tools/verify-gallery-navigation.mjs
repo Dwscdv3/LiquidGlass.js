@@ -123,7 +123,21 @@ async function mediaTray(browser, glass) {
       await box.locator('.media-actions button').innerText(),
       action === 'compress' ? '重新压缩…' : '下载原图'
     );
-    assert.equal(await box.locator('[data-media-version].lg-button').count(), glass ? 2 : 0);
+    assert.equal(await box.locator('[data-media-version].lg-button').count(), 0);
+    const segment = box.getByRole('group', { name: '图片版本' });
+    assert.equal(await segment.locator('button[data-media-version]').count(), 2);
+    assert.equal(await segment.locator('[data-glass-inset]').count(), glass ? 1 : 0);
+    if (glass) {
+      assert.ok(
+        await segment.evaluate((host, version) => {
+          const control = LiquidGlassJS.controlFor(host);
+          return (
+            control instanceof LiquidGlassJS.GlassSegment &&
+            control.buttons[control.selected].dataset.mediaVersion === version
+          );
+        }, version)
+      );
+    }
   };
   try {
     await page.goto(galleryOrigin + (glass ? '' : '/?glass=off'));
@@ -153,7 +167,7 @@ async function mediaTray(browser, glass) {
         return { count: buttons.length, idle, live };
       });
       assert.deepEqual(optics, {
-        count: 3,
+        count: 1,
         idle: true,
         live: ['lbNext', 'lbShare', 'lbCopy', 'lbClose'],
       });
@@ -230,6 +244,158 @@ async function mediaTray(browser, glass) {
   }
 }
 
+async function versionSelection(browser, channel, width) {
+  const touch = width < 400;
+  const page = await browser.newPage({
+    viewport: { width, height: 850 },
+    offline: true,
+    serviceWorkers: 'block',
+    hasTouch: touch,
+  });
+  page.setDefaultTimeout(7000);
+  const fixture = galleryFixture(touch);
+  const errors = [],
+    sources = [],
+    writes = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith('/api/full/') && url.searchParams.has('v'))
+      sources.push(url.searchParams.get('v'));
+  });
+  await routeGallery(page, fixture, errors);
+  const both = { hasOriginal: true, origBytes: 2637921, hasCompressed: true, avifBytes: 461440 };
+  let files = both;
+  let delayed = false;
+  const release = Promise.withResolvers();
+  await page.route('**/api/media/10000/0', (route) =>
+    files
+      ? route.fulfill({ json: files })
+      : route.fulfill({ status: 503, json: { error: '模拟媒体离线' } })
+  );
+  await page.route(/\/api\/media\/(original|compress)$/, async (route) => {
+    writes.push(new URL(route.request().url()).pathname);
+    if (delayed) await release.promise;
+    await route.fulfill({ status: 503, json: { error: '模拟任务失败' } });
+  });
+  const track = page.getByRole('group', { name: '图片版本' });
+  const original = track.locator('[data-media-version=orig]');
+  const compressed = track.locator('[data-media-version=compressed]');
+  const choose = (button) => (touch ? button.tap() : button.click());
+  const settled = async (version) => {
+    await page.waitForFunction((version) => {
+      const host = document.querySelector('.media-seg');
+      const image = document.querySelector('#lbImage');
+      if (
+        !host ||
+        host.dataset.lgLifted ||
+        lb.pendingVersion ||
+        !image.complete ||
+        image.currentSrc !== image.src ||
+        !image.naturalWidth
+      )
+        return false;
+      const control = LiquidGlassJS.controlFor(host);
+      return (
+        control?.buttons[control.selected]?.dataset.mediaVersion === version &&
+        host.querySelector('.on[aria-pressed=true]')?.dataset.mediaVersion === version
+      );
+    }, version);
+    assert.equal(await page.evaluate(() => String(lb.record.pid) + '/' + lb.index), '10000/0');
+  };
+  try {
+    await page.goto(galleryOrigin);
+    await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
+    await page.locator('.card .frame').first().click();
+    await page.waitForSelector('.lg-photo-transfer', { state: 'detached' });
+    await settled('orig');
+    await track.scrollIntoViewIfNeeded();
+    const host = await track.elementHandle();
+    const left = await original.boundingBox(),
+      right = await compressed.boundingBox();
+    assert.ok(left.height >= (touch ? 44 : 34) && Math.abs(left.width - right.width) < 1);
+    await page.screenshot({ path: `.test-output/${channel}-gallery-version-${width}.png` });
+    await choose(original);
+    await settled('orig');
+    assert.deepEqual(sources, []);
+    if (touch) {
+      await choose(compressed);
+    } else {
+      // Commit exactly once, on release. Preview and cancellation never load anything.
+      await original.hover();
+      await page.mouse.down();
+      await page.mouse.move(right.x + right.width / 2, right.y + right.height / 2, { steps: 6 });
+      assert.equal(await compressed.getAttribute('aria-pressed'), 'true');
+      assert.equal(await original.evaluate((button) => button.classList.contains('on')), true);
+      assert.deepEqual(sources, []);
+      await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await page.mouse.up();
+      await settled('orig');
+      assert.deepEqual(sources, []);
+      await original.hover();
+      await page.mouse.down();
+      await page.mouse.move(right.x + right.width / 2, right.y + right.height / 2, { steps: 6 });
+      await page.mouse.up();
+    }
+    await settled('compressed');
+    assert.deepEqual(sources, ['compressed']);
+    assert.ok(await host.evaluate((node) => node.isConnected));
+    if (touch) {
+      await choose(original);
+      await settled('orig');
+      assert.deepEqual(sources, ['compressed', 'orig']);
+    } else {
+      assert.equal(await track.locator(':focus').count(), 0);
+      await compressed.focus();
+      await page.keyboard.press('ArrowLeft');
+      await settled('orig');
+      assert.ok(await original.evaluate((node) => node.matches(':focus')));
+      await page.keyboard.press('End');
+      await settled('compressed');
+      await page.keyboard.press('Home');
+      await settled('orig');
+      assert.deepEqual(sources, ['compressed', 'orig', 'compressed', 'orig']);
+
+      files = null;
+      await choose(compressed);
+      await page.locator('#toast').filter({ hasText: '模拟媒体离线' }).waitFor();
+      await settled('orig');
+      assert.equal(await track.locator(':focus').count(), 0);
+      files = { hasOriginal: true, hasCompressed: false };
+      await choose(compressed);
+      await page.locator('#toast').filter({ hasText: '模拟任务失败' }).waitFor();
+      await settled('orig');
+      assert.deepEqual(writes, ['/api/media/compress']);
+      assert.equal(await page.locator('.media-progress').count(), 0);
+      assert.deepEqual(sources, ['compressed', 'orig', 'compressed', 'orig']);
+      // A delayed download cannot undo a newer selection or submit twice.
+      files = { hasOriginal: false, hasCompressed: true };
+      await choose(compressed);
+      await settled('compressed');
+      delayed = true;
+      const request = page.waitForRequest('**/api/media/original');
+      await choose(original);
+      await request;
+      await choose(original);
+      await choose(compressed);
+      await settled('compressed');
+      const response = page.waitForResponse('**/api/media/original');
+      release.resolve();
+      await (await response).finished();
+      await settled('compressed');
+      assert.deepEqual(writes, ['/api/media/compress', '/api/media/original']);
+      assert.deepEqual(sources, ['compressed', 'orig', 'compressed', 'orig', 'compressed']);
+      assert.equal(await page.locator('.media-progress').count(), 0);
+      assert.ok(await host.evaluate((node) => node.isConnected));
+    }
+    assert.deepEqual(errors, []);
+    console.log(channel, width, 'version selection OK');
+  } finally {
+    release.resolve();
+    await page.close();
+  }
+}
+
 // Real video frames exercise native controls and teardown. Encode a short
 // silent test pattern locally so the fixture never needs a codec binary.
 async function testMovie(page) {
@@ -275,6 +441,7 @@ for (const channel of channels) {
     await pageBoundary(browser);
     for (const glass of [true, false]) await mediaTray(browser, glass);
     for (const width of [1376, 390]) {
+      await versionSelection(browser, channel, width);
       const page = await browser.newPage({
         viewport: { width, height: 850 },
         serviceWorkers: 'block',

@@ -256,7 +256,7 @@ async function trial(run, variant) {
     await page.locator('.card .frame').first().click();
     await page.waitForFunction((w) => document.getElementById('lbImage').naturalWidth === w, width);
     await page.waitForSelector('.lg-photo-transfer', { state: 'detached' });
-    await page.waitForSelector('.media-seg .lg-button.on[data-media-version=orig]');
+    await page.waitForSelector('.media-seg [data-media-version=orig].on[aria-pressed=true]');
     await page.mouse.move(600, 300);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(350);

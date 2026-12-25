@@ -3,10 +3,8 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { transform } from 'esbuild';
-import { galleryFixture } from './gallery-fixture.mjs';
+import { galleryFixture, galleryRoot as app, galleryWeb as src } from './gallery-fixture.mjs';
 import { landscape } from '../demo/landscape.js';
-const app = '.worktrees/PERView',
-  src = join(app, 'web');
 const read = (name) => readFile(join(src, name), 'utf8');
 const script = (text) => '<script>' + text.replace(/<\/script/gi, '<\\/script') + '</script>';
 // A short original text keeps the chapter list, bookmarks and progress
@@ -108,7 +106,22 @@ function preview(fixture, illustrate, book) {
     }
     return cache.get(path);
   }
-  window.galleryPhoto = (path) => picture(path).url;
+  // A local comparison needs two genuinely different sources. Chromium's
+  // canvas can encode WebP offline. The actual app still uses server AVIF.
+  async function compress(photo) {
+    const image = new Image();
+    image.src = photo.url;
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+    canvas.getContext('2d').drawImage(image, 0, 0);
+    const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.4 });
+    photo.compressed = URL.createObjectURL(blob);
+    return blob.size;
+  }
+  window.galleryPhoto = (path) => {
+    const photo = picture(path);
+    return /[?&]v=compressed(?:&|$)/.test(path) ? photo.compressed : photo.url;
+  };
   window.fetch = async (path, opts = {}) => {
     const method = (opts.method || 'GET').toUpperCase();
     if (typeof path !== 'string' || !path.startsWith('/api/'))
@@ -119,13 +132,17 @@ function preview(fixture, illustrate, book) {
       JSON.parse(opts.body).op === 'progress';
     if (method !== 'GET' && method !== 'HEAD' && path !== '/api/settings' && !progress)
       return Response.json({ error: '离线预览不执行写操作' }, { status: 403 });
-    if (method === 'GET' && /^\/api\/media\/\d+\/\d+$/.test(path))
+    if (method === 'GET' && /^\/api\/media\/\d+\/\d+$/.test(path)) {
+      const photo = picture(path.replace('/media/', '/full/'));
+      photo.encoding ??= compress(photo);
       return Response.json({
         hasOriginal: true,
-        origBytes: picture(path.replace('/media/', '/full/')).size,
+        origBytes: photo.size,
         ext: 'SVG',
-        hasCompressed: false,
+        hasCompressed: true,
+        avifBytes: await photo.encoding,
       });
+    }
     return Response.json(data(path, method, opts.body));
   };
   const hint = document.getElementById('previewHint'),
@@ -159,7 +176,7 @@ function preview(fixture, illustrate, book) {
       // The artwork preview is a sibling of the commands in the same popover.
       if (
         e.target.closest(
-          'a:not(#previewSource), #accountPop button,#accountPop .acct-row,#btnConfig,#lbShare,#lbCopy,.card-copy,.card-bm,.side-right button,.lb-panel button,.stars,.ctx-menu,#glassCardActions,#glassSideActions button:not([data-lg-submenu],[data-lg-back]),.side-menu,#followsRefresh,#addAuthor,.auto-fetch button,#rdEdit,#rdMark,#rdCopy,#rdMarks button:not(.rd-place)'
+          'a:not(#previewSource), #accountPop button,#accountPop .acct-row,#btnConfig,#lbShare,#lbCopy,.card-copy,.card-bm,.side-right button,.lb-panel button:not([data-media-version]),.stars,.ctx-menu,#glassCardActions,#glassSideActions button:not([data-lg-submenu],[data-lg-back]),.side-menu,#followsRefresh,#addAuthor,.auto-fetch button,#rdEdit,#rdMark,#rdCopy,#rdMarks button:not(.rd-place)'
         )
       )
         readonly(e);
@@ -247,6 +264,7 @@ for (const [tag, name] of [...html.matchAll(/<script src="([\w.-]+)\?v=\d+"><\/s
     const loadMarkup = /import\('\.\/novel-markup\.js\?v=\d+'\)/;
     if (!loadMarkup.test(js)) throw Error('Check the offline reader import');
     js = markup.code + '\n' + js.replace(loadMarkup, 'Promise.resolve(GalleryNovelMarkup)');
+    js = js.replaceAll("name: '压缩 avif'", "name: '压缩 WebP'");
     // Make the image URL expressions emit local, synthetic data URLs.
     // Their source is entirely deterministic, no runtime prototype changes.
     js = js.replace(

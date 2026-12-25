@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { fontCSS } from './font-css.mjs';
+import { galleryWeb } from './gallery-fixture.mjs';
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
 
@@ -65,7 +66,7 @@ for (const name of ['alpine', 'coast', 'dunes']) {
 }
 // A plain library checkout has no 色廊 worktree. Never pick up an
 // arbitrary stale preview from dist when preparing the public site.
-const gallery = existsSync('.worktrees/PERView/web/index.html')
+const gallery = existsSync(galleryWeb + '/index.html')
   ? (await import('./build-gallery.mjs')).galleryHTML
   : null;
 const galleryLink = ' data-gallery="./dist/ColorGallery-preview.html?overlay=1"';

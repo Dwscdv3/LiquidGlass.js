@@ -187,6 +187,8 @@ export function galleryFixture(narrow = false, art = landscape, book) {
       if (api === 'settings' && body) Object.assign(settings, JSON.parse(body).settings ?? {});
       return { ok: true };
     }
+    if (/^media\/\d+\/\d+$/.test(api))
+      return { hasOriginal: false, hasCompressed: true, avifBytes: 18432 };
     switch (api) {
       case 'settings':
         return { settings };
@@ -271,7 +273,10 @@ export function galleryFixture(narrow = false, art = landscape, book) {
 }
 
 export const galleryOrigin = 'http://gallery.test';
-export const galleryWeb = '.worktrees/PERView/web';
+// Use the application's actual assets for the final handoff. Only the web
+// directory is served by the route intercept. The backend stays offline.
+export const galleryRoot = process.env.PERVIEW_ROOT || '.worktrees/PERView';
+export const galleryWeb = join(galleryRoot, 'web');
 const types = { html: 'text/html', css: 'text/css', js: 'application/javascript', svg: 'image/svg+xml' };
 
 // Real gallery responses are already raster images. Encode the synthetic

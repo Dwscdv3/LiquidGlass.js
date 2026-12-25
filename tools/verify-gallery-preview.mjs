@@ -8,7 +8,7 @@ import {
 } from './gallery-checks.mjs';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 const url = pathToFileURL('dist/ColorGallery-preview.html').href;
 // Isolate both clipboard APIs before activating a command, including on
 // older previews. A denied writeText also exercises the legacy fallback.
@@ -103,14 +103,33 @@ async function checkReadOnlyMenu(page) {
     await original.locator('.media-row-size').innerText(),
     await page.evaluate((n) => formatBytes(n), bytes)
   );
-  // Even with a simulated local original, the preview must never expose a write.
-  const blocked = await original.locator('[data-media-action="delete-orig"]').evaluate((button) => {
-    let event;
-    window.addEventListener('click', (e) => (event = e), { capture: true, once: true });
-    button.click();
-    return event?.defaultPrevented;
+  // Compare two local sources without a server. The synthetic compression
+  // uses canvas, so the inspector must label its actual codec.
+  const track = page.getByRole('group', { name: '图片版本' });
+  const compressed = page.locator('#lbPanel .media-row').last();
+  assert.equal(await compressed.locator('.media-row-name').innerText(), '压缩 WebP');
+  await track.getByRole('button', { name: '压缩' }).click();
+  await page.waitForFunction(() => {
+    const image = document.querySelector('#lbImage');
+    return image.currentSrc.startsWith('blob:') && image.naturalWidth === 720;
   });
-  assert.equal(blocked, true);
+  assert.equal(await track.locator('.on[aria-pressed=true]').textContent(), '压缩');
+  await track.getByRole('button', { name: '原图' }).click();
+  await page.waitForFunction(() => {
+    const image = document.querySelector('#lbImage');
+    return image.currentSrc.startsWith('data:image/svg+xml') && image.naturalWidth === 720;
+  });
+  assert.equal(await track.locator('.on[aria-pressed=true]').textContent(), '原图');
+  // Even with a simulated local original, the preview must never expose a write.
+  for (const action of ['delete-orig', 'delete-compressed', 'compress']) {
+    const blocked = await page.locator(`#lbPanel [data-media-action="${action}"]`).evaluate((button) => {
+      let event;
+      window.addEventListener('click', (e) => (event = e), { capture: true, once: true });
+      button.click();
+      return event?.defaultPrevented;
+    });
+    assert.equal(blocked, true);
+  }
   assert.match(await hint.textContent(), /不执行账号、复制或下载操作/);
   await page.locator('#lbClose').focus();
   await page.keyboard.press('e');
@@ -160,13 +179,20 @@ async function checkTagMask(browser, channel, dpr) {
       // cover edge even between two frames with the same filter. Require
       // two identical strips per state before comparing the two states.
       const path = '.test-output/' + channel + '-gallery-tags-' + dpr + '-' + name + '.png';
+      const captures = [];
       let previous;
       for (let i = 0; i < 5; i++) {
-        const frame = PNG.sync.read(await page.screenshot({ path }));
+        const png = await page.screenshot({ path });
+        captures.push(png);
+        const frame = PNG.sync.read(png);
         const strip = frame.data.subarray(top * frame.width * 4, bottom * frame.width * 4);
         if (previous?.equals(strip)) return frame;
         previous = strip;
       }
+      // The last capture can already equal a subsequent passing run. Keep
+      // the preceding frames too so a changing column can be located.
+      for (const [i, png] of captures.entries())
+        await writeFile(path.replace('.png', '-unstable-' + i + '.png'), png);
       assert.fail(`Unstable ${name} tag strip in ${channel} at ${dpr}x`);
     };
     const glass = await take('glass');
