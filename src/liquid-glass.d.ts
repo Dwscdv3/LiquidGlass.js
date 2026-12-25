@@ -131,6 +131,10 @@ export interface MenuOptions extends PanelLightOptions {
   cornerSmoothing?: number;
   /** An independently authored preview for a context menu. */
   preview?: HTMLElement;
+  /** Maximum preview width in CSS pixels, subject to space available beside the menu. Default 480. */
+  previewMaxWidth?: number;
+  /** Maximum preview height in CSS pixels, subject to space available above the menu. Default 490. */
+  previewMaxHeight?: number;
   /** Delegate a context menu to matching descendants of the trigger. */
   contextTarget?: string;
   tracking?: boolean;

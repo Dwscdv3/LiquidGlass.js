@@ -299,7 +299,8 @@ import { GlassMenu, GlassPhotoViewer } from './liquid-glass.js'
 
 const viewer = new GlassPhotoViewer(grid)
 const context = new GlassMenu(grid, panel, {
-  activation: 'context', contextTarget: '[data-lg-photo]', preview, glass: false
+  activation: 'context', contextTarget: '[data-lg-photo]', preview, glass: false,
+  previewMaxWidth: 640, previewMaxHeight: 680
 })
 grid.addEventListener('glassbeforeopen', e => {
   if (e.detail.panel !== panel) return
@@ -314,6 +315,8 @@ grid.addEventListener('glasspreview', e => {
   context.close({ immediate: true, restore: false })
 })
 ```
+
+`previewMaxWidth` 和 `previewMaxHeight` 分别限制预览的宽度和高度，单位为 CSS 像素。可单独设置，默认值为 480 和 490。上例把上限提高到 640 × 680。组件先为操作菜单留出空间，再根据图片比例和可用视口缩放预览。宽屏并排显示，窄屏把菜单放在预览下方。
 
 先让大图读取预览在屏幕上的位置，再收起菜单。单个目标可用 `data-lg="context" data-lg-preview="预览节点的ID" aria-controls="菜单ID"` 和 `enhance` 挂载。`slideToSelect: false` 允许长按打开后松手停在菜单，适合含发送等需要单独确认动作的菜单。默认可以按住滑选。预览可以是静态元素，使用按钮可以用 Tab 切换焦点并激活它。卸载时调用 `context.destroy()` 和 `viewer.destroy()`。完整的图片选择、切换和焦点处理见[相册源码](demo/album.js)。
 

@@ -284,6 +284,42 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         assert.equal(await at('#lightbox').isVisible(), false);
         assert.equal(await peek.locator('canvas').isVisible(), true);
         await shot('context');
+        assert.equal(await actions.locator('button > svg[aria-hidden=true]').count(), 8);
+        const previewLayout = await actions.evaluate((panel) => {
+          const scale = Number(
+            getComputedStyle(document.querySelector('#sideLeft')).getPropertyValue('--lg-scale')
+          );
+          const frame = panel.closest('.lg-morph-frame');
+          const image = document.querySelector('.glass-card-preview canvas').getBoundingClientRect();
+          const menu = frame.getBoundingClientRect();
+          const labels = [...panel.querySelectorAll('button > span')];
+          return {
+            scale,
+            font: parseFloat(getComputedStyle(panel.querySelector('button')).fontSize),
+            contour: getComputedStyle(frame).cornerTopLeftShape,
+            rows: labels.length,
+            wrapped: labels
+              .filter(
+                (el) =>
+                  el.offsetHeight > parseFloat(getComputedStyle(el).lineHeight) + 1 ||
+                  el.scrollWidth > el.clientWidth + 1
+              )
+              .map((el) => el.textContent),
+            height: image.height,
+            separate: image.right < menu.left || menu.right < image.left || image.bottom < menu.top,
+          };
+        });
+        assert.equal(previewLayout.rows, 8);
+        assert.deepEqual(previewLayout.wrapped, []);
+        assert(
+          Math.abs(previewLayout.font - 16 * previewLayout.scale) < 0.01,
+          JSON.stringify(previewLayout)
+        );
+        if (previewLayout.contour) assert.match(previewLayout.contour, /^superellipse/);
+        assert(
+          previewLayout.separate && previewLayout.height >= (width === 390 ? 350 : 679),
+          JSON.stringify(previewLayout)
+        );
         assert.deepEqual(media.slice(beforeMenu), []);
         await esc();
         assert.equal(await card.getAttribute('data-lg-preview-covered'), null);

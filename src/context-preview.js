@@ -4,10 +4,11 @@ import { radiusOf } from './contour.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const center = (v, size, low, high) => clamp(v - 0.5 * size, low, Math.max(low, high - size));
+const limit = (value, fallback) => (Number.isFinite(value) && value > 0 ? value : fallback);
 
 // Reserve the command hit targets first. A long list scrolls internally.
 // In a short, wide viewport put the preview next to the menu.
-export function previewBounds(source, view, menuWidth, menuHeight, ratio) {
+export function previewBounds(source, view, menuWidth, menuHeight, ratio, options = {}) {
   const margin = Math.min(14, view.width * 0.04, view.height * 0.04);
   const x = view.x + margin,
     y = view.y + margin;
@@ -18,8 +19,11 @@ export function previewBounds(source, view, menuWidth, menuHeight, ratio) {
   const row = w > h * 1.14 && w >= width + gap + 120;
   const fromRight = source.x + source.width / 2 > view.x + view.width / 2;
   const height = Math.min(menuHeight, row ? h : Math.max(1, h - gap - Math.min(h * 0.33, 138)));
-  const maxWidth = Math.max(1, Math.min(480, row ? w - width - gap : w));
-  const maxHeight = Math.max(1, Math.min(490, row ? h : h - height - gap));
+  const maxWidth = Math.max(1, Math.min(limit(options.previewMaxWidth, 480), row ? w - width - gap : w));
+  const maxHeight = Math.max(
+    1,
+    Math.min(limit(options.previewMaxHeight, 490), row ? h : h - height - gap)
+  );
   const proportion = clamp(ratio || 1, 0.56, 2.5);
   const pw = Math.min(maxWidth, maxHeight * proportion);
   const ph = pw / proportion;
@@ -99,7 +103,7 @@ export class ContextPreview {
     const w = picture instanceof HTMLCanvasElement ? picture.width : picture?.naturalWidth;
     const h = picture instanceof HTMLCanvasElement ? picture.height : picture?.naturalHeight;
     const ratio = w && h ? w / h : rect.width / Math.max(1, rect.height);
-    const layout = previewBounds(rect, view, width, height, ratio);
+    const layout = previewBounds(rect, view, width, height, ratio, this.menu.options);
     this.from = rect;
     this.to = layout.frame;
     const style = getComputedStyle(source);

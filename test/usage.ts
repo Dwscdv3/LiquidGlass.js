@@ -83,6 +83,8 @@ new GlassMenu(view, document.createElement('div'), {
   contextTarget: '[data-lg-photo]',
   slideToSelect: false,
   preview: document.createElement('button'),
+  previewMaxWidth: 640,
+  previewMaxHeight: 680,
 }).open({ source: button });
 const transfer = transitionPhoto(document.createElement('img'), view, { bounds: view, closing: true });
 transfer?.finished.then(Boolean);

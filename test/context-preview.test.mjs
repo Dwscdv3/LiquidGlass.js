@@ -32,3 +32,41 @@ test('Preview and commands share the visual viewport without overlapping, even w
         }
   }
 });
+
+test('Custom preview limits enlarge available artwork without shrinking the menu', () => {
+  const source = { x: 960, y: 135, width: 216, height: 260 };
+  const view = { x: 12, y: 16, width: 1280, height: 850 };
+  const size = { previewMaxWidth: 640, previewMaxHeight: 680 };
+  const layout = (v, ratio, options) => previewBounds(source, v, 320, 413, ratio, options);
+  const standard = layout(view, 0.75);
+  assert.equal(standard.frame.height, 490);
+  assert.equal(layout(view, 1.5).frame.width, 480);
+  const portrait = layout(view, 0.75, size);
+  assert.equal(portrait.frame.width, 510);
+  assert.equal(portrait.frame.height, 680);
+  assert.equal(layout(view, 1.5, size).frame.width, 640);
+  assert.equal(layout(view, 0.75, { previewMaxHeight: 680 }).frame.width, 480);
+  assert.equal(layout(view, 1.5, { previewMaxWidth: 540 }).frame.width, 540);
+  assert.deepEqual(layout(view, 0.75, { previewMaxWidth: NaN, previewMaxHeight: -1 }), standard);
+  for (const [width, height] of [
+    [1280, 850],
+    [940, 625],
+    [720, 350],
+    [390, 840],
+    [320, 520],
+  ]) {
+    const viewport = { ...view, width, height };
+    for (const ratio of [0.3, 0.75, 1.7, 3]) {
+      const before = layout(viewport, ratio);
+      const { frame, menu, row } = layout(viewport, ratio, size);
+      assert.equal(menu.width, before.menu.width);
+      assert.equal(menu.height, before.menu.height);
+      for (const b of [frame, menu]) {
+        assert(b.x >= view.x && b.x + b.width <= view.x + width);
+        assert(b.y >= view.y && b.y + b.height <= view.y + height);
+      }
+      if (row) assert(frame.x + frame.width < menu.x || menu.x + menu.width < frame.x);
+      else assert(frame.y + frame.height < menu.y);
+    }
+  }
+});
