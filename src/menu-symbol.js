@@ -1,6 +1,6 @@
 // The symbol returns while the rest of the menu is still travelling.
-// Project only text or simple local vector geometry. Never duplicate a
-// control, an id, a URL reference or an event handler in the top layer.
+// Project only ink. Never duplicate a control, an id, a URL reference
+// or an event handler in the top layer.
 const primitives = new Set([
   'svg',
   'g',
@@ -51,11 +51,91 @@ function scrollPhase(host) {
   return x || y ? x + 'px ' + y + 'px' : '';
 }
 
-export function projectSymbol(host, el) {
+function textInk(type, text) {
+  const ink = document.createElement('span');
+  ink.textContent = text;
+  for (const key of [
+    'fontFamily',
+    'fontSize',
+    'fontWeight',
+    'fontStyle',
+    'lineHeight',
+    'letterSpacing',
+    'wordSpacing',
+    'direction',
+    'textRendering',
+    'textShadow',
+    'fontSynthesis',
+    'fontVariant',
+    'fontKerning',
+    'fontVariationSettings',
+    'fontFeatureSettings',
+  ])
+    ink.style[key] = type[key];
+  return ink;
+}
+
+// An avatar makes the caption asymmetric. Respect the actual layout,
+// including ellipsis and an accessible-only name on compact toolbars.
+function projectAvatar(origin, el, label, img) {
+  if (!img.complete || !img.naturalWidth || !img.naturalHeight) return false;
+  const box = img.getBoundingClientRect();
+  const style = getComputedStyle(img);
+  if (!box.width || !box.height || style.visibility !== 'visible') return false;
+  const place = (node, rect) => {
+    node.style.position = 'absolute';
+    node.style.left = rect.x - origin.x + 'px';
+    node.style.top = rect.y - origin.y + 'px';
+    node.style.width = rect.width + 'px';
+    node.style.height = rect.height + 'px';
+    el.append(node);
+  };
+  // Paint the already decoded frame once, never read the pixels or
+  // fetch the image again. Keep the aspect ratio for object-fit: cover.
+  const avatar = document.createElement('canvas');
+  const edge = Math.min(512, Math.max(box.width, box.height) * devicePixelRatio * 2);
+  const ratio = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight));
+  avatar.width = Math.max(1, Math.round(img.naturalWidth * ratio));
+  avatar.height = Math.max(1, Math.round(img.naturalHeight * ratio));
+  const ctx = avatar.getContext('2d');
+  if (!ctx) return false;
+  ctx.drawImage(img, 0, 0, avatar.width, avatar.height);
+  for (const key of ['objectFit', 'objectPosition', 'borderRadius', 'backgroundColor', 'opacity'])
+    avatar.style[key] = style[key];
+  place(avatar, box);
+  for (const part of label.childNodes) {
+    if (part === img || !(part instanceof HTMLElement || part instanceof Text)) continue;
+    const text = part.textContent.trim();
+    if (!text) continue;
+    let rect;
+    if (part instanceof Text) {
+      const range = document.createRange();
+      range.selectNode(part);
+      rect = range.getBoundingClientRect();
+    } else rect = part.getBoundingClientRect();
+    const type = getComputedStyle(part instanceof Text ? label : part);
+    if (!rect.width || !rect.height || type.visibility !== 'visible') continue;
+    if (part.clientWidth === 1 && part.clientHeight === 1) continue;
+    const ink = textInk(type, text);
+    // A press can leave a fractional scale on the label. Truncating a
+    // fitting caption to that measured width would hide its last glyph.
+    if (part.scrollWidth > part.clientWidth) {
+      ink.style.overflow = 'hidden';
+      ink.style.textOverflow = type.textOverflow;
+    }
+    ink.style.color = type.color;
+    place(ink, rect);
+  }
+  return true;
+}
+
+export function projectSymbol(host, el, landing) {
   el.replaceChildren();
   if (!host) return false;
   el.style.translate = scrollPhase(host);
   const label = host.querySelector(':scope > [data-glass-content]') || host;
+  const avatar = label.querySelector(':scope > img.lg-avatar:not([hidden])');
+  if (avatar) return !!landing && projectAvatar(landing, el, label, avatar);
   const icon = label.querySelector(':scope > svg:not([aria-hidden][width="0"])');
   const text = label.textContent.trim();
   const style = getComputedStyle(icon || label);
@@ -92,28 +172,9 @@ export function projectSymbol(host, el) {
   }
   const picker = host.matches('.lg-picker > .lg-picker-button');
   if (text && (picker || [...text].length < 12)) {
-    const ink = document.createElement('span');
     const type = getComputedStyle(label);
+    const ink = textInk(type, text);
     if (picker) ink.className = 'lg-return-picker';
-    ink.textContent = text;
-    for (const key of [
-      'fontFamily',
-      'fontSize',
-      'fontWeight',
-      'fontStyle',
-      'lineHeight',
-      'letterSpacing',
-      'wordSpacing',
-      'direction',
-      'textRendering',
-      'textShadow',
-      'fontSynthesis',
-      'fontVariant',
-      'fontKerning',
-      'fontVariationSettings',
-      'fontFeatureSettings',
-    ])
-      ink.style[key] = type[key];
     if (svg) {
       // Preserve a simple text + disclosure icon in either order. Never
       // bring the original subtree or event listeners into the projection.
@@ -128,9 +189,11 @@ export function projectSymbol(host, el) {
   }
   return false;
 }
-export function drawSymbol(el, f, from, projected) {
+export function drawSymbol(el, f, from, projected, opening) {
   if (!f.iconLight || !f.surface) {
     el.style.display = 'none';
+    // Release the transient bitmap on landing or a reversal back to open.
+    if ((opening || !f.surface) && el.firstElementChild?.localName === 'canvas') el.replaceChildren();
     return;
   }
   // A single copy remains visible through the final frame. Blending two

@@ -230,7 +230,7 @@ export class MorphSurface {
   landAt(rect) {
     // A form may change both the text and the size of its trigger while
     // the menu owns the glass. Project its current value on the way back.
-    if (this.returnInk) this.hasSymbol = projectSymbol(this.trigger, this.symbol);
+    if (this.returnInk) this.hasSymbol = projectSymbol(this.trigger, this.symbol, rect);
     this.handoff?.clearCoat();
     if (this.progress.x === 1 || this.reduced.matches) {
       this.landing = null;
@@ -440,7 +440,7 @@ export class MorphSurface {
       wash.top = y - 0.06 * height - f.y + 'px';
     } else if (this.afterLight) this.afterLight.opacity = 0;
     const projected = this.hasSymbol && this.handoff?.ink && f.iconLight > 0;
-    if (this.hasSymbol) drawSymbol(this.symbol, f, this.from, projected);
+    if (this.hasSymbol) drawSymbol(this.symbol, f, this.from, projected, this.goal);
     if (this.pull && !this.to.attached && !this.hasSymbol && f.dots) {
       const fallback = Math.max(0, (f.dots - 0.58) / 0.42);
       f.source = Math.max(f.source, fallback);
