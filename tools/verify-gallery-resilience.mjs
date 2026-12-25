@@ -24,7 +24,12 @@ for (const channel of channels) {
     const { media, paths } = await routeGallery(page, fixture, errors);
     try {
       await prepare(page, fixture);
-      await page.goto(galleryOrigin + (off ? '/?glass=off' : '/'));
+      // Page startup includes the first browser render and fixture I/O.
+      // Keep the 4 s deadline for each subsequent recovery action.
+      const start = performance.now();
+      await page.goto(galleryOrigin + (off ? '/?glass=off' : '/'), { timeout: 15000 });
+      const elapsed = Math.round(performance.now() - start);
+      if (elapsed > 4000) console.warn(channel, name, 'slow fixture navigation (ms)', elapsed);
       if (ready) {
         await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
         assert.ok(paths.has('/api/records'));

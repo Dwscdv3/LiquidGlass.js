@@ -65,6 +65,7 @@ export async function checkGlassPanel(page, selector) {
       height: box.height,
       radius: parseFloat(css.borderTopLeftRadius),
       panel: lib.controlFor(node) instanceof lib.GlassPanel,
+      reflection: layer && [layer.hidden, rim.x, rim.y, rim.width, rim.height],
       aligned: !!rim && ['x', 'y', 'height', 'width'].every((k) => Math.abs(box[k] - rim[k]) <= 1),
       gap: Math.min(box.left, box.top, innerWidth - box.right, innerHeight - box.bottom),
       overflow: node.scrollWidth - node.clientWidth,
@@ -74,7 +75,7 @@ export async function checkGlassPanel(page, selector) {
   });
   assert.ok(r.panel, 'Missing GlassPanel on ' + selector);
   assert.ok(r.gap >= 5 && r.radius >= 22 && r.overflow <= 1, selector + ' ' + JSON.stringify(r));
-  assert.ok(r.aligned, 'Reflection detached from ' + selector);
+  assert.ok(r.aligned, 'Reflection detached from ' + selector + ' ' + JSON.stringify(r));
   if (r.contrast) assert.equal(r.lens, 'none');
   else assert.match(r.lens, /url\(.*liquid-optics/, selector);
   return r;
@@ -85,6 +86,11 @@ export async function checkSuggestions(page, id) {
     const node = document.getElementById(id);
     return node.offsetWidth && getComputedStyle(node).backdropFilter.includes('liquid-optics');
   }, id);
+  // A reopened panel retains the previous filter URL. Its sibling reflection
+  // is restored during ResizeObserver delivery, after rAF and before paint.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+  );
   await checkGlassPanel(page, '#' + id);
   const state = await page.evaluate(() => ({
     focus: document.activeElement?.id,
