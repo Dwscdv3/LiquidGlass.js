@@ -105,6 +105,8 @@ const menu = new GlassMenu(button, panel, {
   onSelect: (item) => item.value !== 'stay',
 });
 menu.open({ keyboard: true });
+menu.setAnchorHeld(true);
+menu.setAnchorHeld(false);
 menu.close({ immediate: true });
 new GlassButton(button, { styled: false });
 new GlassSlider(input).refresh();

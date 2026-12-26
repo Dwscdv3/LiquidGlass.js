@@ -748,6 +748,48 @@ async function run(browser, key, offline = false) {
   await checkPull(frame, active.locator('p').first());
   await p.keyboard.press('Escape');
   await closed();
+  if (!offline) {
+    // A control in a popover may move its trigger while the pointer is down.
+    const poses = await p.evaluate(async () => {
+      const { GlassMenu } = await import('/src/liquid-glass.js');
+      const trigger = document.createElement('button');
+      const panel = document.createElement('div');
+      trigger.style.cssText = 'position:fixed;top:50px;left:80px;--lg-scale:1';
+      panel.textContent = 'Scale';
+      document.body.append(trigger, panel);
+      const menu = new GlassMenu(trigger, panel, { mode: 'popover', glass: false });
+      const pose = () => {
+        menu.refresh();
+        return [+getComputedStyle(panel).getPropertyValue('--lg-scale'), menu.surface.destination.x];
+      };
+      try {
+        menu.open();
+        const start = pose();
+        menu.setAnchorHeld(true);
+        trigger.style.left = '280px';
+        trigger.style.setProperty('--lg-scale', '1.5');
+        menu.setAnchorHeld(true);
+        const held = pose();
+        menu.setAnchorHeld(false);
+        const released = pose();
+        menu.setAnchorHeld(true);
+        menu.close({ immediate: true });
+        trigger.style.left = '80px';
+        trigger.style.setProperty('--lg-scale', '1');
+        menu.open();
+        return { start, held, released, reopened: pose() };
+      } finally {
+        menu.destroy();
+        panel.remove();
+        trigger.remove();
+      }
+    });
+    assert.deepEqual(poses.held, poses.start);
+    assert.deepEqual(poses.reopened, poses.start);
+    assert.equal(poses.start[0], 1);
+    assert.equal(poses.released[0], 1.5);
+    assert(poses.released[1] > poses.start[1] + 50, JSON.stringify(poses));
+  }
   await q('confirmation', '.case-body [data-lg-open]').click();
   await q('confirmation', '[data-lg-dismiss=confirm]').click();
   await q('confirmation', 'dialog').waitFor({ state: 'hidden' });

@@ -383,11 +383,23 @@ export class GlassMenu extends Enhancement {
       focusRow(this.panel, items[index]);
     }
   }
+  // A form can change its own trigger (e.g. a toolbar scale slider).
+  // Hold the input geometry, but still follow viewport and content changes.
+  setAnchorHeld(held) {
+    if (held) {
+      if (!this.opened || this.point || this.preview || this.heldAnchor) return;
+      const trigger = this.source || this.host;
+      this.heldAnchor = { rect: trigger.getBoundingClientRect(), unit: scaleOf(trigger) };
+    } else if (this.heldAnchor) {
+      this.heldAnchor = null;
+      this.refresh();
+    }
+  }
   measure(source) {
     const { options, host, panel } = this,
       view = viewRect();
     const origin = this.source || host;
-    const unit = scaleOf(origin);
+    const unit = this.heldAnchor?.unit ?? scaleOf(origin);
     // Native popovers may be attached outside the trigger's subtree.
     this.layer.style.setProperty('--lg-scale', String(unit));
     const o = {
@@ -395,7 +407,7 @@ export class GlassMenu extends Enhancement {
       width: options.width * (this.defaultWidth ? unit : 1),
       radius: options.radius * (this.defaultRadius ? unit : 1),
     };
-    const trigger = origin.getBoundingClientRect();
+    const trigger = this.heldAnchor?.rect ?? origin.getBoundingClientRect();
     const rect = this.point
       ? { x: this.point.x - 10, y: this.point.y - 10, width: 20, height: 20 }
       : trigger;
@@ -634,6 +646,7 @@ export class GlassMenu extends Enhancement {
     this.clearTracking?.(immediate);
     if (!this.visible || this.dead) return;
     if (!this.opened && !immediate) return;
+    this.heldAnchor = null;
     this.opened = false;
     this.restoreFocus = restore;
     this.layer.dataset.state = 'closing';
