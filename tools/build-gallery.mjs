@@ -199,7 +199,7 @@ function preview(fixture, illustrate, book) {
       // The artwork preview is a sibling of the commands in the same popover.
       if (
         e.target.closest(
-          'a:not(#previewSource), #accountPop button,#accountPop .acct-row,#btnConfig,#lbShare,#lbCopy,.card-copy,.card-bm,.side-right button,.lb-panel button:not([data-media-version]),.stars,.ctx-menu,#glassCardActions,#glassSideActions button:not([data-lg-submenu],[data-lg-back]),.side-menu,#followsRefresh,#addAuthor,.auto-fetch button,#rdEdit,#rdMark,#rdCopy,#rdMarks button:not(.rd-place)'
+          'a:not(#previewSource), #accountPop button,#accountPop .acct-row,#btnConfig,#lbShare,#lbCopy,.card-copy,.card-bm,.side-right button,.lb-panel button:not([data-media-version]),.stars,.ctx-menu,#glassCardActions,#glassViewerActions,#glassSideActions button:not([data-lg-submenu],[data-lg-back]),.side-menu,#followsRefresh,#addAuthor,.auto-fetch button,#rdEdit,#rdMark,#rdCopy,#rdMarks button:not(.rd-place)'
         )
       )
         readonly(e);

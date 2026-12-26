@@ -93,6 +93,21 @@ async function checkReadOnlyMenu(page) {
   await page.locator('.glass-card-preview').click();
   await page.waitForFunction(() => document.querySelector('#lbImage').naturalWidth === 720);
   await page.waitForSelector('.lg-photo-transfer', { state: 'detached' });
+  // The original integration has only the grid menu. Newer galleries also
+  // share a command panel between the viewer button and the image itself.
+  if (await page.locator('#lbMore').count()) {
+    const viewer = page.locator('.lg-menu-layer[data-state=open] #glassViewerActions');
+    await page.locator('#lbMore').click();
+    await viewer.getByText('复制 PID', { exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => window.clipboardAttempts), []);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.lg-menu-layer:popover-open', { state: 'hidden' });
+    await page.locator('#lbImage').click({ button: 'right' });
+    await viewer.getByText('分享指定页…', { exact: true }).click();
+    assert.equal(await page.locator('#shareModal').isVisible(), false);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.lg-menu-layer:popover-open', { state: 'hidden' });
+  }
   const original = page.locator('#lbPanel .media-row').first();
   assert.equal(await original.locator('.media-row-name').innerText(), '原图 SVG');
   const bytes = await page.locator('#lbImage').evaluate((image) => {

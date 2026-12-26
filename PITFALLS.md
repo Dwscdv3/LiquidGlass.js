@@ -399,7 +399,7 @@ Chrome 和 Edge 159 各连续通过两次。在临时页面保留输入、仅让
 
 按[发布说明](GUIDE.md#发布静态站点)运行 `npm run verify:pages` 和[打包入口测试](tools/verify-package.mjs)。色廊静态预览使用合成素材与模拟接口，业务代码在独立仓库。对照[预览测试](tools/verify-gallery-preview.mjs)，不要把线上数据或个人录屏打进公开包。
 
-**离线操作 · 已规避**　断网不能防止改写剪贴板。作品右键菜单改用玻璃后，原有的 `.ctx-menu` 点击拦截漏掉了新命令。只在[预览生成器](tools/build-gallery.mjs)里拦截命令和编辑快捷键，保留预览图进入大图的操作。验证时先用记录桩替代 Clipboard API 和 `execCommand`，再用鼠标、Shift+F10 和 Enter 触发复制，并检查普通外观和多页分享入口。
+**离线操作 · 已规避**　断网不能防止改写剪贴板。作品右键菜单改用玻璃后，原有的 `.ctx-menu` 点击拦截漏掉了新命令。网格和大图的操作菜单使用不同的面板，拦截 `#glassCardActions` 不会覆盖大图的 `#glassViewerActions`。只在[预览生成器](tools/build-gallery.mjs)里拦截这两个面板的命令和编辑快捷键，保留预览图进入大图的操作。验证时先用记录桩替代 Clipboard API 和 `execCommand`，再用鼠标、Shift+F10 和 Enter 触发复制，并检查普通外观和多页分享入口。
 
 **应用集成 · 已适配**　色廊的六块侧栏、两块搜索建议面板、浮动任务提示、账号归属与阅读器依赖单独检出的应用。`PERVIEW_ROOT` 可指向本体仓库根目录，默认从 `.worktrees/PERView` 读取网页。用 `npm run verify:gallery` 重建单文件、模拟接口失效和旧页回包，再检查面板、作品导航、阅读器、应用接入和离线预览。它与库的 `verify:all` 分开运行。缺少样式时仅检查脚本全局变量会留下半套控件，需把就绪标记放进实际的 `@scope` 规则，再决定是否挂载。见[回退回归](tools/verify-gallery-resilience.mjs)和[阅读器检查](tools/verify-gallery-reader.mjs)。
 
