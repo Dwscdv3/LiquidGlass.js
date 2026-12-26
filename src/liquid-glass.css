@@ -240,16 +240,21 @@
   --lg-fill: #ffffff19;
   --lg-hover: #ffffff27;
 }
-.lg-menu-layer[data-pull-down] .lg-menu {
+/* Point, preview and upward menus may share the pull-down's spacing
+   without changing the measured anchor, optical treatment or motion. */
+.lg-menu-layer[data-pull-down] .lg-menu,
+.lg-menu-layer .lg-menu[data-lg-compact] {
   padding: calc(10px * var(--lg-scale, var(--lg-base-scale)));
 }
-.lg-menu-layer[data-pull-down] .lg-menu:not(.lg-popover) :is(button, a, [role^='menuitem']) {
+.lg-menu-layer[data-pull-down] .lg-menu:not(.lg-popover) :is(button, a, [role^='menuitem']),
+.lg-menu-layer .lg-menu[data-lg-compact]:not(.lg-popover) :is(button, a, [role^='menuitem']) {
   padding: calc(6px * var(--lg-scale, var(--lg-base-scale)))
     calc(10px * var(--lg-scale, var(--lg-base-scale)));
-  min-height: calc(36px * var(--lg-scale, var(--lg-base-scale)));
+  min-height: max(var(--lg-compact-row-min, 0px), 36px * var(--lg-scale, var(--lg-base-scale)));
   gap: calc(15px * var(--lg-scale, var(--lg-base-scale)));
 }
-.lg-menu-layer[data-pull-down] .lg-menu hr {
+.lg-menu-layer[data-pull-down] .lg-menu hr,
+.lg-menu-layer .lg-menu[data-lg-compact] hr {
   flex: none;
   margin: calc(11px * var(--lg-scale, var(--lg-base-scale)) - 0.5px)
     calc(10px * var(--lg-scale, var(--lg-base-scale)));

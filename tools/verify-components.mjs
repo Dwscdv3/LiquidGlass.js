@@ -472,8 +472,25 @@ async function run(browser, key, offline = false) {
   await q('context-menus', '.case-context').click({ button: 'right' });
   await open();
   await checkReveal('context');
+  const context = q('context-menus', '#options-context');
+  const rowSize = () =>
+    context.evaluate((panel) => {
+      const row = getComputedStyle(panel.querySelector('button'));
+      return Math.round(parseFloat(row.minHeight) / Number(row.getPropertyValue('--lg-scale')));
+    });
+  assert.equal(await rowSize(), 48);
+  await p.keyboard.press('Escape');
+  await closed();
+  await context.evaluate((panel) => panel.setAttribute('data-lg-compact', ''));
+  await watchReveal();
+  await q('context-menus', '.case-context').click({ button: 'right' });
+  await open();
+  await checkReveal('compact context');
+  assert.equal(await rowSize(), 36);
+  assert.equal(await active.getAttribute('data-pull-down'), null);
   await active.getByText('收藏', { exact: true }).click();
   await closed();
+  await context.evaluate((panel) => panel.removeAttribute('data-lg-compact'));
   assert.match(await q('context-menus', 'output').innerText(), /收藏/);
   await q('sheets', '.case-body [data-lg-open]').click();
   const sheet = q('sheets', 'dialog');
