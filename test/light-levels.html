@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN" data-lg-theme="light">
+<meta charset="utf-8">
+<title>浅色玻璃 · HDR 对照</title>
+<link rel="stylesheet" href="/src/liquid-glass.css">
+<style>
+  body { margin: 0; background: #181818; --lg-scale: 1 }
+  main { position: absolute; inset: 5% 0; display: flex; border-left: 2vw solid #f0f; border-right: 2vw solid #0f0 }
+  main > div { position: relative; flex: 1; min-width: 0; overflow: hidden; text-align: center }
+  span.name { position: relative; top: 4%; font: 13px system-ui; padding: 3px; border-radius: 4px; background: white; color: #18191c }
+  button { position: absolute; left: 50%; top: 50%; height: 64px; width: 55vh; padding: 0;
+    background: none; border-radius: 32px; border: 0; transform: translate(-50%, -50%) rotate(90deg) }
+  .ink { display: block; position: absolute; inset: 35% 0; background: #18191c }
+</style>
+<main></main>
+<script type="module">
+  import { GlassButton } from '/src/liquid-glass.js';
+  import { white4x } from '/src/white.js';
+  const main = document.querySelector('main');
+  const labels = [], tests = [];
+  function cell(key, name, face = 0, rim = 0, ink = false, multiply = false) {
+    labels.push(key);
+    const block = main.appendChild(document.createElement('div'));
+    block.innerHTML = '<span class="name">' + name + '</span>';
+    if (key === 'ref') {
+      block.style.background = 'white';
+      return;
+    }
+    const button = block.appendChild(document.createElement('button'));
+    button.setAttribute('aria-label', name);
+    if (ink) button.innerHTML = '<i class="ink"></i>';
+    const { glass } = new GlassButton(button, { styled: false, interactive: false });
+    tests.push({ glass, face, rim, multiply });
+  }
+  cell('ref', '标准白');
+  cell('baseline', '原版');
+  cell('edge', '仅边缘', 0, 0.04);
+  cell('low', '面 1%', 0.01);
+  cell('medium', '面 2%', 0.02);
+  cell('high', '面 3%', 0.03);
+  cell('multiply', '正片叠底 2%', 0.02, 0, false, true);
+  cell('ink', '深色笔画', 0, 0, true);
+  cell('inkLift', '笔画 + 提亮', 0.02, 0, true);
+  window.surface = (color) => { main.style.background = color; };
+  surface('white');
+  const src = new Image();
+  src.src = white4x;
+  await src.decode();
+  const hdr = matchMedia('(dynamic-range: high)').matches;
+  const enabled = hdr && tests.every(({ glass }) => glass.state.light === 'avif');
+  // Keep the normal neutral edge mask and tint. The experiment changes
+  // only emission, behind the ink. Alpha is not an output brightness.
+  if (enabled) {
+    for (const { glass, face, rim, multiply } of tests) {
+      const source = 'url("' + white4x + '") center / cover';
+      if (face) {
+        const film = document.createElement('span');
+        film.style.cssText = 'position:absolute;inset:0;border-radius:inherit;pointer-events:none';
+        film.style.background = source;
+        film.style.opacity = face;
+        if (multiply) film.style.mixBlendMode = 'multiply';
+        glass.rim.before(film);
+      }
+      if (rim) {
+        glass.source.style.background = source;
+        glass.source.style.opacity = rim;
+      }
+    }
+  }
+  window.result = { labels, rgb: true, hdr, enabled, light: tests[0].glass.state.light };
+</script>
+</html>

@@ -18,6 +18,7 @@ const probe = [
   'ink-live',
   'press-range',
   'phone-levels',
+  'light-levels',
   'phone-edge',
   'phone-panel',
   'press-carrier',
@@ -144,7 +145,25 @@ try {
     }, data.scanlineOffset);
     await page.waitForTimeout(350);
   }
-  if (triple) {
+  if (probe === 'light-levels') {
+    // Five centre pixels for the surface, highest green across the cell
+    // for the rim. Both captures are limited to our registered test window.
+    data.rows = {};
+    for (const background of ['#fff', '#eee', '#808080', '#333', '#1264cd']) {
+      await page.evaluate((bg) => window.surface(bg), background);
+      await page.waitForTimeout(500);
+      const rgb = samples();
+      const peaks = samples(data.labels, true);
+      const peak = Object.fromEntries(
+        Object.entries(peaks).map(([name, v]) => [name, +((100 * v) / peaks.ref).toFixed(2)])
+      );
+      const face = normalized(rgb);
+      if (!(rgb.ref[1] > 0) || !(peaks.ref > 0) || !Number.isFinite(face.baseline))
+        throw Error('White registration failed');
+      data.rows[background] = { rgb, face, peak };
+      console.log(background, face, peak);
+    }
+  } else if (triple) {
     await page.evaluate((y) => window.placeProfile(y), data.scanlineOffset);
     data.crest = {};
     const names = ['idle', 'symbol', 'flashTop', 'flashBottom', 'holdTop', 'holdBottom'];
@@ -539,7 +558,7 @@ try {
         calibrated(name, data.relative[name], nits);
     }
   }
-  if (probe !== 'phone-edge') console.log(data.scRGB);
+  if (data.scRGB && probe !== 'phone-edge') console.log(data.scRGB);
   await writeFile(
     '.test-output/' +
       channel +
