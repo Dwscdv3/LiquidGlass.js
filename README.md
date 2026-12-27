@@ -26,7 +26,7 @@ npm run build
 npm start
 ```
 
-打开[本地组件库](http://127.0.0.1:4173/#components)。也可以直接双击构建生成的 `dist/LiquidGlass.html` 离线体验，或打开 `dist/quickstart.html` 查看[普通网页示例](demo/quickstart.html)。
+打开[本地组件库](http://127.0.0.1:4173/#components)，或双击 `dist/LiquidGlass.html` 离线使用。按名称搜索组件，点击卡片右上角的 `</>` 即可查看接入代码。
 
 ## 在普通网页里使用
 
@@ -73,9 +73,9 @@ npm start
 
 ## 渲染与兼容性
 
-在 Chromium 中，组件默认用 CSS `backdrop-filter` 和 SVG 位移图实时折射背景，无需截屏。自动模式检测不到 SVG 背景折射支持时会回退到 CSS 模糊。其他浏览器引擎和移动设备仍需实测。支持 HDR 的设备可以打开 [HDR 对照](https://www2.dwscdv3.com/LiquidGlass.js/#hdr)，普通屏幕使用 SDR 高光。
+在 Chromium 中，组件默认用 CSS `backdrop-filter` 和 SVG 位移图实时折射背景，无需截屏。自动模式检测不到 SVG 背景折射支持时会回退到 CSS 模糊。高光根据显示环境选择 HDR 或 SDR。其他浏览器引擎和移动设备仍需实测。
 
-全新浏览器进程首次展开菜单或面板时可能短暂停顿。如果应用已有加载界面，可以在加载期间调用 [`prewarmGlass()`](GUIDE.md#加载时预热菜单和面板)。预热会占用渲染时间，默认关闭。可在[本地预热示例](http://127.0.0.1:4173/?prewarm=1#components)或 `dist/LiquidGlass-loading.html` 中等待完成或点「直接进入」。
+首次展开菜单或面板时可能短暂停顿。如果应用已有加载界面，可以在加载期间调用 [`prewarmGlass()`](GUIDE.md#加载时预热菜单和面板)。预热会占用渲染时间，默认关闭。
 
 ## 开发与验证
 
@@ -87,4 +87,4 @@ npm start
 | `npm run build:pages` | 在 `dist/pages/` 生成独立静态站点，GitHub Pages 从 `gh-pages` 分支根目录发布 |
 | `npm run package:local` | 用 Python 3 生成运行库 ZIP、本地 npm 包和源码 ZIP |
 
-想了解手感和高光如何校准，可以打开[实机对照](https://www2.dwscdv3.com/LiquidGlass.js/LiquidGlass-phone.html)逐帧查看，配合[动效依据](MOTION.md)、[尺寸与按压](DENSITY.md)和[亮度测量](HDR-PHONE.md)阅读。排查性能或兼容性问题时，参考 [Chromium 实测](RESULTS.md)和[踩坑记录](PITFALLS.md)。
+[动效依据](MOTION.md) · [尺寸与按压](DENSITY.md) · [亮度测量](HDR-PHONE.md) · [Chromium 实测](RESULTS.md) · [踩坑记录](PITFALLS.md)
