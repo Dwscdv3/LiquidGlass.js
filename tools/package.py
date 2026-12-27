@@ -33,7 +33,7 @@ FOLDERS = {
     'assets': {'.woff2', '.avif', '.txt'},
     'demo': {'.js', '.css', '.html', '.webp'},
     'src': {'.js', '.ts', '.css'},
-    'test': {'.mjs', '.html', '.ts'},
+    'test': {'.js', '.mjs', '.html', '.ts'},
     'tools': {'.mjs', '.cmd', '.cpp', '.py'},
 }
 

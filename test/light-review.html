@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="zh-CN" data-lg-theme="light">
+  <meta charset="utf-8" />
+  <base href="../" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>浅色玻璃对照 · LiquidGlass.js</title>
+  <link rel="stylesheet" href="dist/liquid-glass.css" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      background: #f4f5f8;
+      margin: 0;
+      color: #1c212b;
+      font:
+        15px/1.55 'Segoe UI',
+        'Microsoft Yahei UI',
+        sans-serif;
+      --lg-scale: 1;
+    }
+    main {
+      max-width: 1320px;
+      margin: auto;
+      padding: clamp(18px, 3vw, 36px) 3.6% 36px;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: clamp(26px, 3.1vw, 38px);
+      letter-spacing: -0.04em;
+      font-weight: 660;
+      line-height: 1.4;
+    }
+    small,
+    .note {
+      font-size: 13px;
+      color: #626e81;
+    }
+    a {
+      color: #185fc7;
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    header,
+    .setting,
+    .switches,
+    .line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      margin: 8px 0 20px;
+    }
+    .brand {
+      color: #225db5;
+      font-weight: 680;
+      letter-spacing: 0.01em;
+      font-size: 15px;
+    }
+    .intro {
+      color: #5a6373;
+      margin-top: 7px;
+    }
+    .switches {
+      justify-content: flex-start;
+      gap: 5px;
+    }
+    .switches button,
+    .action {
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      font-size: 14px;
+      padding: 6px 13px;
+      border-radius: 30px;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .switches button[aria-pressed='true'] {
+      color: white;
+      background: #1764ca;
+    }
+    .switches button:disabled {
+      cursor: default;
+      color: #808793;
+      opacity: 0.66;
+    }
+    .action {
+      color: #195ab2;
+      background: white;
+      border-color: #d7dfea;
+    }
+    .setting {
+      padding: 13px 18px;
+      border: 1px solid #e0e3e9;
+      border-radius: 16px;
+      background: #fafbfd;
+      margin: 0 0 22px;
+      position: sticky;
+      top: 8px;
+      z-index: 5;
+      box-shadow: 0 4px 14px #182c5607;
+    }
+    .setting b {
+      font-size: 15px;
+    }
+    .setting button {
+      min-width: 54px;
+      font-variant-numeric: tabular-nums;
+    }
+    .setting button:disabled {
+      opacity: 1;
+      color: #747e90;
+    }
+    .line {
+      margin: 18px 0 8px;
+      align-items: baseline;
+      gap: 6px;
+    }
+    h2 {
+      font-size: 18px;
+      letter-spacing: -0.02em;
+      font-weight: 620;
+    }
+    .line p {
+      font-size: 14px;
+      color: #525d70;
+    }
+    .samples {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      border-radius: 18px;
+      background: white;
+      border: 1px solid #e2e6ec;
+      overflow: hidden;
+    }
+    .item {
+      position: relative;
+      min-width: 0;
+    }
+    .item + .item {
+      box-shadow: inset 1px 0 #edf0f3;
+    }
+    .cap {
+      font-size: 13px;
+      color: #566278;
+      text-align: left;
+      position: absolute;
+      left: 16px;
+      top: 10px;
+      z-index: 3;
+      pointer-events: none;
+    }
+    .item:last-child .cap {
+      color: #1764ca;
+      font-weight: 600;
+    }
+    .stage {
+      height: 131px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 18px 0 0;
+    }
+    .inside {
+      width: 374px;
+      flex: none;
+      height: 120px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transform-origin: center;
+    }
+    .crop {
+      position: relative;
+      overflow: hidden;
+      flex: none;
+    }
+    .crop video,
+    .crop img {
+      position: absolute;
+      display: block;
+    }
+    .notes-crop {
+      width: 374px;
+      height: 86px;
+      clip-path: inset(12px 0 0);
+    }
+    .notes-crop video {
+      width: 440px;
+      left: 0;
+      top: -41.33px;
+    }
+    .slider-crop {
+      width: 298px;
+      height: 45px;
+      clip-path: inset(0 0 1px);
+    }
+    .slider-crop video {
+      width: 440px;
+      left: -69px;
+      top: -40.8px;
+    }
+    .tabs-crop {
+      width: 374px;
+      height: 100px;
+    }
+    .tabs-crop img {
+      width: 418px;
+      top: -22.4px;
+      left: -22px;
+    }
+    .back {
+      position: absolute;
+      left: 20px;
+      top: 38px;
+    }
+    .back svg,
+    .pair svg {
+      width: 22px;
+      height: 22px;
+      display: block;
+    }
+    .pair {
+      position: absolute;
+      left: 179.33px;
+      height: 120px;
+      width: 210px;
+      top: 0;
+    }
+    .pair button {
+      position: absolute;
+      top: 38px;
+      height: 44px;
+      padding: 0;
+      background: none;
+      border: none;
+      border-radius: 44px;
+      color: inherit;
+      cursor: pointer;
+    }
+    .pair [data-glass-content] {
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+    }
+    .share {
+      width: 102.67px;
+      left: 26px;
+    }
+    .share [data-glass-content]::before {
+      content: '';
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 50% 33%, #dd9e00 3px, transparent 3.6px),
+        radial-gradient(ellipse 7px 6px at 50% 96%, #dd9e00 96%, transparent);
+      border: 1.8px solid #dd9e00;
+      box-sizing: border-box;
+    }
+    .more {
+      width: 44px;
+      right: 26px;
+    }
+    .track {
+      width: 299.33px;
+    }
+    .inside .lg-tabs {
+      width: 374px;
+      font-family: 'Segoe UI', sans-serif;
+    }
+    .inside .lg-tabs button {
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      justify-content: center;
+      align-items: center;
+    }
+    .inside .lg-tabs button svg {
+      width: 24px;
+      height: 24px;
+      fill: currentColor;
+    }
+    .trial .back > [data-liquid-glass] {
+      box-shadow: 0 6px 21px rgb(10 15 33/0.1) !important;
+    }
+    .trial .back [data-glass-tint],
+    .trial .lg-tabs [data-glass-tint] {
+      box-shadow: inset 0 -1px 1.5px rgb(24 27 43/0.018) !important;
+    }
+    .trial .lg-tabs {
+      --lg-fill: #00000015;
+      --lg-tab-background: transparent;
+    }
+    .trial .lg-tabs > [data-liquid-glass] {
+      box-shadow: 0 6px 21px rgb(10 15 33/0.09) !important;
+    }
+    .trial .track {
+      --lg-slider-track: #e5e5e8;
+      --lg-slider-fill: #3486f9;
+    }
+    .trial .lg-knob {
+      box-shadow: 0 5px 14px rgb(18 27 56/0.14) !important;
+    }
+    .bloom {
+      display: block;
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border-radius: inherit;
+      background: url('assets/white-4x.avif') center/cover;
+      opacity: 0;
+    }
+    @media (dynamic-range: high) {
+      .bloom {
+        opacity: var(--level, 0);
+      }
+    }
+    .pan {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 14px;
+      color: #525d70;
+    }
+    .pan select {
+      appearance: auto;
+      padding: 4px 6px;
+      border: 1px solid #d7dfea;
+      border-radius: 9px;
+      background: white;
+      color: #304461;
+      font: inherit;
+      cursor: pointer;
+    }
+    .pan input {
+      width: clamp(104px, 15vw, 190px);
+      accent-color: #1764ca;
+      cursor: ew-resize;
+    }
+    #photos .cap {
+      position: static;
+      display: block;
+      padding: 9px 16px;
+    }
+    .scene {
+      position: relative;
+      height: clamp(208px, 17vw, 238px);
+      overflow: hidden;
+      display: flex;
+      justify-content: center;
+      align-items: flex-end;
+      padding: 20px;
+    }
+    .scene img {
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+      object-fit: cover;
+      object-position: var(--pan, 50%) center;
+    }
+    .scene .lg-tabs {
+      width: min(300px, 100%);
+    }
+    .scene .lg-tabs button {
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .scene svg {
+      width: 23px;
+      height: 23px;
+    }
+    .scene .prev,
+    .scene .next {
+      position: absolute;
+      top: 18px;
+      cursor: pointer;
+    }
+    .scene .prev {
+      left: 18px;
+    }
+    .scene .next {
+      right: 18px;
+    }
+    .scene .next svg {
+      transform: scaleX(-1);
+    }
+    footer {
+      margin-top: 24px;
+      display: grid;
+      gap: 7px;
+    }
+    @media (max-width: 940px) {
+      .setting {
+        padding: 10px 12px;
+        gap: 6px;
+      }
+      .setting .switches {
+        display: grid;
+        width: 100%;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 0;
+      }
+      .setting button {
+        min-width: 0;
+        padding-inline: 0;
+        font-size: 13px;
+      }
+    }
+    @media (max-width: 820px) {
+      .samples {
+        grid-template-columns: 1fr;
+      }
+      .item + .item {
+        box-shadow: inset 0 1px #edf0f3;
+      }
+      #photos .item:first-child {
+        display: none;
+      }
+      .stage {
+        height: 134px;
+      }
+      .scene {
+        height: max(210px, 44vw);
+      }
+      .line {
+        margin-top: 20px;
+      }
+    }
+    @media (max-height: 550px) {
+      .setting {
+        position: static;
+      }
+    }
+  </style>
+  <main>
+    <div class="brand">LiquidGlass.js　/　iOS 26</div>
+    <header>
+      <div>
+        <h1>浅色玻璃对照</h1>
+        <p class="intro">先在照片上比较 HDR 提亮，再用白底录屏对照投影和弧面。试验样式仅在此页生效。</p>
+      </div>
+      <div class="switches">
+        <button class="action" id="home" type="button">复位</button
+        ><button class="action" id="hold" type="button" aria-pressed="true">松开滑块</button>
+      </div>
+    </header>
+    <div class="setting">
+      <div>
+        <b>HDR 提亮 · 以标准白为基准</b>
+        <div class="note" id="status" aria-live="polite"></div>
+      </div>
+      <div id="steps" class="switches" role="group" aria-label="试验列的提亮程度"></div>
+    </div>
+    <section>
+      <div class="line">
+        <h2>复杂背景</h2>
+        <p>点标签切换照片，拖动滑杆让明暗交界穿过玻璃。</p>
+        <div class="pan">
+          <select id="variant" aria-label="圆钮材质">
+            <option value="regular">常规圆钮</option>
+            <option value="clear">清透圆钮</option>
+          </select>
+          <label for="pan">取景</label>
+          <input id="pan" type="range" min="0" max="100" value="50" />
+        </div>
+      </div>
+      <div class="samples" id="photos">
+        <div class="item">
+          <span class="cap">原图</span>
+          <div class="scene"></div>
+        </div>
+        <div class="item">
+          <span class="cap">玻璃 · 关闭提亮</span>
+          <div class="scene lg-ui"></div>
+        </div>
+        <div class="item">
+          <span class="cap" id="gain"></span>
+          <div class="scene lg-ui"></div>
+        </div>
+      </div>
+    </section>
+    <div id="rows"></div>
+    <footer class="note">
+      <p>
+        录屏取自
+        <a href="https://www.macstories.net/stories/ios-and-ipados-26-the-macstories-review/3/"
+          >MacStories 的备忘录和设置</a
+        >、<a href="https://www.nngroup.com/articles/liquid-glass/">NN/g 的电话 App</a>。灰阶按 0–255
+        读取，数字越大越亮。GIF 有调色板量化误差。
+      </p>
+      <p>
+        档位来自本机白底窗口采样。照片暗部的相对增幅会更大。只有试验列的圆钮和标签栏底板会提亮。请在支持
+        HDR 的 Chrome 或 Edge 中直接观看，普通截图无法保留超白效果。
+      </p>
+    </footer>
+  </main>
+  <script src="dist/liquid-glass.global.js"></script>
+  <script src="test/light-steps.js"></script>
+  <script>
+    const { GlassButton, GlassGroup, GlassSlider, GlassTabs } = LiquidGlassJS;
+    const $ = (s) => document.querySelector(s);
+    const svg = (paths) =>
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">' +
+      paths +
+      '</svg>';
+    const backIcon = svg('<path d="m15.5 4-8 8 8 8"/>');
+    function addLight(glass) {
+      const layer = document.createElement('span');
+      layer.className = 'bloom';
+      glass.rim.before(layer);
+    }
+    const photos = [
+      [
+        'coast',
+        '海岸',
+        '<path d="M2 7q2 3 5 0t5 0 5 0 5 0M2 12q2 3 5 0t5 0 5 0 5 0M2 17q2 3 5 0t5 0 5 0 5 0"/>',
+      ],
+      ['alpine', '山湖', '<path d="M2 18 9 5l7 13H2Zm11-6 3-5 6 11h-6M7 9l2 2 2-2"/>'],
+      ['dunes', '沙丘', '<path d="M2 17h20M6 21h12M6 15a6 6 0 1 1 12 0M12 2v2M3 6l2 2m16-2-2 2"/>'],
+    ];
+    const photoTabs = [],
+      photoButtons = [];
+    const variant = $('#variant');
+    function setMaterial() {
+      // Hold the button optics still when switching just the tint.
+      for (const glass of photoButtons) glass.set({ ...glass.options, variant: variant.value });
+    }
+    variant.onchange = setMaterial;
+    let current = 0;
+    function showPhoto(index) {
+      current = (index + photos.length) % photos.length;
+      const [file, name] = photos[current];
+      for (const image of document.querySelectorAll('.scene img')) {
+        image.src = 'demo/' + file + '.webp';
+        image.alt = image.parentElement.classList.contains('lg-ui') ? '' : name;
+      }
+      for (const tab of photoTabs) if (tab.selected !== current) tab.select(current, { silent: true });
+    }
+    for (const [i, scene] of document.querySelectorAll('.scene').entries()) {
+      scene.append(new Image());
+      if (!i) continue;
+      // Both photo panels use the same material. Emission is the only variable.
+      for (const [action, dir, label] of [
+        ['prev', -1, '上一张'],
+        ['next', 1, '下一张'],
+      ]) {
+        const button = scene.appendChild(document.createElement('button'));
+        button.className = action;
+        button.setAttribute('data-lg-icon', '');
+        button.setAttribute('aria-label', label);
+        button.innerHTML = backIcon;
+        const { glass } = new GlassButton(button, { variant: variant.value });
+        photoButtons.push(glass);
+        if (i === 2) addLight(glass);
+        button.addEventListener('click', () => showPhoto(current + dir));
+      }
+      const rail = scene.appendChild(document.createElement('div'));
+      rail.className = 'lg-tabs';
+      rail.innerHTML = photos
+        .map(([, name, icon]) => '<button>' + svg(icon) + name + '</button>')
+        .join('');
+      const tab = new GlassTabs(rail);
+      photoTabs.push(tab);
+      if (i === 2) addLight(tab.plate);
+      rail.addEventListener('glassselect', (e) => showPhoto(e.detail.index));
+    }
+    showPhoto(0);
+    const pan = $('#pan');
+    pan.oninput = () => $('#photos').style.setProperty('--pan', pan.value + '%');
+    const icons = [
+      '<path d="m12 1 3.2 7.5 8 .5-6.1 5.4 1.9 8L12 18l-7 4.4 1.9-8L.8 9l8-.5Z"/>',
+      '<circle cx="12" cy="12" r="10"/><path fill="none" stroke="white" d="M12 5v7H7"/>',
+      '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="9" r="3.4" fill="white"/><path d="M6 18q6-9 12 0Q12 23 6 18" fill="white"/>',
+      Array.from(
+        { length: 9 },
+        (_, i) =>
+          '<circle r="2.65" cx="' + (5 + 7 * (i % 3)) + '" cy="' + (5 + 7 * Math.floor(i / 3)) + '"/>'
+      ).join(''),
+      '<g fill="none"><circle cx="6" cy="12" r="5"/><circle cx="18" cy="12" r="5"/><path d="M6 17h12"/></g>',
+    ];
+    const data = [
+      [
+        '返回与分享',
+        '圆钮下方灰阶约 243，网页约 230。试验列减轻近处投影。',
+        '备忘录 · 0.00 s',
+        '<div class="crop notes-crop"><video muted playsinline preload="auto" src=".cache/light-review/notes.mp4"></video></div>',
+        '<button class="back" aria-label="返回" data-lg-icon>' +
+          backIcon +
+          '</button><div class="pair"><button class="share" aria-label="分享"><span data-glass-content>' +
+          svg('<path d="M8 8H5v13h14V8h-3M12 15V2m-4 4 4-4 4 4"/>') +
+          '</span></button><button class="more" aria-label="更多"><span data-glass-content>' +
+          svg(
+            '<g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></g>'
+          ) +
+          '</span></button></div>',
+      ],
+      [
+        '亮度滑块',
+        '按住时，上沿内侧灰阶约 220，网页约 251。试验列加深内侧，并调浅轨道。',
+        '设置 · 2.75 s',
+        '<div class="crop slider-crop"><video muted playsinline preload="auto" src=".cache/light-review/slider.mp4"></video></div>',
+        '<div class="track"><input type="range" min="0" max="100" value="26" aria-label="亮度"></div>',
+      ],
+      [
+        '电话标签栏',
+        '选中区灰阶都约 234。试验列提亮底板，减轻外阴影。',
+        '电话 · 第 66 帧',
+        '<div class="crop tabs-crop"><img src=".test-output/light-review/phone.png" alt="电话 App 录屏，键盘标签已选中"></div>',
+        '<div class="lg-tabs">' +
+          ['Favorites', 'Recents', 'Contacts', 'Keypad', 'Voicemail']
+            .map((name, i) => '<button>' + svg(icons[i]) + name + '</button>')
+            .join('') +
+          '</div>',
+      ],
+    ];
+    const sliders = [],
+      tabs = [];
+    const resize = new ResizeObserver((entries) =>
+      entries.forEach(({ target, contentRect }) => {
+        target.firstChild.style.transform = 'scale(' + Math.min(1, (contentRect.width - 12) / 374) + ')';
+      })
+    );
+    for (const [i, [title, desc, source, ref, live]] of data.entries()) {
+      const s = document.createElement('section');
+      s.innerHTML =
+        '<div class="line"><h2>' + title + '</h2><p>' + desc + '</p></div><div class="samples"></div>';
+      $('#rows').append(s);
+      for (const [j, tag] of [source, '当前组件', '浅色试验'].entries()) {
+        const el = document.createElement('div');
+        el.className = 'item ' + (j === 2 ? 'trial' : '');
+        el.innerHTML =
+          '<div class="cap">' +
+          tag +
+          '</div><div class="stage"><div class="inside lg-ui">' +
+          (j ? live : ref) +
+          '</div></div>';
+        s.lastChild.append(el);
+        const q = (sel) => el.querySelector(sel);
+        resize.observe(q('.stage'));
+        if (j === 0) {
+          const v = q('video');
+          if (v)
+            v.addEventListener(
+              'loadedmetadata',
+              () => {
+                v.currentTime = i === 0 ? 0 : 2.75;
+              },
+              { once: true }
+            );
+          q('video,img').addEventListener('error', () => {
+            q('.inside').textContent = '本地录屏不可用，请查看文末来源。';
+          });
+          continue;
+        }
+        let glass;
+        if (i === 0) {
+          glass = new GlassButton(q('.back')).glass;
+          const g = new GlassGroup(q('.pair'), { spacing: 10, blur: 2 });
+          if (j === 2) g.material.shadow.style.opacity = '.66';
+        }
+        if (i === 1) {
+          const slider = new GlassSlider(q('input'));
+          sliders.push(slider);
+          if (j === 2) {
+            const pane = slider.lens.pane.style;
+            pane.background = 'linear-gradient(#15234424, #1e244107 39%, #1b254408)';
+            pane.boxShadow =
+              'inset 0 1px 1px #0b21485c,inset 0 3px 5px #10193119,inset 0 -1px 1px #fff9';
+          }
+        }
+        if (i === 2) {
+          const tab = new GlassTabs(q('.lg-tabs'), { selected: 3 });
+          tabs.push(tab);
+          glass = tab.plate;
+        }
+        if (glass && j === 2) addLight(glass);
+      }
+    }
+    let held = true;
+    function hold(v) {
+      held = v;
+      $('#hold').textContent = v ? '松开滑块' : '按住滑块';
+      $('#hold').setAttribute('aria-pressed', String(v));
+      for (const slider of sliders) {
+        slider.down = v;
+        slider.refresh();
+      }
+    }
+    hold(true);
+    $('#hold').onclick = () => hold(!held);
+    $('#home').onclick = () => {
+      for (const s of sliders) s.host.value = '26';
+      hold(true);
+      for (const t of tabs) t.select(3);
+      showPhoto(0);
+      variant.value = 'regular';
+      setMaterial();
+      pan.value = 50;
+      pan.oninput();
+      update(15);
+    };
+    for (const slider of sliders) {
+      slider.host.addEventListener('pointerdown', () => hold(false), { capture: true });
+      slider.host.addEventListener('input', () => {
+        for (const other of sliders)
+          if (other !== slider) {
+            other.host.value = slider.host.value;
+            other.refresh();
+          }
+      });
+    }
+    const monitor = matchMedia('(dynamic-range: high)');
+    const img = new Image();
+    img.src = 'assets/white-4x.avif';
+    let supported = false;
+    let selected = 15;
+    for (const step of Object.keys(lightSteps)) {
+      const b = $('#steps').appendChild(document.createElement('button'));
+      b.dataset.n = step;
+      b.textContent = +step ? step + '%' : '关闭';
+      b.onclick = () => update(+step);
+    }
+    function update(value = selected) {
+      selected = value;
+      const ok = monitor.matches && supported;
+      const n = ok ? selected : 0;
+      document.body.style.setProperty('--level', lightSteps[n]);
+      $('#status').textContent = ok
+        ? n
+          ? '白底约 +' + n + '%，照片暗部的相对增幅更大。'
+          : '提亮已关闭，可比较两组玻璃的原始外观。'
+        : '当前为 SDR，照片两组玻璃亮度相同。';
+      $('#gain').textContent = ok ? (n ? '试验 · 白底约 +' + n + '%' : '试验 · 关闭提亮') : '试验 · SDR';
+      for (const b of document.querySelectorAll('#steps button')) {
+        b.disabled = !ok && b.dataset.n !== '0';
+        b.setAttribute('aria-pressed', String(+b.dataset.n === n));
+      }
+    }
+    update();
+    img
+      .decode()
+      .then(() => {
+        supported = true;
+        update();
+      })
+      .catch(() => update());
+    monitor.addEventListener('change', () => update());
+  </script>
+</html>

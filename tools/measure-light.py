@@ -75,6 +75,8 @@ def recordings():
     mail, = frames('toolbar', (994, 2160), [5.9])
     phone = image(CACHE / 'phone-filter.gif', (496, 300))
     tabs = image(CACHE / 'voicemail.gif', (496, 150), 65)
+    # Keep the browser comparison on the measured frame of the animated GIF.
+    Image.fromarray(tabs).save(OUT / 'phone.png')
     # The filled track ends at the centre of the raised knob. Find the
     # upper crest independently on each frame to allow for deformation.
     sliders = []
@@ -121,6 +123,7 @@ def browser(key):
 
 
 if __name__ == '__main__':
+    OUT.mkdir(parents=True, exist_ok=True)
     results = {'recordings': recordings()}
     for key in sys.argv[1:] or ['chrome', 'edge']:
         results[key] = browser(key)

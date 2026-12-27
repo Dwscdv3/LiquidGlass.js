@@ -35,7 +35,7 @@ try {
     args: [
       '--enable-automation',
       '--window-position=100,100',
-      '--window-size=900,510',
+      probe === 'light-levels' ? '--window-size=1230,510' : '--window-size=900,510',
       ...(triple ? ['--force-device-scale-factor=3'] : []),
       experiments ? flag : '--no-experiments',
     ],
@@ -45,6 +45,13 @@ try {
   if (args.includes(flag) !== experiments) throw Error('Unexpected experiment setting');
   const page = await browser.newPage({ viewport: null });
   page.on('pageerror', (e) => console.error(e.message));
+  // The first document can still report SDR until Windows assigns the
+  // new window to a display. This probe needs the HDR output to calibrate.
+  if (probe === 'light-levels') {
+    await page.waitForFunction(() => matchMedia('(dynamic-range: high)').matches, undefined, {
+      timeout: 5000,
+    });
+  }
   await page.goto(
     url +
       (probe
@@ -108,7 +115,7 @@ try {
           actual
       );
   }
-  if (probe === 'phone-levels' || probe === 'phone-edge' || probe === 'ink-live') {
+  if (['phone-levels', 'phone-edge', 'ink-live', 'light-levels'].includes(probe)) {
     // WGC includes the title bar. Locate the fixed scanline in CSS pixels
     // using two opposite sRGB ramps and a white reference, independent of
     // the browser's chrome, DPI or the brightness of the test controls.
@@ -146,10 +153,11 @@ try {
     await page.waitForTimeout(350);
   }
   if (probe === 'light-levels') {
+    if (!data.hdrAfter || !data.enabled) throw Error('HDR light was not ready on all samples');
     // Five centre pixels for the surface, highest green across the cell
     // for the rim. Both captures are limited to our registered test window.
     data.rows = {};
-    for (const background of ['#fff', '#eee', '#808080', '#333', '#1264cd']) {
+    for (const background of ['#fff', '#eee', '#808080', '#333', '#1264cd', 'coast10', 'coast65']) {
       await page.evaluate((bg) => window.surface(bg), background);
       await page.waitForTimeout(500);
       const rgb = samples();
@@ -160,6 +168,13 @@ try {
       const face = normalized(rgb);
       if (!(rgb.ref[1] > 0) || !(peaks.ref > 0) || !Number.isFinite(face.baseline))
         throw Error('White registration failed');
+      if (background === '#fff') {
+        for (const gain of [10, 15, 20])
+          calibrated('white +' + gain, face['lift' + gain], 100 + gain, 0.01);
+      }
+      if (!(face.high < face.lift10 && face.lift10 < face.lift15 && face.lift15 < face.lift20))
+        throw Error('Non-increasing gain on ' + background + ' ' + JSON.stringify(face));
+      calibrated('ink on ' + background, face.ink20, face.ink, 0.02);
       data.rows[background] = { rgb, face, peak };
       console.log(background, face, peak);
     }

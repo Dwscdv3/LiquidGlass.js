@@ -13,6 +13,7 @@
   .ink { display: block; position: absolute; inset: 35% 0; background: #18191c }
 </style>
 <main></main>
+<script src="light-steps.js"></script>
 <script type="module">
   import { GlassButton } from '/src/liquid-glass.js';
   import { white4x } from '/src/white.js';
@@ -35,17 +36,31 @@
   cell('ref', '标准白');
   cell('baseline', '原版');
   cell('edge', '仅边缘', 0, 0.04);
-  cell('low', '面 1%', 0.01);
-  cell('medium', '面 2%', 0.02);
-  cell('high', '面 3%', 0.03);
-  cell('multiply', '正片叠底 2%', 0.02, 0, false, true);
+  cell('low', '面 1%', lightSteps[2]);
+  cell('medium', '面 2%', lightSteps[4]);
+  cell('high', '面 3%', lightSteps[6]);
+  cell('multiply', '叠底 2%', 0.02, 0, false, true);
+  for (const gain of [10, 15, 20]) cell('lift' + gain, '约 +' + gain + '%', lightSteps[gain]);
   cell('ink', '深色笔画', 0, 0, true);
-  cell('inkLift', '笔画 + 提亮', 0.02, 0, true);
-  window.surface = (color) => { main.style.background = color; };
-  surface('white');
-  const src = new Image();
-  src.src = white4x;
-  await src.decode();
+  cell('inkLift', '笔画 +4%', 0.02, 0, true);
+  cell('ink20', '笔画 +20%', lightSteps[20], 0, true);
+  const coast = new Image();
+  coast.src = '/demo/coast.webp';
+  window.surface = async (background) => {
+    const photo = background.startsWith('coast');
+    if (photo) await coast.decode();
+    // Repeat the crop per cell. A single page-wide photo would give
+    // different backgrounds to the reference control and each gain.
+    for (const block of main.querySelectorAll(':scope > div:not(:first-child)')) {
+      block.style.background = photo
+        ? 'url(' + coast.src + ') ' + background.slice(5) + '% center / auto 260px no-repeat'
+        : background;
+    }
+  };
+  await surface('white');
+  // A separate Image.decode() may resolve before the material switches
+  // from its initial SDR state. Wait for the actual light on every cell.
+  await Promise.all(tests.map(({ glass }) => glass.syncLight()));
   const hdr = matchMedia('(dynamic-range: high)').matches;
   const enabled = hdr && tests.every(({ glass }) => glass.state.light === 'avif');
   // Keep the normal neutral edge mask and tint. The experiment changes
