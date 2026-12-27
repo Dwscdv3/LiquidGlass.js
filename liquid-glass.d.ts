@@ -266,6 +266,7 @@ export class GlassMenu extends Component {
   open(options?: MenuOpenOptions): void;
   close(options?: MenuCloseOptions): void;
   toggle(options?: MenuOpenOptions & MenuCloseOptions): void;
+  setAnchorHeld(held: boolean): void;
   refresh(): void;
 }
 export class GlassSlider extends FormControl {}
