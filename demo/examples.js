@@ -81,10 +81,32 @@ export function examples(icon) {
       `<div hidden id="case-preview">${shore}</div>` +
       reply('右键、长按或按 Shift + F10 预览。'),
     menus:
-      menu(
-        'actions',
-        '相册选项',
-        `<button>${folders}移到相册</button><button>${heart}收藏</button><hr><button disabled>已同步</button><button data-destructive>移除</button>`
+      row(
+        `<button type="button" class="lg-button" data-lg="menu" data-lg-icon id="menu-source" aria-controls="profile-actions" aria-label="个人菜单">${icon('user')}</button>
+        <div id="profile-actions" hidden>
+          <button>${clock}最近查看</button>
+          <button>${folders}我的相册</button>
+          <button>${heart}个人收藏</button>
+          <button>${icon('downloads')}离线下载</button>
+        </div>`,
+        menu(
+          'actions',
+          '相册选项',
+          `<button>${folders}移到相册</button><button>${heart}收藏</button><hr><button disabled>已同步</button><button data-destructive>移除</button>`
+        ),
+        `<button type="button" class="lg-button" data-lg="menu" data-lg-icon id="menu-more" aria-controls="extra-actions" aria-label="更多操作">${icon('more')}</button>
+        <div id="extra-actions" hidden>
+          <button>${heart}加入收藏</button>
+          <button data-lg-submenu="choose-album">${folders}移入相册</button>
+          <div id="choose-album" hidden>
+            <button data-lg-back>相册</button>
+            <button>${folders}海边散步</button>
+            <button>${folders}山间小路</button>
+            <button>${folders}六月来信</button>
+            <button>${folders}日常</button>
+          </div>
+          <hr><button data-destructive>移出列表</button>
+        </div>`
       ) + reply('按住滑向菜单项，松开选择。'),
     'pop-up-buttons':
       select(['原始时间', '最近修改', '按名称'], 'data-lg="picker" aria-label="排序方式"') +

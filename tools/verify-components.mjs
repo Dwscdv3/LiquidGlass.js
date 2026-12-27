@@ -127,6 +127,17 @@ async function run(browser, key, offline = false) {
   const labGlass = p.locator('#glass [data-liquid-glass]');
   assert.equal(await labGlass.count(), 0, 'The material lab should not render behind the catalog');
   await p.evaluate(() => document.fonts.ready);
+  // Check before any click or locator scroll can bring a buried card into view.
+  assert.equal(await p.locator('.ui-landscape').count(), 0);
+  assert.equal(await p.evaluate(() => scrollY), 0);
+  const menuCard = await area('menus').boundingBox();
+  assert(menuCard.y >= 0 && menuCard.y + menuCard.height <= p.viewportSize().height, prefix);
+  const menuButtons = q('menus', '.case-body > .case-row > button[data-lg=menu]');
+  assert.deepEqual(await menuButtons.evaluateAll((buttons) => buttons.map((b) => b.id)), [
+    'menu-source',
+    'launch-actions',
+    'menu-more',
+  ]);
   for (const name of ['toolbars', 'pop-up-buttons', 'pull-down-buttons'])
     assert(await area(name).isVisible(), name + ' missing from the default selection');
   const font = await p.evaluate(async () => {
@@ -144,7 +155,7 @@ async function run(browser, key, offline = false) {
     const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
     return fonts;
   };
-  const families = await fonts('#scene-title');
+  const families = await fonts('[data-example=menus] .case-heading h3');
   console.log(
     prefix,
     'fonts',
@@ -153,32 +164,6 @@ async function run(browser, key, offline = false) {
   assert(
     families.some((f) => f.isCustomFont && /Noto|LG UI|LGUI/i.test(f.familyName + f.postScriptName))
   );
-  const pictures = p.locator('.ui-pictures img');
-  assert.equal(await pictures.count(), 3);
-  await pictures.evaluateAll(async (nodes) => Promise.all(nodes.map((el) => el.decode())));
-  assert(await pictures.evaluateAll((nodes) => nodes.every((el) => el.naturalWidth > 1000 && el.alt)));
-  const scenes = p.locator('.ui-scenes button');
-  for (const [i, title] of [
-    [1, '潮汐海岸'],
-    [2, '日落沙丘'],
-    [0, '山湖晨光'],
-  ]) {
-    if (i === 0) await scenes.last().press('Home');
-    else await scenes.nth(i).click();
-    assert.equal(await p.locator('#scene-title').textContent(), title);
-    assert.equal(await p.locator('#scene-number').textContent(), '0' + (i + 1));
-    assert.equal(await scenes.nth(i).getAttribute('aria-pressed'), 'true');
-    await p.waitForFunction(
-      (index) =>
-        Array.from(document.querySelectorAll('.ui-pictures img')).every(
-          (img, n) =>
-            img.getAttribute('aria-hidden') === String(n !== index) &&
-            Number(getComputedStyle(img).opacity) === (n === index ? 1 : 0)
-        ),
-      i
-    );
-    if (i === 2) await shot('dunes');
-  }
   const speedChoices = p.locator('#ui-speed button');
   await move(speedChoices.nth(1));
   await p.mouse.down();
@@ -231,24 +216,11 @@ async function run(browser, key, offline = false) {
     await closed();
   };
   await launchMenus();
-  const expand = p.locator('.ui-expand button');
-  if (await p.evaluate(() => document.fullscreenEnabled)) {
-    const glyph = () =>
-      expand.locator('svg:not([data-liquid-glass] svg) path').first().getAttribute('d');
-    const path = await glyph();
-    await expand.click();
-    await p.waitForSelector('.ui-landscape:fullscreen .ui-expand [aria-label="退出全屏"]');
-    assert.notEqual(await glyph(), path);
-    await p.click('#menu-source');
-    await open();
-    await p.keyboard.press('Escape');
-    await closed();
-    if (await p.evaluate(() => !!document.fullscreenElement)) await expand.click();
-    await p.waitForSelector('.ui-landscape:not(:fullscreen) .ui-expand [aria-label="全屏查看"]');
-    assert.equal(await glyph(), path);
-  } else assert(await expand.isHidden());
   await p.locator('#catalog-query').fill('Slider');
   assert.equal(await p.locator('.case-card:visible').count(), 1);
+  assert(await area('sliders').isVisible());
+  assert(await p.locator('#menu-more').isHidden());
+  assert.equal(await p.evaluate(() => scrollY), 0);
   await p.locator('#catalog-query').fill('xyz-missing');
   await p.waitForSelector('#catalog-no-results:not([hidden])');
   await p.click('#catalog-no-results button');
@@ -331,6 +303,15 @@ async function run(browser, key, offline = false) {
         });
       });
       assert(Math.max(...errors) < 0.055, `${w} × ${size} nonconcentric tabs ${errors}`);
+      // Flex can squeeze the centre capsule while its ink still fits in the card.
+      const inset = await q('menus', '#launch-actions').evaluate((button) => {
+        const box = button.getBoundingClientRect();
+        const text = new Range();
+        text.selectNodeContents(button.querySelector('[data-glass-content]'));
+        const label = text.getBoundingClientRect();
+        return Math.min(label.left - box.left, box.right - label.right);
+      });
+      assert(inset >= 4, `${w} × ${size} menu label inset ${inset}`);
       const overflow = await p.evaluate(() => [
         document.documentElement.scrollWidth > innerWidth ? innerWidth : 0,
         ...Array.from(document.querySelectorAll('.case-card'))
@@ -674,6 +655,10 @@ async function run(browser, key, offline = false) {
   await q('alerts', 'dialog').waitFor({ state: 'hidden' });
   const gallery = q('image-views', '[data-lg-photo]');
   assert.equal(await gallery.count(), 3);
+  const pictures = gallery.locator('img[data-landscape]');
+  assert.equal(await pictures.count(), 3);
+  await pictures.evaluateAll((nodes) => Promise.all(nodes.map((el) => el.decode())));
+  assert(await pictures.evaluateAll((nodes) => nodes.every((el) => el.naturalWidth > 1000 && el.alt)));
   await gallery.nth(1).click();
   const photos = p.locator('.lg-photo-view:modal');
   await photos.waitFor({ state: 'visible' });

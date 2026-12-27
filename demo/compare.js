@@ -67,6 +67,7 @@ const tracks = {
 export function comparison(root, icon) {
   root.innerHTML = `
     <div class="compare-caption"><h2>逐帧对照</h2>
+      <a href="https://developer.apple.com/videos/play/wwdc2025/219/?time=305" target="_blank" rel="noreferrer">Apple 原片 ↗</a>
       <button type="button" data-lg="button" id="stop-compare">收起</button>
     </div>
     <div data-lg="segment" class="compare-tabs" role="group" aria-label="选择对照动作">

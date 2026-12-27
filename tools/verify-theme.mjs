@@ -57,13 +57,15 @@ try {
     await chooseTheme('light');
     await p.reload();
     assert.equal(await p.inputValue('#appearance'), 'light');
-    await p.evaluate(() => (document.querySelector('.ui-landscape').dataset.lgTheme = 'dark'));
-    await p.click('#menu-more');
+    const menus = p.locator('[data-example=menus]');
+    await menus.evaluate((card) => (card.dataset.lgTheme = 'dark'));
+    await menus.locator('#menu-more').click();
     assert.equal(await active().getAttribute('data-theme'), 'dark');
-    await p.evaluate(() => (document.querySelector('.ui-landscape').dataset.lgTheme = 'light'));
+    await menus.evaluate((card) => (card.dataset.lgTheme = 'light'));
     assert.equal(await active().getAttribute('data-theme'), 'light');
     await p.keyboard.press('Escape');
     await active().waitFor({ state: 'hidden' });
+    await menus.evaluate((card) => card.removeAttribute('data-lg-theme'));
     await chooseTheme('dark');
     await p.emulateMedia({ colorScheme: 'light' });
     assert.equal(await p.getAttribute('html', 'data-appearance'), 'dark');

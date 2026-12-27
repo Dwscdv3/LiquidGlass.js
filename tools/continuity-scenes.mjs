@@ -85,8 +85,7 @@ export async function continuityScenes(p, step, shot) {
 export async function materialScenes(p, step, shot, { extended = false } = {}) {
   const style = await p.addStyleTag({
     content: `
-    .case-body,.case-scene,.ui-pictures { background:#334eaf !important }
-    .ui-pictures img,.ui-pictures::after { visibility:hidden !important }
+    .case-body,.case-scene { background:#334eaf !important }
     [data-glass-content],.lg-menu,.lg-return-symbol { opacity:0 !important }
   `,
   });
@@ -151,6 +150,7 @@ export async function materialScenes(p, step, shot, { extended = false } = {}) {
       // when both translucent backdrops lift shadows during the return.
       const wide = await p.addStyleTag({
         content: `
+          #menu-source, #menu-more { display: none !important }
           #launch-actions { min-width: 316px !important }
           .case-body:has(#launch-actions) { background: black !important }
         `,

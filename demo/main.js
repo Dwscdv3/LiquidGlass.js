@@ -350,8 +350,7 @@ function page(key) {
     if (!controlFor($('#rerun'))) enhance($('#hdr'));
     showMeter();
   } else if (key === 'components') {
-    if (!components) components = componentLab($('#components'));
-    components.layout();
+    components ??= componentLab($('#components'));
   } else if (key === 'motion') {
     if (!effects) effects = motionLab();
     else effects.layout();

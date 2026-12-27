@@ -52,23 +52,27 @@ try {
     };
     const shot = (suffix) =>
       page.screenshot({ path: out + '/' + key + (published ? '-live-' : '-') + suffix + '.png' });
+    const checkCatalog = async (example) => {
+      await page.waitForSelector('#catalog-query');
+      assert.equal(await page.locator('.ui-landscape').count(), 0);
+      assert.equal(await page.locator('link[rel=preload][as=image][href$=".webp"]').count(), 0);
+      const card = page.locator('.case-card:visible').first();
+      assert.equal(await card.getAttribute('data-example'), example);
+      assert(
+        await card.evaluate((el) => {
+          const { top, bottom } = el.getBoundingClientRect();
+          return scrollY === 0 && top >= 0 && (top + bottom) / 2 < innerHeight;
+        }),
+        'The catalog should open directly on ' + example
+      );
+    };
     await open();
-    await page.waitForSelector('#catalog-query');
-    await page
-      .locator('.ui-pictures img')
-      .evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
-    assert.equal(await page.locator('.ui-pictures img').count(), 3);
+    await checkCatalog('buttons');
     assert.equal(await page.evaluate(() => typeof window.html2canvas), 'function');
     assert.equal(
       await page.evaluate(async () => typeof (await import('./liquid-glass.js')).enhance),
       'function'
     );
-    for (const id of ['#menu-source', '#menu-more']) {
-      assert.equal(
-        await page.locator(id).evaluate((el) => getComputedStyle(el).color),
-        'rgb(255, 255, 255)'
-      );
-    }
     for (const selector of [
       'header nav.lg-tabs',
       'header .lg-picker-button',
@@ -76,6 +80,8 @@ try {
       '#compare-toggle',
       '.catalog-scale .lg-picker-button',
       '#catalog-filters [aria-pressed="true"]',
+      '[data-example=menus] #menu-source',
+      '[data-example=menus] #menu-more',
       '.album-launch',
     ]) {
       assert.equal(await page.locator(selector + ' > [data-liquid-glass]').count(), 1, selector);
@@ -139,8 +145,6 @@ try {
       }
     }
     await shot('home');
-    await page.locator('.ui-scenes button').nth(1).click();
-    assert.equal(await page.textContent('#scene-number'), '02');
     await page.click('#menu-source');
     await page.waitForSelector('.lg-menu-layer:popover-open[data-state=open]');
     await page.keyboard.press('Escape');
@@ -151,6 +155,14 @@ try {
     await page.click('#close');
     await page.click('[data-category="all"]');
     assert.equal(await page.locator('.case-card:visible').count(), topics.length);
+    const pictures = page.locator('[data-example=image-views] img[data-landscape]');
+    assert.equal(await pictures.count(), 3);
+    await pictures.evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
+    const tabs = page.locator('[data-example=tab-bars] .lg-tabs button');
+    await tabs.nth(1).click();
+    assert.equal(await tabs.nth(1).getAttribute('aria-pressed'), 'true');
+    await tabs.nth(1).press('Home');
+    assert.equal(await tabs.first().getAttribute('aria-pressed'), 'true');
     await page.click('.album-launch');
     await page.click('#album-back');
     await page.waitForSelector('header [data-page="components"][aria-pressed="true"]');
@@ -178,6 +190,8 @@ try {
     await page.click('#like');
     assert.equal(await page.getAttribute('#like', 'aria-pressed'), 'true');
     await open('?component=toggles#components');
+    await checkCatalog('toggles');
+    assert.equal(await page.locator('.case-card:visible').count(), 1);
     const input = page.locator('[data-example=toggles] .lg-switch input').last();
     const before = await input.isChecked();
     await input.click();
@@ -185,7 +199,8 @@ try {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: 'dark' });
     await open();
-    await page.waitForSelector('html[data-appearance=dark] .ui-scenes');
+    await page.waitForSelector('html[data-appearance=dark] .catalog-heading');
+    await checkCatalog('buttons');
     await shot('compact');
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     for (const name of [

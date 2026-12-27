@@ -12,10 +12,7 @@ export async function writePages({ html, app, report, capture, license, gallery 
   const css = await readFile('demo/style.css');
   const start = html
     .replace('./demo/style.css', './demo/style.css?v=' + version(css))
-    .replace(
-      '</head>',
-      '  ' + icon + '\n  <link rel="preload" as="image" href="' + landscapes[0].src + '">\n</head>'
-    )
+    .replace('</head>', '  ' + icon + '\n</head>')
     .replace('./src/liquid-glass.css', './liquid-glass.css')
     .replace(
       '<script src="./node_modules/html2canvas/dist/html2canvas.min.js">',

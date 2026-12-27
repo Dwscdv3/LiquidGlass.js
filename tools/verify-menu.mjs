@@ -40,7 +40,8 @@ async function test(browser, key, scale) {
   await p.waitForSelector('#menu-source');
   await p.evaluate(() => document.fonts.ready);
   const data = {};
-  const trigger = p.locator('#menu-source'),
+  const card = p.locator('[data-example=menus]');
+  const trigger = card.locator('#menu-source'),
     active = p.locator('.lg-menu-layer:popover-open');
   const closed = () => active.waitFor({ state: 'hidden' });
   const settled = async () => {
@@ -70,8 +71,8 @@ async function test(browser, key, scale) {
   await p.keyboard.press('Enter');
   await closed();
   assert(await trigger.evaluate((b) => document.activeElement === b));
-  assert.equal(await p.locator('#menu-report').textContent(), '已选择「我的相册」');
-  assert.equal(await p.locator('#scene-title').textContent(), '山湖晨光');
+  assert.equal(await card.locator('.case-report').textContent(), '已选择「我的相册」');
+  assert.equal(await card.locator('#launch-actions > [data-glass-content]').textContent(), '相册选项');
   assert.deepEqual(await trigger.boundingBox(), pos);
   await p.click('#menu-more');
   await settled();

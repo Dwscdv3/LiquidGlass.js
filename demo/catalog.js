@@ -1,4 +1,5 @@
 import { enhance, controlFor } from '../src/liquid-glass.js';
+import { MotionClock } from '../src/timeline.js';
 import { examples } from './examples.js';
 import { sections, topics } from './inventory.js';
 import { landscapes } from './landscapes.js';
@@ -223,12 +224,20 @@ function snippet(slug, markup) {
 </script>`;
 }
 
-export function catalog(root, icon) {
+export function catalog(root, icon, gallery) {
   const markup = examples(icon);
   const filters = [['featured', '精选'], ...sections.map((s) => [s.key, s.title]), ['all', '全部']];
   root.innerHTML = `
    <div class="catalog-heading">
      <h2>组件目录 <output id="catalog-count" aria-live="polite"></output></h2>
+     <div class="ui-playback">
+       <span>动效速度</span>
+       <div id="ui-speed" data-lg="segment" aria-label="动效速度">
+         <button data-speed="1">1×</button>
+         <button data-speed=".5">0.5×</button>
+         <button data-speed=".25">0.25×</button>
+       </div>
+     </div>
      <div class="catalog-scale">控件大小
        <select id="catalog-scale" data-lg="picker" aria-label="控件大小">
         <option value="1">100%</option>
@@ -239,15 +248,25 @@ export function catalog(root, icon) {
      </div>
      <input data-lg="search" data-lg-caret type="search" placeholder="搜索控件、菜单、Picker…" id="catalog-query" aria-label="搜索组件">
    </div>
-   <div id="catalog-filters" role="group" aria-label="组件类别">
-     ${filters.map(([key, title]) => `<button data-lg="button" data-category="${key}" type="button">${title}</button>`).join('')}
+   <div class="catalog-toolbar">
+     <div id="catalog-filters" role="group" aria-label="组件类别">
+       ${filters.map(([key, title]) => `<button data-lg="button" data-category="${key}" type="button">${title}</button>`).join('')}
+     </div>
+     <div class="demo-links">
+       <button id="compare-toggle" data-lg="button" aria-controls="compare-menu" aria-expanded="false">${icon('frames')}逐帧对照</button>
+       ${gallery ? `<a data-lg="button" class="gallery-launch" href="${gallery}" target="_blank" rel="noopener noreferrer">色廊预览 ${icon('go')}</a>` : ''}
+       <a data-lg="button" data-primary class="album-launch" href="#album">相册体验 ${icon('go')}</a>
+     </div>
    </div>
+   <section id="compare-menu" hidden></section>
    <div id="catalog-grid"></div>
    <div hidden id="catalog-no-results"><strong>没有匹配的组件</strong><button data-lg="button" type="button">显示全部</button></div>
    <footer class="catalog-end">本页展示 ${topics.length} 个液态玻璃示例。<a href="https://github.com/Dwscdv3/LiquidGlass.js" target="_blank" rel="noreferrer">GitHub 源码</a> · <a href="https://developer.apple.com/design/human-interface-guidelines/components" target="_blank" rel="noreferrer">Apple 组件指南</a></footer>
  `;
   const query = root.querySelector('#catalog-query');
   const grid = root.querySelector('#catalog-grid');
+  // Keep the controls that set playback speed responsive at every rate.
+  const playback = new MotionClock(grid);
   const pages = new Map();
   const scale = root.querySelector('#catalog-scale');
   scale.addEventListener('change', () => {
@@ -355,10 +374,10 @@ export function catalog(root, icon) {
   if (topics.some((t) => t.slug === target)) {
     query.value = target;
     search.refresh();
-    requestAnimationFrame(() => root.scrollIntoView({ block: 'start' }));
   }
   refresh();
   return {
+    playback,
     leave() {
       for (const { card } of pages.values()) {
         for (const el of card.querySelectorAll('[data-lg]')) {
