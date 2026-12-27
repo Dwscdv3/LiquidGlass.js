@@ -2,19 +2,9 @@
 
 LiquidGlass.js 是一个面向 Chromium 的原生 DOM 组件库，给现有网页加上 iOS 风格的液态玻璃。按住按钮，触点附近会亮起来。向外拖动，玻璃和文字一起拉伸，松手后弹回原位。滚动页面时，玻璃边缘会实时折射下方的图片和文字。
 
-[在线体验](https://www2.dwscdv3.com/LiquidGlass.js/) · [相册](https://www2.dwscdv3.com/LiquidGlass.js/#album) · [实机对照](https://www2.dwscdv3.com/LiquidGlass.js/LiquidGlass-phone.html) · [最小示例](https://www2.dwscdv3.com/LiquidGlass.js/quickstart.html) · [组件目录](COMPONENTS.md) · [接入指南](GUIDE.md)
-
-[![山湖晨光演示，底部是可拖动的玻璃标签栏，右侧菜单正滑选「加入收藏」](demo/readme-preview.webp)](https://www2.dwscdv3.com/LiquidGlass.js/)
+[在线体验](https://www2.dwscdv3.com/LiquidGlass.js/) · [组件目录](COMPONENTS.md) · [接入指南](GUIDE.md)
 
 **项目正在开发中**，接口和视觉细节仍会调整。建议用桌面版 Chrome 或 Edge 体验。
-
-## 试试这些交互
-
-- 在[组件库](https://www2.dwscdv3.com/LiquidGlass.js/#components)拖动标签栏切换风景。按住右下角的「…」，滑到「加入收藏」再松手。把动效速度调到 0.25×，可以看清按钮怎样展开成菜单，又收回原位。
-- 在[相册](https://www2.dwscdv3.com/LiquidGlass.js/#album)向上滚动，看底栏收起。点开照片，左右滑动切换，再向下拖回对应的缩略图。
-- 在[液态动效](https://www2.dwscdv3.com/LiquidGlass.js/#motion)里打开折射网格，拉住分享按钮观察网格弯曲。拖动「+」让两枚按钮分开、融合。想调整折射强度、模糊和圆角，可以去[材质实验室](https://www2.dwscdv3.com/LiquidGlass.js/#lab)。
-
-[组件目录](COMPONENTS.md)收录了 24 个交互示例，涵盖按钮与菜单、滑动与选择、导航与搜索、弹窗与面板。在演示页点击示例标题右侧的 `</>` 即可查看接入代码。
 
 ## 本地运行
 
@@ -86,5 +76,3 @@ npm start
 | `npm run verify:all` | 构建并执行上述检查，再用本机安装的 Chrome 和 Edge 验证交互与离线入口 |
 | `npm run build:pages` | 在 `dist/pages/` 生成独立静态站点，GitHub Pages 从 `gh-pages` 分支根目录发布 |
 | `npm run package:local` | 用 Python 3 生成运行库 ZIP、本地 npm 包和源码 ZIP |
-
-[动效依据](MOTION.md) · [尺寸与按压](DENSITY.md) · [亮度测量](HDR-PHONE.md) · [Chromium 实测](RESULTS.md) · [踩坑记录](PITFALLS.md)
