@@ -11,7 +11,7 @@
 | 改动组件示例或公开接口 | [组件目录](COMPONENTS.md) 由 [目录脚本](tools/catalog.mjs) 生成。改 [清单](demo/inventory.js)、[示例](demo/examples.js) 或 [库导出](src/liquid-glass.js) 后运行 `node tools/catalog.mjs` |
 | 调整手势、菜单过渡、水滴或连续曲率 | [动效依据与复测](MOTION.md) |
 | 调整默认大小、按压放大或像素对齐 | [尺寸实测](DENSITY.md) |
-| 对照浅色玻璃的投影、滑块和静止提亮 | [浅色录屏与窗口实测](RESULTS.md#浅色玻璃与公开录屏)、[白底控件采样](tools/capture-light.mjs)、[录屏对照](tools/measure-light.py)、[浅色 HDR 试验](test/light-levels.html)、[照片与白底预览](test/light-review.html)及[交互回归](tools/verify-light-review.mjs) |
+| 对照浅色玻璃的投影、滑块和静止提亮 | [浅色录屏与窗口实测](RESULTS.md#浅色玻璃与公开录屏)、[白底控件采样](tools/capture-light.mjs)、[录屏对照](tools/measure-light.py)、[浅色 HDR 试验](test/light-levels.html)、[照片与白底预览](test/light-review.html)、[交互回归](tools/verify-light-review.mjs)、[滑块像素回归](tools/verify-slider-light.mjs)和[圆钮窗口实测](tools/window-light-review.mjs) |
 | 校准亮度、高光、折射颜色 | [手机录屏测量](HDR-PHONE.md)、[浏览器 HDR 对照](RESULTS.md#hdr-与实验开关) 和 [搜索框局部对比度](tools/verify-field-ink.mjs) |
 | 排查浏览器兼容和历史回归 | [踩坑记录](PITFALLS.md) 按症状查找，条目中有实现与回归测试入口 |
 | 定位掉帧、比较渲染路径 | [Chromium 实测](RESULTS.md)、[面板基准](tools/benchmark-sheets.mjs)及[冷启动对照](RESULTS.md#面板冷启动对照)、[面板滑入、拖动与滚动](tools/benchmark-sheet-scroll.mjs)、[触摸起滚与正文帧时](RESULTS.md#在滑入的面板里触摸滚动)及[面板离线统计](tools/report-sheet-scroll.mjs)、[按压光斑对照](tools/compare-panel-light.mjs)、[位移采样误差](tools/verify-sheet-vectors.mjs)、[浏览器模糊分档](tools/probe-blur.mjs)、[首次展开菜单](tools/benchmark-first-menu.mjs)、[着色器跟踪](RESULTS.md#菜单着色器跟踪)及[菜单离线汇总](tools/report-first-menu.mjs)、[色廊滚动](tools/benchmark-gallery.mjs) |

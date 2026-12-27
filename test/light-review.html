@@ -294,40 +294,32 @@
       height: 24px;
       fill: currentColor;
     }
-    .trial .back > [data-liquid-glass] {
-      box-shadow: 0 6px 21px rgb(10 15 33/0.1) !important;
+    /* The right column runs the shipping library without an extra light layer.
+       Reproduce the pre-calibration white samples only in the centre column. */
+    .samples > .item:nth-child(2) {
+      --lg-hdr-face-opacity: 0;
     }
-    .trial .back [data-glass-tint],
-    .trial .lg-tabs [data-glass-tint] {
-      box-shadow: inset 0 -1px 1.5px rgb(24 27 43/0.018) !important;
+    .previous :is(.back, .lg-tabs) > [data-liquid-glass] {
+      box-shadow:
+        0 9px 28px -6px #0c0e2f47,
+        0 2px 5px #0c0e2f14 !important;
     }
-    .trial .lg-tabs {
-      --lg-fill: #00000015;
-      --lg-tab-background: transparent;
+    .previous [data-glass-tint] {
+      box-shadow:
+        inset 0 -1px 2px #1214311a,
+        inset 0 0 1px 1px #1214310e !important;
     }
-    .trial .lg-tabs > [data-liquid-glass] {
-      box-shadow: 0 6px 21px rgb(10 15 33/0.09) !important;
+    .previous .lg-tabs {
+      --lg-fill: #8586931c;
+      --lg-tab-selection: var(--lg-fill);
+      --lg-tab-background: var(--lg-fill);
     }
-    .trial .track {
-      --lg-slider-track: #e5e5e8;
-      --lg-slider-fill: #3486f9;
+    .previous .track {
+      --lg-slider-track: #d5d5d7;
+      --lg-slider-fill: #0063d9;
     }
-    .trial .lg-knob {
-      box-shadow: 0 5px 14px rgb(18 27 56/0.14) !important;
-    }
-    .bloom {
-      display: block;
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      border-radius: inherit;
-      background: url('assets/white-4x.avif') center/cover;
-      opacity: 0;
-    }
-    @media (dynamic-range: high) {
-      .bloom {
-        opacity: var(--level, 0);
-      }
+    .previous .lg-knob {
+      box-shadow: 0 6px 16px rgb(19 26 65 / 0.155) !important;
     }
     .pan {
       display: flex;
@@ -455,7 +447,7 @@
     <header>
       <div>
         <h1>浅色玻璃对照</h1>
-        <p class="intro">先在照片上比较 HDR 提亮，再用白底录屏对照投影和弧面。试验样式仅在此页生效。</p>
+        <p class="intro">先在照片上比较 HDR 提亮，再用白底录屏对照投影和弧面。默认档位为 15%。</p>
       </div>
       <div class="switches">
         <button class="action" id="home" type="button">复位</button
@@ -507,7 +499,7 @@
         读取，数字越大越亮。GIF 有调色板量化误差。
       </p>
       <p>
-        档位来自本机白底窗口采样。照片暗部的相对增幅会更大。只有试验列的圆钮和标签栏底板会提亮。请在支持
+        档位来自本机白底窗口采样。照片暗部的相对增幅会更大。只有右侧的圆钮和标签栏底板会提亮。请在支持
         HDR 的 Chrome 或 Edge 中直接观看，普通截图无法保留超白效果。
       </p>
     </footer>
@@ -522,11 +514,6 @@
       paths +
       '</svg>';
     const backIcon = svg('<path d="m15.5 4-8 8 8 8"/>');
-    function addLight(glass) {
-      const layer = document.createElement('span');
-      layer.className = 'bloom';
-      glass.rim.before(layer);
-    }
     const photos = [
       [
         'coast',
@@ -569,7 +556,6 @@
         button.innerHTML = backIcon;
         const { glass } = new GlassButton(button, { variant: variant.value });
         photoButtons.push(glass);
-        if (i === 2) addLight(glass);
         button.addEventListener('click', () => showPhoto(current + dir));
       }
       const rail = scene.appendChild(document.createElement('div'));
@@ -579,7 +565,6 @@
         .join('');
       const tab = new GlassTabs(rail);
       photoTabs.push(tab);
-      if (i === 2) addLight(tab.plate);
       rail.addEventListener('glassselect', (e) => showPhoto(e.detail.index));
     }
     showPhoto(0);
@@ -599,7 +584,7 @@
     const data = [
       [
         '返回与分享',
-        '圆钮下方灰阶约 243，网页约 230。试验列减轻近处投影。',
+        '圆钮下方灰阶约 243，旧版约 230。观察新版的近处投影。',
         '备忘录 · 0.00 s',
         '<div class="crop notes-crop"><video muted playsinline preload="auto" src=".cache/light-review/notes.mp4"></video></div>',
         '<button class="back" aria-label="返回" data-lg-icon>' +
@@ -614,14 +599,14 @@
       ],
       [
         '亮度滑块',
-        '按住时，上沿内侧灰阶约 220，网页约 251。试验列加深内侧，并调浅轨道。',
+        '按住时，上沿内侧灰阶约 220，旧版约 251。观察新版的内侧和轨道。',
         '设置 · 2.75 s',
         '<div class="crop slider-crop"><video muted playsinline preload="auto" src=".cache/light-review/slider.mp4"></video></div>',
         '<div class="track"><input type="range" min="0" max="100" value="26" aria-label="亮度"></div>',
       ],
       [
         '电话标签栏',
-        '选中区灰阶都约 234。试验列提亮底板，减轻外阴影。',
+        '选中区灰阶都约 234。新版提亮底板，减轻外阴影。',
         '电话 · 第 66 帧',
         '<div class="crop tabs-crop"><img src=".test-output/light-review/phone.png" alt="电话 App 录屏，键盘标签已选中"></div>',
         '<div class="lg-tabs">' +
@@ -643,9 +628,9 @@
       s.innerHTML =
         '<div class="line"><h2>' + title + '</h2><p>' + desc + '</p></div><div class="samples"></div>';
       $('#rows').append(s);
-      for (const [j, tag] of [source, '当前组件', '浅色试验'].entries()) {
+      for (const [j, tag] of [source, '旧版样式', '当前组件'].entries()) {
         const el = document.createElement('div');
-        el.className = 'item ' + (j === 2 ? 'trial' : '');
+        el.className = 'item ' + (j === 2 ? 'trial' : j === 1 ? 'previous' : '');
         el.innerHTML =
           '<div class="cap">' +
           tag +
@@ -670,28 +655,21 @@
           });
           continue;
         }
-        let glass;
         if (i === 0) {
-          glass = new GlassButton(q('.back')).glass;
+          new GlassButton(q('.back'));
           const g = new GlassGroup(q('.pair'), { spacing: 10, blur: 2 });
-          if (j === 2) g.material.shadow.style.opacity = '.66';
+          if (j === 1) g.material.shadow.style.background = 'rgb(16 19 33 / .12)';
         }
         if (i === 1) {
           const slider = new GlassSlider(q('input'));
           sliders.push(slider);
-          if (j === 2) {
+          if (j === 1) {
             const pane = slider.lens.pane.style;
-            pane.background = 'linear-gradient(#15234424, #1e244107 39%, #1b254408)';
-            pane.boxShadow =
-              'inset 0 1px 1px #0b21485c,inset 0 3px 5px #10193119,inset 0 -1px 1px #fff9';
+            pane.background = 'linear-gradient(165deg,#ffffff0d,#ffffff1a 55%,#ffffff14)';
+            pane.boxShadow = 'inset 0 -1px 1px #ffffff40,inset 0 1px 3px #17191c19';
           }
         }
-        if (i === 2) {
-          const tab = new GlassTabs(q('.lg-tabs'), { selected: 3 });
-          tabs.push(tab);
-          glass = tab.plate;
-        }
-        if (glass && j === 2) addLight(glass);
+        if (i === 2) tabs.push(new GlassTabs(q('.lg-tabs'), { selected: 3 }));
       }
     }
     let held = true;
@@ -727,10 +705,6 @@
           }
       });
     }
-    const monitor = matchMedia('(dynamic-range: high)');
-    const img = new Image();
-    img.src = 'assets/white-4x.avif';
-    let supported = false;
     let selected = 15;
     for (const step of Object.keys(lightSteps)) {
       const b = $('#steps').appendChild(document.createElement('button'));
@@ -740,9 +714,10 @@
     }
     function update(value = selected) {
       selected = value;
-      const ok = monitor.matches && supported;
+      const { hdr, light } = photoButtons[0].state;
+      const ok = hdr && light === 'avif';
       const n = ok ? selected : 0;
-      document.body.style.setProperty('--level', lightSteps[n]);
+      document.body.style.setProperty('--lg-hdr-face-opacity', n === 15 ? '' : lightSteps[n]);
       $('#status').textContent = ok
         ? n
           ? '白底约 +' + n + '%，照片暗部的相对增幅更大。'
@@ -755,13 +730,6 @@
       }
     }
     update();
-    img
-      .decode()
-      .then(() => {
-        supported = true;
-        update();
-      })
-      .catch(() => update());
-    monitor.addEventListener('change', () => update());
+    photoButtons[0].host.addEventListener('glasschange', () => update());
   </script>
 </html>

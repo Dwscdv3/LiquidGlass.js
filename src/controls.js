@@ -21,6 +21,7 @@ import { GlassCaret } from './caret.js';
 import { bindClear, refreshClear } from './clear-button.js';
 import { GlassTabs } from './tabs.js';
 import { white4x } from './white.js';
+import { watchTheme } from './theme.js';
 
 export { updateInput };
 export function wrap(instance, cls) {
@@ -89,12 +90,24 @@ class GlassTrack extends Enhancement {
     bindControlLight(this.shell, this.events.signal, this.track);
     this.lens = makeBackdrop(this.thumb, true);
     const pane = this.lens.pane.style;
-    pane.background = isSwitch
-      ? switchBacking
-      : 'linear-gradient(165deg,#ffffff0d,#ffffff1a 55%,#ffffff14)';
-    pane.boxShadow = isSwitch
-      ? 'inset 1px 1px 1px #15305732,inset 1px 4px 9px #10234020,inset -1px -1px 1px #fff8'
-      : 'inset 0 -1px 1px #ffffff40,inset 0 1px 3px #17191c19';
+    if (isSwitch) {
+      pane.background = switchBacking;
+      pane.boxShadow =
+        'inset 1px 1px 1px #15305732,inset 1px 4px 9px #10234020,inset -1px -1px 1px #fff8';
+    } else {
+      // On white, the raised lens is defined by its darker upper arc.
+      // Keep it under the solid thumb so it appears with the existing lift.
+      watchTheme(input, 'inherit', this.events.signal, (theme) => {
+        this.lightSlider = theme === 'light';
+        pane.background = this.lightSlider
+          ? 'linear-gradient(#15234424,#1e244107 39%,#1b254408)'
+          : 'linear-gradient(165deg,#ffffff0d,#ffffff1a 55%,#ffffff14)';
+        pane.boxShadow = this.lightSlider
+          ? 'inset 0 1px 1px #0b21485c,inset 0 3px 5px #10193119,inset 0 -1px 1px #fff9'
+          : 'inset 0 -1px 1px #ffffff40,inset 0 1px 3px #17191c19';
+        this.paint();
+      });
+    }
     this.solid = element('span', 'lg-knob-solid');
     this.rim = element('span', 'lg-knob-rim');
     this.thumb.append(this.solid, this.rim);
@@ -327,8 +340,9 @@ class GlassTrack extends Enhancement {
     const restY = this.restY;
     const sy = (restY + (1 - restY) * this.lift.x) * (1 - stretch);
     this.thumb.style.transform = 'translate(calc(-50% + ' + x + 'px),-50%) scale(' + sx + ',' + sy + ')';
-    this.thumb.style.boxShadow =
-      '0 ' + (2 + 4 * p) + 'px ' + (8 + 8 * p) + 'px rgb(19 26 65 / ' + (0.22 - 0.065 * p) + ')';
+    this.thumb.style.boxShadow = this.lightSlider
+      ? '0 5px 14px rgb(18 27 56 / 0.14)'
+      : '0 ' + (2 + 4 * p) + 'px ' + (8 + 8 * p) + 'px rgb(19 26 65 / ' + (0.22 - 0.065 * p) + ')';
     this.solid.style.opacity = 1 - p;
     this.rim.style.opacity = p * (this.isSwitch ? (this.media.matches ? 0.55 : 0.95) : 0.24);
     this.refract(p);

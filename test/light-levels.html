@@ -68,14 +68,9 @@
   if (enabled) {
     for (const { glass, face, rim, multiply } of tests) {
       const source = 'url("' + white4x + '") center / cover';
-      if (face) {
-        const film = document.createElement('span');
-        film.style.cssText = 'position:absolute;inset:0;border-radius:inherit;pointer-events:none';
-        film.style.background = source;
-        film.style.opacity = face;
-        if (multiply) film.style.mixBlendMode = 'multiply';
-        glass.rim.before(film);
-      }
+      // Leave 15% unmodified to measure the actual library default.
+      if (face !== lightSteps[15]) glass.host.style.setProperty('--lg-hdr-face-opacity', face);
+      if (multiply) glass.faceLight.style.mixBlendMode = 'multiply';
       if (rim) {
         glass.source.style.background = source;
         glass.source.style.opacity = rim;

@@ -173,7 +173,7 @@ export class FusionSurface {
     const { dark, spacing, refraction, blur, smoothing, bezelWidth } = group;
     if (this.dark !== dark) {
       this.dark = dark;
-      this.shadow.style.background = dark ? 'rgba(0,0,0,.34)' : 'rgba(16,19,33,.12)';
+      this.shadow.style.background = dark ? 'rgba(0,0,0,.34)' : 'rgba(16,19,33,.0792)';
       const fill = dark ? (autoLens() === 'svg' ? 'transparent' : '#36363675') : clearWash;
       if (this.fill) this.fill.style.background = 'var(--lg-fusion-fill,' + fill + ')';
       else this.backdrop.pane.style.background = fill;

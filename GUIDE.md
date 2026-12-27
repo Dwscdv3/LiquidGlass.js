@@ -392,6 +392,12 @@ lens.set({ cornerSmoothing: 0.55 })
 
 这些是底层 `LiquidGlass` 的参数。专用组件会根据尺寸覆盖部分值。`lens.state` 含当前 `lens`、`light`、`hdr`、`theme` 和降级原因 `reason`。`hdr` 来自浏览器能力信号，不能当成亮度测量。
 
+### 浅色玻璃的亮度
+
+浅色主题下，`light: 'auto'` 选中 HDR AVIF 时，独立玻璃面默认比标准白亮约 **15%**（[白底窗口实测](RESULTS.md#照片与较高的-hdr-档位)）。底层在文字、图标和静止亮边之下。深色、SDR、主色按钮、显式指定光源或关闭高光时不叠加。组合按钮只调整浅色投影，滑块保留独立的镜片和轨道颜色。
+
+照片暗部的相对增幅更大。对特定区域设 `--lg-hdr-face-opacity: 0` 可以单独关闭这层光，保留按压反馈。该变量控制 4 倍白光源的**不透明度**，默认值 `0.077` 对应白底约 15%，并非直接填写亮度增幅。浅色滑块默认填充为 `#3486f9`，原先通过 `--lg-accent` 定制滑块的页面可设 `--lg-slider-fill: var(--lg-accent)`。独立标签栏可用 `--lg-tab-background` 和 `--lg-tab-selection` 分别定制底板背景与选中底色。
+
 ## 浏览器和性能边界
 
 - 首要目标为桌面 Chromium，实测 Windows Chrome 和 Edge 159。完整连续边角需要 `corner-shape`。其他引擎及移动端硬件还需要验证。没有使用系统私有 API 或 Apple 字库。

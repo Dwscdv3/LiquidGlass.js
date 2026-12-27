@@ -218,8 +218,8 @@ body > header,
 body > header.lg-ui .lg-tabs {
   width: clamp(376px, 34vw, 494px);
   height: 50px;
-  --lg-tab-background: var(--lg-paper);
-  --lg-tab-shadow: var(--lg-shadow);
+  --lg-tab-background: light-dark(transparent, var(--lg-paper));
+  --lg-tab-shadow: 0 2px 12px light-dark(transparent, #0004);
 }
 body > header.lg-ui .lg-tabs button {
   white-space: nowrap;
@@ -2075,9 +2075,11 @@ pre {
   flex: none;
 }
 .lg-ui .case-body .lg-tabs {
-  --lg-tab-background: var(--lg-paper);
+  --lg-tab-background: light-dark(transparent, var(--lg-paper));
   --lg-fill: light-dark(#7d82931f, #cacde235);
-  --lg-tab-shadow: 0 4px 13px #1017481a, inset 0 1px 1px var(--lg-border);
+  --lg-tab-shadow:
+    0 4px 13px light-dark(transparent, #1017481a),
+    inset 0 1px 1px light-dark(transparent, var(--lg-border));
 }
 #lab,
 #hdr,

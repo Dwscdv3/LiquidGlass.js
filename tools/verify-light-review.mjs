@@ -18,7 +18,7 @@ await browsers(async (browser, key) => {
     if (r.url().startsWith('http')) errors.push(r.url());
   });
   await p.goto(pathToFileURL(dir + 'index.html').href);
-  await p.waitForFunction(() => document.querySelectorAll('.bloom').length === 5);
+  await p.waitForSelector('#steps [aria-pressed=true]');
   for (const [file, selector] of [
     ['.cache/light-review/notes.mp4', '.notes-crop video'],
     ['.cache/light-review/slider.mp4', '.slider-crop video'],
@@ -56,7 +56,13 @@ await browsers(async (browser, key) => {
   assert.equal(await level(), hdr ? '15' : '0');
   assert.equal(await p.locator('#steps button').count(), 7);
   assert.equal(await p.locator('#steps :disabled').count(), hdr ? 0 : 6);
-  assert.equal(await p.locator('.item:not(:last-child) .bloom').count(), 0);
+  const face = '[data-glass-face-light]';
+  const current = p.locator('.item:last-child ' + face);
+  const reference = p.locator('.item:nth-child(2) ' + face);
+  assert.equal(await current.count(), hdr ? 5 : 0);
+  assert.equal(await reference.count(), hdr ? 5 : 0);
+  const alphas = (layers) =>
+    layers.evaluateAll((els) => els.map((el) => Number(getComputedStyle(el).opacity)));
   for (const [n, alpha] of [
     [0, 0],
     [2, 0.01],
@@ -69,10 +75,13 @@ await browsers(async (browser, key) => {
     if (n && !hdr) continue;
     await p.click('[data-n="' + n + '"]');
     assert.equal(await level(), String(n));
-    const opacity = await p
-      .locator('.bloom')
-      .evaluateAll((els) => els.map((el) => Number(getComputedStyle(el).opacity)));
-    assert.deepEqual(opacity, Array(5).fill(alpha));
+    assert.deepEqual(await alphas(current), hdr ? Array(5).fill(alpha) : []);
+    assert.deepEqual(await alphas(reference), hdr ? Array(5).fill(0) : []);
+    if (n === 15)
+      assert.equal(
+        await p.evaluate(() => document.body.style.getPropertyValue('--lg-hdr-face-opacity')),
+        ''
+      );
   }
   await p.click('#photos .item:last-child .lg-tabs button:nth-child(2)');
   await checkPhoto('alpine', 2);
@@ -109,6 +118,46 @@ await browsers(async (browser, key) => {
   assert.deepEqual(await values(), ['26', '26']);
   assert.equal(await p.getAttribute('#hold', 'aria-pressed'), 'true');
   assert.equal(await p.locator('#rows .lg-tabs button:nth-child(4)[aria-pressed=true]').count(), 2);
+  // Exercise the production material without the preview's comparison overrides.
+  const appearance = () =>
+    p
+      .locator('.trial .back > [data-liquid-glass]')
+      .evaluate((el) => [
+        getComputedStyle(el).boxShadow,
+        getComputedStyle(el.querySelector('[data-glass-tint]')).boxShadow,
+      ]);
+  const light = await appearance();
+  assert.match(light[0], /6px 21px/);
+  assert.match(light[1], /1.5px/);
+  await p.evaluate(() => LiquidGlassJS.setTheme(document.documentElement, 'dark'));
+  assert.equal(await p.locator(face).count(), 0);
+  const dark = await appearance();
+  assert.match(dark[0], /9px 28px/);
+  assert.equal(dark[1], 'none');
+  await p.evaluate(() => LiquidGlassJS.setTheme(document.documentElement, 'light'));
+  assert.deepEqual(await appearance(), light);
+  assert.deepEqual(await alphas(current), hdr ? Array(5).fill(0.077) : []);
+  if (hdr) {
+    const states = await p.evaluate(async () => {
+      const { glassFor } = LiquidGlassJS;
+      const button = document.querySelector('.trial .back');
+      const glass = glassFor(button);
+      const result = [];
+      for (const options of [
+        { peak: 1 },
+        { peak: 2.4, shine: 0 },
+        { shine: 1, light: 'sdr' },
+        { light: 'avif' },
+        { light: 'auto' },
+      ]) {
+        glass.set(options);
+        await glass.syncLight();
+        result.push(button.querySelectorAll('[data-glass-face-light]').length);
+      }
+      return result;
+    });
+    assert.deepEqual(states, [0, 0, 0, 0, 1]);
+  }
   await p.evaluate(() => scrollTo(0, 0));
   for (const width of [1100, 853, 760, 390, 320]) {
     await p.setViewportSize({ width, height: 844 });

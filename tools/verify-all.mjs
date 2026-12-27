@@ -7,6 +7,7 @@ const names = [
   'verify-density',
   'verify-ink',
   'verify-light-review',
+  'verify-slider-light',
   'verify-field-ink',
   'verify-edges',
   'verify-ripple',

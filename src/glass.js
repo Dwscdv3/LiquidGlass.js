@@ -288,8 +288,8 @@ export class LiquidGlass {
     );
   }
 
-  // Automatic material reflects ambient colour at rest in either theme.
-  // Only contact uses extended white. Keep explicit HDR lab sources selectable.
+  // Keep the ambient rim independent of the light face and contact flash.
+  // Explicit HDR lab sources retain their own rim.
   get neutralRim() {
     return this.dark || this.options.light === 'auto' || this.options.light === 'sdr';
   }
@@ -311,6 +311,27 @@ export class LiquidGlass {
   paintLight() {
     const { peak, shine } = this.options;
     const light = this.neutralRim ? 'sdr' : this.state.light;
+    const lift =
+      this.state.theme === 'light' &&
+      !this.dark &&
+      this.options.light === 'auto' &&
+      peak > 1 &&
+      shine > 0 &&
+      this.state.hdr &&
+      this.state.light === 'avif' &&
+      !this.host.hasAttribute('data-primary');
+    if (lift && !this.faceLight) {
+      // 7.7% of the 4x AVIF measures +15% above CSS white in Chromium.
+      // Keep it in the tint so joined controls and menu handoffs hide or
+      // fade it exactly once, below the neutral rim, the lamp and the ink.
+      const face = (this.faceLight = layer(this.tint));
+      face.dataset.glassFaceLight = '';
+      face.style.background = 'url("' + white4x + '") center/cover';
+      face.style.opacity = 'var(--lg-hdr-face-opacity, 0.077)';
+    } else if (!lift && this.faceLight) {
+      this.faceLight.remove();
+      this.faceLight = null;
+    }
     this.paintRim();
     this.rim.style.opacity = Math.min(1, shine);
     this.source.style.background =
@@ -327,6 +348,7 @@ export class LiquidGlass {
     const dark = (this.state.appearance ?? this.state.theme) === 'dark';
     const regular = this.options.variant === 'regular';
     const busy = regular && this.state.busy;
+    const soft = !dark && this.state.theme === 'light' && !busy;
     const undercoat = this.state.lens === 'css' ? '#36363675' : 'transparent';
     this.paintRim();
     // The neutral crest already supplies the top reflection. Adding a
@@ -347,18 +369,23 @@ export class LiquidGlass {
           ? '#f9faff97'
           : '#ffffff51'
         : 'transparent';
-    this.tint.style.boxShadow = dark
-      ? 'none'
-      : this.neutralRim
-        ? 'inset 0 -1px 2px #1214311a,inset 0 0 1px 1px #1214310e'
-        : 'inset 0 1px 2px #fff5,inset 0 -1px 3px #12143126,inset 0 0 10px #ffffff30,inset 0 0 1px 1px #1214311a';
-    this.root.style.boxShadow = busy
-      ? dark
-        ? `0 9px 26px -5px ${cast('#000a')},0 2px 6px ${cast('#0004')}`
-        : `0 9px 28px -6px ${cast('#11193868')},0 2px 7px ${cast('#0c14312b')}`
+    this.tint.style.boxShadow = soft
+      ? 'inset 0 -1px 1.5px rgb(24 27 43/.018)'
       : dark
-        ? `0 9px 28px -7px ${cast('#0008')},0 2px 5px ${cast('#0002')}`
-        : `0 9px 28px -7px ${cast('#0c0e2f47')},0 2px 5px ${cast('#0c0e2f14')}`;
+        ? 'none'
+        : this.neutralRim
+          ? 'inset 0 -1px 2px #1214311a,inset 0 0 1px 1px #1214310e'
+          : 'inset 0 1px 2px #fff5,inset 0 -1px 3px #12143126,inset 0 0 10px #ffffff30,inset 0 0 1px 1px #1214311a';
+    this.root.style.boxShadow = soft
+      ? '0 6px 21px ' +
+        cast(this.host.matches('.lg-tabs, .lg-tab-plate') ? 'rgb(10 15 33/.09)' : 'rgb(10 15 33/.10)')
+      : busy
+        ? dark
+          ? `0 9px 26px -5px ${cast('#000a')},0 2px 6px ${cast('#0004')}`
+          : `0 9px 28px -6px ${cast('#11193868')},0 2px 7px ${cast('#0c14312b')}`
+        : dark
+          ? `0 9px 28px -7px ${cast('#0008')},0 2px 5px ${cast('#0002')}`
+          : `0 9px 28px -7px ${cast('#0c0e2f47')},0 2px 5px ${cast('#0c0e2f14')}`;
   }
 
   sampleDensity(w, h) {
