@@ -272,8 +272,14 @@ async function verifySearch(browser, key) {
       const lift = 1 + 16 / length;
       await p.mouse.move(cx - w / 2 + 3, cy);
       await p.mouse.down();
-      await p.waitForFunction((s) => Math.abs((search.glass.face?.[0] ?? 0) - s) < 0.00003, lift);
-      const now = await p.evaluate(() => boxes());
+      // The spring can cross its target before settling. Sample all boxes
+      // on the frame that meets the target instead of on a later round trip.
+      const pose = await p.waitForFunction(
+        (s) => Math.abs((search.glass.face?.[0] ?? 0) - s) < 1e-8 && boxes(),
+        lift
+      );
+      const now = await pose.jsonValue();
+      await pose.dispose();
       assert(
         await input.evaluate(
           (el) =>
