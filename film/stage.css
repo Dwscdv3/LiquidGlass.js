@@ -1,0 +1,289 @@
+@font-face {
+  font-family: Film;
+  src: url('/assets/NotoSansSC.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+}
+:root {
+  --type: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', Film, sans-serif;
+  --han: Film, sans-serif;
+  font: 500 18px/1.2 var(--type);
+  color: white;
+  background: #050923;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+}
+body {
+  margin: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+}
+#stage,
+#reveal {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  top: 0;
+  left: 0;
+}
+.place {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  white-space: nowrap;
+}
+.copy {
+  font: 670 50px/1.26 var(--han);
+  letter-spacing: -0.05em;
+  pointer-events: none;
+}
+.name {
+  font: 660 79px/1.18 var(--type);
+  letter-spacing: -0.043em;
+}
+.name span {
+  font-weight: 490;
+  letter-spacing: -0.06em;
+  opacity: 0.78;
+}
+.sub {
+  font: 460 23px/1.35 var(--han);
+  letter-spacing: 0.075em;
+  color: #e9efff;
+}
+#intro {
+  left: 44.5%;
+  text-align: left;
+}
+#intro .sub {
+  margin: 12px 0 0 5px;
+}
+#press,
+#merge,
+#command,
+#hour,
+#source {
+  scale: var(--type-camera);
+}
+#press {
+  text-align: left;
+  text-shadow: 0 2px 28px #05063645;
+}
+#press .copy {
+  position: absolute;
+  top: 0;
+  left: 0;
+  translate: 0 -50%;
+}
+#group {
+  z-index: 0;
+  width: max-content;
+}
+#group button:nth-child(2) svg {
+  fill: currentColor;
+}
+#merge {
+  font-size: 44px;
+  text-shadow: 0 2px 18px #0a084752;
+}
+#reveal {
+  z-index: 1;
+  pointer-events: none;
+}
+.lg-ui #tabs {
+  position: absolute;
+}
+#command {
+  font-weight: 645;
+  font-size: 66px;
+  text-shadow: 0 2px 21px #0a162e4f;
+}
+#command span {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+}
+#light {
+  width: 340px;
+}
+#light svg {
+  fill: none;
+}
+#hour {
+  font: 390 132px/1 var(--type);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.038em;
+  text-shadow: 0 4px 27px #04113550;
+}
+#source {
+  width: 360px;
+}
+#source .copy {
+  font: 660 46px/1.38 var(--type);
+  letter-spacing: -0.03em;
+}
+#source pre {
+  font:
+    400 23.5px/1.54 Consolas,
+    monospace;
+  letter-spacing: -0.035em;
+  margin: 29px 0 0;
+  color: #e6eafa;
+}
+#source pre span {
+  display: inline-block;
+}
+#source b {
+  font-weight: inherit;
+  color: #ecabef;
+}
+#source i {
+  font-style: normal;
+  color: #9cdeff;
+}
+#source em {
+  font-style: normal;
+  color: #ffd6ac;
+}
+#source strong {
+  font-weight: inherit;
+  color: #89e1d7;
+}
+#source #call {
+  margin-top: 14px;
+}
+#native {
+  display: grid;
+  place-items: center;
+}
+.item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.item .lg-search {
+  width: 100%;
+}
+.item .lg-button:not([data-lg-icon]) .lg-button-label > svg {
+  width: 1em;
+  height: 1em;
+}
+#count {
+  color: #112450;
+  text-align: center;
+  font: 600 32px/1.32 var(--han);
+  letter-spacing: -0.045em;
+}
+#number {
+  font: 675 135px/0.98 var(--type);
+  letter-spacing: -0.05em;
+  padding-right: 0.07em;
+  padding-bottom: 12px;
+  background: linear-gradient(135deg, #175af2, #008dfc 40%, #4931d2 83%);
+  color: transparent;
+  background-clip: text;
+}
+#lock,
+#demo {
+  color: #10203e;
+  text-align: center;
+}
+#signature {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+}
+#signature svg {
+  width: 72px;
+  height: 77.4px;
+  transform-origin: 50% 70%;
+}
+#signature .name {
+  font-size: 72px;
+}
+#tagline {
+  font: 485 21px/1.35 var(--type);
+  letter-spacing: 0.028em;
+  color: #293d5c;
+  margin-top: 17px;
+}
+#demo {
+  display: grid;
+  justify-items: center;
+  gap: 13px;
+  font: 530 17px/1.25 var(--type);
+  color: #203556;
+  letter-spacing: 0.001em;
+}
+#demo svg {
+  width: 123px;
+  height: 123px;
+  border-radius: 7px;
+  box-shadow: 0 5px 32px #334f7c13;
+}
+@media (orientation: portrait) {
+  #intro {
+    left: 50%;
+    text-align: center;
+  }
+  #intro .name {
+    font-size: 67px;
+  }
+  #intro .sub {
+    margin: 13px 0 0;
+  }
+  #press .copy {
+    translate: -50% -50%;
+  }
+  #merge {
+    font-size: 39px;
+  }
+  #light {
+    width: 241px;
+  }
+  #hour {
+    font-size: 110px;
+  }
+  #source {
+    width: 365px;
+  }
+  #source .copy {
+    text-align: center;
+  }
+  #source pre {
+    padding-left: 16px;
+  }
+  #count {
+    font-size: 30px;
+  }
+  #number {
+    font-size: 122px;
+  }
+  #signature {
+    flex-direction: column;
+    gap: 9px;
+  }
+  #signature .name {
+    font-size: 64px;
+  }
+  #signature svg {
+    width: 85px;
+    height: 91px;
+  }
+  #tagline {
+    font-size: 20px;
+  }
+  #demo svg {
+    width: 143.5px;
+    height: 143.5px;
+  }
+  #demo {
+    gap: 16px;
+    font-size: 18px;
+  }
+}
