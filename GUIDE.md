@@ -154,6 +154,19 @@ group.addEventListener('click', (event) => {
 });
 ```
 
+图标组沿用上面的结构。给每个原生按钮加 `data-lg-icon` 和可访问名称，直接放入 SVG。每格的宽高都等于工具栏高度，悬停或按压保持原来的底色，整块镜片响应按压。选中的 `aria-pressed` 底色和键盘焦点独立显示。
+
+先挂载外层镜片，再将菜单绑定到组内的具体按钮。组件自动复用整块镜片，保留该按钮的键盘操作和焦点。相邻按钮执行各自的操作。收回时只投影当前可见图标的安全几何形状和选中标记。若同时需要右键菜单，可对同一个实例调用 `menu.open({ point: { x, y } })`，从触点展开并保持工具栏可见。
+
+```js
+import { GlassMenu } from './liquid-glass.js';
+const more = group.querySelector('#more');
+const panel = document.querySelector('#commands');
+const menu = new GlassMenu(more, panel, {
+  width: 'auto', align: 'prefer-start', transition: 'pull-down', slideToSelect: false,
+});
+```
+
 ### 圆形图标按钮
 
 给空按钮指定 `data-lg-icon="back"`、`"forward"`、`"close"` 或 `"done"`，`GlassButton` 会生成随直径缩放的单色矢量图标。按钮中的文字或自定义 SVG 优先。图标不参与无障碍命名，按钮本身要有可访问名称。
@@ -251,6 +264,12 @@ feed.edge.setGradient({ blur: 8, dim: 0.3 });
 
 在命令菜单的面板上设置 `data-lg-compact`，可以让右键、预览和向上展开的菜单沿用下拉菜单的内边距、图标间距、分隔线和 36 个设计单位的最小行高。选择器可用 `picker.menu.panel.setAttribute('data-lg-compact', '')`。需要给触屏保留较大的点击区时，可在面板上设置 `--lg-compact-row-min: 48px`。多行文字可撑高菜单项。触发点、过渡动画和滑动选择仍由原来的菜单选项决定。
 
+紧凑菜单的默认外半径为 28 个设计单位，内边距为 10，行高亮半径为 18。常规菜单对应 32、8、24。组件按外半径减去实际内边距计算菜单项和按压胶囊的同心圆角，多行说明仍沿用同一半径。指定数字 `radius` 时按 CSS 像素处理。
+
+- 设 `width: 'auto'` 时按可见内容排版，包括图标、标记与间距。菜单与子菜单分别计算，视口不足时换行。可用 CSS `max-width` 限制长标题。替换行后调用 `menu.refresh()`。不指定宽度仍使用原有设计尺寸，数字宽度仍为 CSS 像素。
+- 设 `align: 'prefer-start'` 时优先向右，空间不足且左边更宽时向左。位于共享镜片右侧的同排相邻控件会保留自己的位置。垂直方向按 `side` 独立判断。
+- 需要点按确认时设 `slideToSelect: false`。长按打开后滑过命令不会选中。单独按住菜单项仍会点亮，拖到另一行松手会取消。
+
 若面板内的滑杆会调整触发按钮本身的大小或位置，按下时调用 `menu.setAnchorHeld(true)`，松开、取消或丢失指针捕获时调用 `menu.setAnchorHeld(false)`。展开的面板暂时沿用按钮的位置和控件缩放，仍会对视口与内容大小变化作出响应。释放时立即重新测量，收起时自动解除。触点和带预览的菜单仍使用各自的定位方式。
 
 在菜单、气泡、底部面板或对话框内按住并移动时，玻璃从按下点开始响应。回到原触点，拉伸会消退。触摸可滚动的长菜单时，横拖可拉伸，竖滑仍然滚动内容。表单输入框和调整面板高度的把手保留自己的手势。
@@ -325,6 +344,8 @@ grid.addEventListener('glasspreview', e => {
 ```
 
 `previewMaxWidth` 和 `previewMaxHeight` 分别限制预览的宽度和高度，单位为 CSS 像素。可单独设置，默认值为 480 和 490。上例把上限提高到 640 × 680。组件先为操作菜单留出空间，再根据图片比例和可用视口缩放预览。宽屏并排显示，窄屏把菜单放在预览下方。
+
+需要菜单和预览图的中线对齐时，传入 `previewAlign: 'center'`。两者从原图中心一起飞出，横排时菜单优先放在右侧，纵排时优先放在下方。触点到边缘的空间不足时，整组会移到更宽的一侧。键盘打开时以原始元素的中心作为触点。省略该选项时保留原有布局。
 
 先让大图读取预览在屏幕上的位置，再收起菜单。单个目标可用 `data-lg="context" data-lg-preview="预览节点的ID" aria-controls="菜单ID"` 和 `enhance` 挂载。`slideToSelect: false` 允许长按打开后松手停在菜单，适合含发送等需要单独确认动作的菜单。默认可以按住滑选。预览可以是静态元素，使用按钮可以用 Tab 切换焦点并激活它。卸载时调用 `context.destroy()` 和 `viewer.destroy()`。完整的图片选择、切换和焦点处理见[相册源码](demo/album.js)。
 

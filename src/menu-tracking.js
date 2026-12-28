@@ -45,9 +45,12 @@ export function trackMenu(menu, selector) {
   }
   function pick() {
     if (!contact || !menu.opened || (!contact.direct && !contact.moved)) return;
-    // Opting out of slide selection still leaves the material touchable.
+    // Disabling slide selection still allows a second deliberate press.
+    // Only the original row can light up, for exactly as long as its click
+    // would be accepted by release(). A hold on the opener never qualifies.
     if (!contact.slide) {
-      mark(null);
+      const row = contact.direct && !contact.moved && contact.row;
+      mark(row && underFinger() === row ? row : null);
       return;
     }
     const row = underFinger();

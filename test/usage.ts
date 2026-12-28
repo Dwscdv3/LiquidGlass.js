@@ -87,6 +87,7 @@ new GlassMenu(view, document.createElement('div'), {
   contextTarget: '[data-lg-photo]',
   slideToSelect: false,
   preview: document.createElement('button'),
+  previewAlign: 'center',
   previewMaxWidth: 640,
   previewMaxHeight: 680,
 }).open({ source: button });
@@ -100,6 +101,8 @@ new GlassColorWell(input, {
 }).refresh();
 const menu = new GlassMenu(button, panel, {
   tracking: true,
+  width: 'auto',
+  align: 'prefer-start',
   transition: 'pull-down',
   glass: { ...options, pressStyle: 'symbol' },
   onSelect: (item) => item.value !== 'stay',

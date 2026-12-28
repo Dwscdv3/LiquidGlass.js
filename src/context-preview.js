@@ -5,10 +5,12 @@ import { radiusOf } from './contour.js';
 const lerp = (a, b, t) => a + (b - a) * t;
 const center = (v, size, low, high) => clamp(v - 0.5 * size, low, Math.max(low, high - size));
 const limit = (value, fallback) => (Number.isFinite(value) && value > 0 ? value : fallback);
+// Prefer right or below. If neither side fits, move the pair toward the roomier side.
+const flip = (point, size, low, high) => point + size > high && point - low >= high - point;
 
 // Reserve the command hit targets first. A long list scrolls internally.
 // In a short, wide viewport put the preview next to the menu.
-export function previewBounds(source, view, menuWidth, menuHeight, ratio, options = {}) {
+export function previewBounds(source, view, menuWidth, menuHeight, ratio, options = {}, point = null) {
   const margin = Math.min(14, view.width * 0.04, view.height * 0.04);
   const x = view.x + margin,
     y = view.y + margin;
@@ -17,7 +19,6 @@ export function previewBounds(source, view, menuWidth, menuHeight, ratio, option
   const gap = Math.min(11, w * 0.04, h * 0.04);
   const width = Math.max(1, Math.min(w, menuWidth));
   const row = w > h * 1.14 && w >= width + gap + 120;
-  const fromRight = source.x + source.width / 2 > view.x + view.width / 2;
   const height = Math.min(menuHeight, row ? h : Math.max(1, h - gap - Math.min(h * 0.33, 138)));
   const maxWidth = Math.max(1, Math.min(limit(options.previewMaxWidth, 480), row ? w - width - gap : w));
   const maxHeight = Math.max(
@@ -31,6 +32,8 @@ export function previewBounds(source, view, menuWidth, menuHeight, ratio, option
     cy = source.y + source.height / 2;
   const frame = { width: pw, height: ph };
   const menu = { width, height };
+  const centered = options.previewAlign === 'center';
+  const fromRight = centered ? flip(point?.x ?? cx, width, x, x + w) : cx > view.x + view.width / 2;
   if (row) {
     const joint = width + gap + pw;
     const left = center(cx + ((fromRight ? -1 : 1) * (width + gap)) / 2, joint, x, x + w);
@@ -38,20 +41,28 @@ export function previewBounds(source, view, menuWidth, menuHeight, ratio, option
     menu.x = left + (fromRight ? 0 : pw + gap);
     frame.y = center(cy, ph, y, y + h);
     menu.y = center(frame.y + ph / 2, height, y, y + h);
+    // A short landscape preview must follow a taller menu away from the edge.
+    if (centered) frame.y = menu.y + (height - ph) / 2;
   } else {
     const total = ph + height + gap;
+    const anchor = point?.y ?? cy;
+    const above = centered && flip(anchor, height, y, y + h);
     frame.x = center(cx, pw, x, x + w);
-    frame.y = center(cy + (gap + height) / 2, total, y, y + h);
-    menu.x = clamp(fromRight ? frame.x + pw - width : frame.x, x, x + w - width);
-    menu.y = frame.y + ph + gap;
+    frame.y = above
+      ? center(anchor, ph, y + height + gap, y + h)
+      : center(cy + (gap + height) / 2, total, y, y + h);
+    if (centered) {
+      menu.x = center(frame.x + pw / 2, width, x, x + w);
+      frame.x = menu.x + (width - pw) / 2;
+    } else menu.x = clamp(fromRight ? frame.x + pw - width : frame.x, x, x + w - width);
+    menu.y = above ? frame.y - gap - height : frame.y + ph + gap;
   }
-  const start = {
-    x: clamp(cx - 14, menu.x, menu.x + Math.max(0, width - 28)),
-    y: row ? menu.y + height / 2 - 14 : menu.y - 8,
-    width: 28,
-    height: 28,
-    radius: 14,
-  };
+  // Centered menus lift with the preview from the source, even for an off-center press.
+  const start = { x: cx - 14, y: cy - 14, width: 28, height: 28, radius: 14 };
+  if (!centered) {
+    start.x = clamp(start.x, menu.x, menu.x + Math.max(0, width - start.width));
+    start.y = row ? menu.y + height / 2 - 14 : menu.y - 8;
+  }
   return { menu, frame, start, row };
 }
 
@@ -103,7 +114,7 @@ export class ContextPreview {
     const w = picture instanceof HTMLCanvasElement ? picture.width : picture?.naturalWidth;
     const h = picture instanceof HTMLCanvasElement ? picture.height : picture?.naturalHeight;
     const ratio = w && h ? w / h : rect.width / Math.max(1, rect.height);
-    const layout = previewBounds(rect, view, width, height, ratio, this.menu.options);
+    const layout = previewBounds(rect, view, width, height, ratio, this.menu.options, this.menu.point);
     this.from = rect;
     this.to = layout.frame;
     const style = getComputedStyle(source);

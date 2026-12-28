@@ -75,6 +75,75 @@ function textInk(type, text) {
   return ink;
 }
 
+function iconInk(icon, style) {
+  const svg = silhouette(icon);
+  if (!svg) return null;
+  svg.style.width = style.width;
+  svg.style.height = style.height;
+  svg.style.fill = style.fill === 'none' ? 'none' : 'currentColor';
+  svg.style.stroke = style.stroke === 'none' ? 'none' : 'currentColor';
+  svg.style.strokeWidth = style.strokeWidth;
+  return svg;
+}
+
+function place(el, node, rect, origin) {
+  node.style.position = 'absolute';
+  node.style.left = rect.x - origin.x + 'px';
+  node.style.top = rect.y - origin.y + 'px';
+  node.style.width = rect.width + 'px';
+  node.style.height = rect.height + 'px';
+  el.append(node);
+}
+
+// The whole lens returns, not just the button that opened the menu.
+// Read each visible icon in viewport space: padding, order and scale can
+// change while the menu is open. Never flatten a mixed toolbar into text.
+function projectTools(origin, el, label) {
+  if (label.textContent.trim()) return false;
+  const parts = document.createDocumentFragment();
+  for (const button of label.children) {
+    if (button.hidden) continue;
+    const box = button.getBoundingClientRect();
+    const type = getComputedStyle(button);
+    if (!box.width || !box.height || type.visibility !== 'visible' || type.opacity === '0') continue;
+    const icon = button.firstElementChild;
+    if (!button.matches('button[data-lg-icon]') || !icon?.matches('svg:only-child')) return false;
+    const rect = icon.getBoundingClientRect();
+    const style = getComputedStyle(icon);
+    if (!rect.width || !rect.height || style.visibility !== 'visible' || style.opacity === '0') continue;
+    const svg = iconInk(icon, style);
+    if (!svg) return false;
+    if (button.matches('[aria-pressed="true"]')) {
+      const bg = getComputedStyle(button, '::before');
+      const mark = document.createElement('span');
+      // The pseudo-element reports local CSS lengths, unlike its scaled
+      // button and SVG. Restore the same transform on both axes.
+      const sx = box.width / parseFloat(type.width);
+      const sy = box.height / parseFloat(type.height);
+      mark.style.backgroundColor = bg.backgroundColor;
+      mark.style.borderRadius = bg.borderRadius;
+      mark.style.opacity = type.opacity * bg.opacity;
+      place(
+        parts,
+        mark,
+        {
+          x: box.x + parseFloat(bg.left) * sx,
+          y: box.y + parseFloat(bg.top) * sy,
+          width: parseFloat(bg.width) * sx,
+          height: parseFloat(bg.height) * sy,
+        },
+        origin
+      );
+    }
+    svg.style.color = style.color;
+    svg.style.opacity = type.opacity * style.opacity;
+    place(parts, svg, rect, origin);
+  }
+  if (!parts.childElementCount) return false;
+  el.append(parts);
+  return true;
+}
+
 // An avatar makes the caption asymmetric. Respect the actual layout,
 // including ellipsis and an accessible-only name on compact toolbars.
 function projectAvatar(origin, el, label, img) {
@@ -82,14 +151,6 @@ function projectAvatar(origin, el, label, img) {
   const box = img.getBoundingClientRect();
   const style = getComputedStyle(img);
   if (!box.width || !box.height || style.visibility !== 'visible') return false;
-  const place = (node, rect) => {
-    node.style.position = 'absolute';
-    node.style.left = rect.x - origin.x + 'px';
-    node.style.top = rect.y - origin.y + 'px';
-    node.style.width = rect.width + 'px';
-    node.style.height = rect.height + 'px';
-    el.append(node);
-  };
   // Paint the already decoded frame once, never read the pixels or
   // fetch the image again. Keep the aspect ratio for object-fit: cover.
   const avatar = document.createElement('canvas');
@@ -102,7 +163,7 @@ function projectAvatar(origin, el, label, img) {
   ctx.drawImage(img, 0, 0, avatar.width, avatar.height);
   for (const key of ['objectFit', 'objectPosition', 'borderRadius', 'backgroundColor', 'opacity'])
     avatar.style[key] = style[key];
-  place(avatar, box);
+  place(el, avatar, box, origin);
   for (const part of label.childNodes) {
     if (part === img || !(part instanceof HTMLElement || part instanceof Text)) continue;
     const text = part.textContent.trim();
@@ -124,7 +185,7 @@ function projectAvatar(origin, el, label, img) {
       ink.style.textOverflow = type.textOverflow;
     }
     ink.style.color = type.color;
-    place(ink, rect);
+    place(el, ink, rect, origin);
   }
   return true;
 }
@@ -134,6 +195,8 @@ export function projectSymbol(host, el, landing) {
   if (!host) return false;
   el.style.translate = scrollPhase(host);
   const label = host.querySelector(':scope > [data-glass-content]') || host;
+  if (host.matches('.lg-tool[data-glass-control]') && label.querySelector(':scope > button'))
+    return !!landing && projectTools(landing, el, label);
   const avatar = label.querySelector(':scope > img.lg-avatar:not([hidden])');
   if (avatar) return !!landing && projectAvatar(landing, el, label, avatar);
   const icon = label.querySelector(':scope > svg:not([aria-hidden][width="0"])');
@@ -158,13 +221,8 @@ export function projectSymbol(host, el, landing) {
   }
   let svg;
   if (icon) {
-    svg = silhouette(icon);
+    svg = iconInk(icon, style);
     if (!svg) return false;
-    svg.style.width = style.width;
-    svg.style.height = style.height;
-    svg.style.fill = style.fill === 'none' ? 'none' : 'currentColor';
-    svg.style.stroke = style.stroke === 'none' ? 'none' : 'currentColor';
-    svg.style.strokeWidth = style.strokeWidth;
     if (!text) {
       el.append(svg);
       return true;

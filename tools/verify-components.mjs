@@ -457,9 +457,16 @@ async function run(browser, key, offline = false) {
   const rowSize = () =>
     context.evaluate((panel) => {
       const row = getComputedStyle(panel.querySelector('button'));
-      return Math.round(parseFloat(row.minHeight) / Number(row.getPropertyValue('--lg-scale')));
+      const pill = panel.closest('.lg-morph-viewport').querySelector('.lg-menu-capsule');
+      const unit = Number(row.getPropertyValue('--lg-scale'));
+      return [
+        row.minHeight,
+        getComputedStyle(panel).paddingLeft,
+        row.borderRadius,
+        getComputedStyle(pill).borderRadius,
+      ].map((value) => Math.round(parseFloat(value) / unit));
     });
-  assert.equal(await rowSize(), 48);
+  assert.deepEqual(await rowSize(), [48, 8, 24, 24]);
   await p.keyboard.press('Escape');
   await closed();
   await context.evaluate((panel) => panel.setAttribute('data-lg-compact', ''));
@@ -467,7 +474,7 @@ async function run(browser, key, offline = false) {
   await q('context-menus', '.case-context').click({ button: 'right' });
   await open();
   await checkReveal('compact context');
-  assert.equal(await rowSize(), 36);
+  assert.deepEqual(await rowSize(), [36, 10, 18, 18]);
   assert.equal(await active.getAttribute('data-pull-down'), null);
   await active.getByText('收藏', { exact: true }).click();
   await closed();

@@ -101,6 +101,21 @@ test('a retargeted menu has no jump at the reversal, even with velocity', () => 
   assert.equal(morphFrame(from, to, 0).source, 1);
   assert.equal(morphFrame(from, to, 1).content, 1);
 });
+test('prefer-start measures available space on each axis before flipping', () => {
+  const view = { x: 35, y: 15, width: 1024, height: 720 };
+  const bounds = (width, height) =>
+    menuBounds({ x: 660, y: 420, width: 44, height: 44 }, width, height, view, {
+      align: 'prefer-start',
+    });
+  assert.equal(bounds(280, 230).fromRight, false);
+  assert.equal(bounds(280, 230).up, false);
+  assert.equal(bounds(420, 230).fromRight, true);
+  assert.equal(bounds(420, 230).up, false);
+  assert.equal(bounds(280, 390).fromRight, false);
+  assert.equal(bounds(280, 390).up, true);
+  assert.equal(bounds(420, 390).fromRight, true);
+  assert.equal(bounds(420, 390).up, true);
+});
 test('bounds follow the visual viewport on each edge', () => {
   for (const width of [164, 300, 768]) {
     const view = { x: 14, y: 49, width, height: 320 };

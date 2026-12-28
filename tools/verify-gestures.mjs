@@ -170,6 +170,18 @@ try {
       await p.waitForTimeout(90);
       assert.equal((await selected()).length, 4);
       assert.equal(await p.locator(active).count(), 1);
+      // A second, deliberate press lights the original row. Dragging off
+      // cancels the click without transferring it to a neighbour.
+      const press = await point('#context-row');
+      const capsule = p.locator(active + ' .lg-menu-capsule');
+      await p.mouse.move(press.x, press.y);
+      await p.mouse.down();
+      assert.equal(await capsule.evaluate((pill) => getComputedStyle(pill).opacity), '1');
+      await p.mouse.move(press.x, press.y - 48);
+      assert.equal(await capsule.evaluate((pill) => getComputedStyle(pill).opacity), '0');
+      await p.mouse.up();
+      assert.equal((await selected()).length, 4);
+      assert.equal(await p.locator('[data-lg-tracked],[data-lg-pressing]').count(), 0);
       await p.tap('#context-row');
       await closed();
       assert.equal((await selected()).length, 5);

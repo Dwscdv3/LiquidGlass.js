@@ -207,6 +207,7 @@ try {
     const dy = ((top.box[1] - top.frame[1]) * 150) / top.frame[3];
     assert(Math.abs(dx - 10) < 0.15 && Math.abs(dx - dy) < 0.15);
     assert.equal(top.count, 1);
+    assert.equal(top.radius, '18px');
     await page.mouse.move(242, 106.5, { steps: 6 });
     await page.waitForTimeout(270);
     const middle = await inspect();
@@ -339,7 +340,11 @@ try {
         // Blink can serialize round as its equivalent superellipse(1).
         return (
           ['round', 'superellipse(1)'].includes(s.cornerShape) &&
-          parseFloat(s.borderRadius) > el.offsetHeight / 2
+          // The single-line capsule must also be concentric with the
+          // 28-unit outer corner when a label grows to a second line.
+          el.offsetHeight === 36 &&
+          parseFloat(s.borderRadius) === el.offsetHeight / 2 &&
+          parseFloat(s.borderRadius) + parseFloat(getComputedStyle(panel).paddingLeft) === 28
         );
       })
     );

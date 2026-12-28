@@ -81,7 +81,10 @@ export function menuBounds(
     b = view.y + view.height - margin;
   const w = Math.min(width, Math.max(1, r - l)),
     h = Math.min(height, Math.max(1, b - t));
-  const fromRight = align === 'end' || (align === 'auto' && rect.x + rect.width / 2 > (l + r) / 2);
+  const fromRight =
+    align === 'end' ||
+    ((align === 'auto' || (align === 'prefer-start' && rect.x + w > r)) &&
+      rect.x + rect.width / 2 > (l + r) / 2);
   const up =
     side === 'top' || (side === 'auto' && b - rect.y < h && rect.y - t > b - rect.y - rect.height);
   const x =

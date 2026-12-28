@@ -119,18 +119,22 @@ export interface MenuOptions extends PanelLightOptions {
   activation?: 'click' | 'context' | 'manual';
   /** Auto uses the phone trajectory for compact buttons with a downward menu. */
   transition?: 'auto' | 'pull-down' | 'standard' | 'callout';
-  width?: number;
+  /** CSS pixels, or 'auto' to fit the visible content within the viewport. */
+  width?: number | 'auto';
   radius?: number;
-  align?: 'start' | 'end' | 'center' | 'auto';
+  /** 'prefer-start' grows a menu to the right unless it needs the space on the left. */
+  align?: 'start' | 'end' | 'center' | 'auto' | 'prefer-start';
   side?: 'top' | 'bottom' | 'auto';
   margin?: number;
   glass?: GlassOptions | false;
-  theme?: SurfaceTheme;
+  theme?: SurfaceTheme | (() => SurfaceTheme);
   container?: HTMLElement;
   speed?: number;
   cornerSmoothing?: number;
   /** An independently authored preview for a context menu. */
   preview?: HTMLElement;
+  /** Center both surfaces on their shared axis and expand from the original item. */
+  previewAlign?: 'auto' | 'center';
   /** Maximum preview width in CSS pixels, subject to space available beside the menu. Default 480. */
   previewMaxWidth?: number;
   /** Maximum preview height in CSS pixels, subject to space available above the menu. Default 490. */

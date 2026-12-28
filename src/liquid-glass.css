@@ -179,7 +179,7 @@
   font: inherit;
   position: relative;
   border: 0;
-  border-radius: 9999px;
+  border-radius: var(--lg-menu-row-radius, 9999px);
   corner-shape: round;
   box-shadow: none;
   text-decoration: none;
@@ -205,8 +205,9 @@
   .lg-menu:not(.lg-popover)
   :is(button, a, [role^='menuitem']):where(
     :not(:disabled, [aria-disabled='true'], [inert], [inert] *)
-  ):active {
+  ):is(:hover, :focus-visible):active {
   background: var(--lg-hover);
+  transition: none;
 }
 .lg-menu-layer .lg-menu :is(button, a, [role^='menuitem']) svg {
   flex: none;
@@ -1735,7 +1736,6 @@ button.lg-clear.lg-clear-field {
   background: var(--lg-hover);
   position: relative;
   isolation: isolate;
-  border-radius: 9999px;
   transition: none;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2410,8 +2410,16 @@ dialog.lg-photo-view::backdrop {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  opacity: 0;
   background: light-dark(#dedee834, #0a0a1154);
   backdrop-filter: blur(10px) saturate(1.18);
+}
+/* Start clear even on the first layout. Ease only the last 8 ms between
+   opening samples so the shade never trails a reversal by a full frame. */
+@media (prefers-reduced-motion: no-preference) {
+  .lg-menu-layer[data-preview-layout][data-state='opening'] > .lg-context-shade {
+    transition: opacity 16ms ease-out -8ms;
+  }
 }
 .lg-context-preview {
   position: absolute;
@@ -2844,7 +2852,7 @@ dialog.lg-photo-view::backdrop {
 .lg-menu-capsule {
   position: absolute;
   top: 0;
-  border-radius: 9999px;
+  border-radius: var(--lg-menu-row-radius, 9999px);
   corner-shape: round;
   pointer-events: none;
   background: light-dark(#00000014, rgb(255 255 255 / var(--lg-pill-fill, 0.211)));
@@ -3192,7 +3200,8 @@ dialog.lg-photo-view::backdrop {
   height: var(--lg-tool-height, round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px));
   padding: 0;
 }
-.lg-button[data-lg-icon] [data-glass-content] svg {
+.lg-button[data-lg-icon] [data-glass-content] svg,
+.lg-tool > [data-glass-content] > button[data-lg-icon] > svg {
   width: round(nearest, 20px * var(--lg-scale, var(--lg-base-scale)), 1px);
   height: round(nearest, 20px * var(--lg-scale, var(--lg-base-scale)), 1px);
   display: block;
@@ -3275,10 +3284,10 @@ dialog.lg-photo-view::backdrop {
   inset: var(--lg-tool-pad) 1px;
   border-radius: 999px;
 }
-.lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button:first-child::before {
+.lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button:nth-child(1 of :not([hidden]))::before {
   inset-inline-start: var(--lg-tool-pad);
 }
-.lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button:last-child::before {
+.lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button:nth-last-child(1 of :not([hidden]))::before {
   inset-inline-end: var(--lg-tool-pad);
 }
 .lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button[aria-pressed='true'] {
@@ -3287,7 +3296,19 @@ dialog.lg-photo-view::backdrop {
 .lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button[aria-pressed='true']::before {
   background: color-mix(in srgb, currentColor 17%, transparent);
 }
-.lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button:enabled:active::before {
+/* The common lens supplies press feedback for icon actions. Their selected
+   tint and keyboard focus are independent of the current contact. */
+.lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button[data-lg-icon] {
+  width: var(--lg-tool-height);
+  padding: 0;
+}
+.lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button[hidden] {
+  display: none;
+}
+.lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button:focus-visible {
+  outline: 2px solid var(--lg-accent);
+}
+.lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button:not([data-lg-icon]):enabled:active::before {
   background: color-mix(in srgb, currentColor 25%, transparent);
 }
 .lg-ui.lg-toolbar .lg-tool > [data-glass-content] > button:disabled {

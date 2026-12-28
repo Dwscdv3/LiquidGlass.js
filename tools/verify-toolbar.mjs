@@ -6,8 +6,82 @@ import assert from 'node:assert/strict';
 import { PNG } from 'pngjs';
 const { url, server } = await serve();
 await mkdir('.test-output', { recursive: true });
+
+async function sharedTools(browser) {
+  const page = await browser.newPage({ viewport: { width: 960, height: 650 }, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(url + '/test/blank.html');
+  await page.addStyleTag({ url: url + '/src/liquid-glass.css' });
+  await page.evaluate(async () => {
+    const { enhance, buttonMaterial, controlFor } = await import('/src/liquid-glass.js');
+    const glyph = '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3"/></svg>';
+    document.body.innerHTML = `<div class="lg-ui lg-toolbar" style="--lg-scale:1.25;margin:40px 0 0 410px">
+      <div class="lg-tool" id="tools" data-lg="glass" data-glass-control>
+        <div data-glass-content>
+          <button data-lg-icon aria-label="隐藏" hidden>${glyph}</button>
+          <button data-lg-icon aria-label="标记" aria-pressed="true" id="mark">${glyph}</button>
+          <button data-lg-icon aria-label="复制" disabled>${glyph}</button>
+          <button data-lg-icon aria-label="更多" data-lg="menu" id="open" aria-controls="list">${glyph}</button>
+        </div>
+      </div>
+      <button id="other">关闭</button></div>
+      <div id="list" data-lg-compact hidden><button id="first">打开所在文件夹</button><button>复制</button></div>`;
+    window.original = document.body.firstElementChild.cloneNode(true);
+    window.ui = enhance(document.body, {
+      glass: buttonMaterial,
+      menu: { width: 'auto', align: 'prefer-start', transition: 'pull-down', slideToSelect: false },
+    });
+    window.menu = controlFor(document.getElementById('open'));
+  });
+  const box = (id) => page.locator(id).boundingBox();
+  const tools = await box('#tools');
+  assert.equal(await page.locator('#tools [data-liquid-glass]').count(), 1);
+  assert.equal(tools.width, tools.height * 3);
+  const mark = await box('#mark');
+  await page.mouse.move(mark.x + 20, mark.y + 20);
+  const fill = () =>
+    page.locator('#mark').evaluate((b) => getComputedStyle(b, '::before').backgroundColor);
+  const selected = await fill();
+  await page.mouse.down();
+  assert.equal(await fill(), selected);
+  await page.mouse.up();
+  assert.equal(await page.locator('.lg-menu-layer:popover-open').count(), 0);
+  const trigger = page.locator('#open');
+  await trigger.press('ArrowDown');
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.locator('#tools').getAttribute('aria-expanded'), null);
+  assert.equal(await page.evaluate(() => menu.surface.from.width), tools.width);
+  const short = await box('#list');
+  assert.ok(short.x + short.width <= (await box('#other')).x);
+  assert.equal(await page.evaluate(() => menu.surface.to.radius), 35);
+  const text = (label) =>
+    page.evaluate((s) => {
+      document.getElementById('first').textContent = s;
+      menu.refresh();
+    }, label);
+  await text('一段更长的选项文字用于校验按内容动态更新宽度');
+  const long = await box('#list');
+  assert.ok(long.width > short.width && long.x + long.width <= (await box('#other')).x);
+  await text('W'.repeat(200));
+  assert.equal(await page.locator('#list').evaluate((p) => p.scrollWidth - p.clientWidth), 0);
+  await text('打开所在文件夹');
+  assert.deepEqual(await box('#list'), short);
+  await page.keyboard.press('Escape');
+  assert.equal(await trigger.evaluate((b) => b === document.activeElement), true);
+  const ink = page.locator('.lg-return-symbol');
+  assert.equal(await ink.locator('svg').count(), 3);
+  assert.equal(await ink.locator('button,[id]').count(), 0);
+  assert.equal(await ink.locator('span').evaluate((s) => s.style.backgroundColor), selected);
+  await page.evaluate(() => ui.destroy());
+  assert.equal(await page.evaluate(() => original.isEqualNode(document.body.firstElementChild)), true);
+  assert.deepEqual(errors, []);
+  await page.close();
+}
 try {
   await browsers(async (browser, key) => {
+    await sharedTools(browser);
     const p = await browser.newPage({
       viewport: { width: 375, height: 650 },
       deviceScaleFactor: 3,

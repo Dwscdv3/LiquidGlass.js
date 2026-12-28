@@ -118,6 +118,7 @@ export function menuContact(menu) {
     // Never keep a previous selection over a disabled command.
     const blocked = !row && hit?.closest(':disabled,[aria-disabled=true],[inert]');
     const divider =
+      menu.options.slideToSelect !== false &&
       !blocked &&
       (hit?.closest('hr,[role="separator"]') ||
         (!row &&

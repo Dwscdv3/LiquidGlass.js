@@ -118,6 +118,16 @@ export class GlassMenu extends Enhancement {
     }
     this.opened = false;
     this.glass = glassFor(trigger);
+    // Only borrow an already mounted shared lens. The trigger still owns
+    // the listeners, ARIA state and focus, including when a neighbour is held.
+    if (
+      !this.glass &&
+      glass !== false &&
+      !preview &&
+      !contextTarget &&
+      trigger.matches('.lg-tool[data-glass-control] > [data-glass-content] > button')
+    )
+      this.glass = glassFor(trigger.closest('.lg-tool'));
     if (glass !== false && !this.glass && !preview && !contextTarget) {
       const button = new GlassButton(trigger, {
         styled: false,
@@ -130,6 +140,7 @@ export class GlassMenu extends Enhancement {
       this.glass = button.glass;
       this.undo.push(() => button.destroy());
     }
+    this.anchor = this.glass?.host || trigger;
     containing.set(panel, this);
     if (!panel.id) this.attr(panel, 'id', uid('menu'));
     this.attr(trigger, 'aria-expanded', 'false');
@@ -388,31 +399,66 @@ export class GlassMenu extends Enhancement {
   setAnchorHeld(held) {
     if (held) {
       if (!this.opened || this.point || this.preview || this.heldAnchor) return;
-      const trigger = this.source || this.host;
+      const trigger = this.anchor;
       this.heldAnchor = { rect: trigger.getBoundingClientRect(), unit: scaleOf(trigger) };
     } else if (this.heldAnchor) {
       this.heldAnchor = null;
       this.refresh();
     }
   }
+  // Keep intrinsic sizing live so the resize observer also sees changes
+  // within a row. Read the layout width, never the morph's scaled bounds.
+  fitWidth(limit) {
+    if (this.options.width === 'auto') {
+      this.panel.style.width = 'max-content';
+      const natural = parseFloat(getComputedStyle(this.panel).width);
+      if (natural <= limit) return natural;
+    }
+    this.panel.style.width = limit + 'px';
+    return limit;
+  }
+  menuRadius(box, radius, unit) {
+    if (this.options.mode === 'menu') {
+      if (this.useCompactRadius && (this.compact || this.panel.hasAttribute('data-lg-compact')))
+        radius = 28 * unit;
+      // Match the nominal corner, not the longer continuous CSS shoulder.
+      // The highlight behind the rows is a sibling of the scrolling panel.
+      const inset = parseFloat(getComputedStyle(this.panel).paddingLeft);
+      this.layer.style.setProperty('--lg-menu-row-radius', Math.max(0, radius - inset) + 'px');
+    }
+    return Math.min(box.width / 2, box.height / 2, radius);
+  }
   measure(source) {
-    const { options, host, panel } = this,
+    const { options, host, anchor, panel } = this,
       view = viewRect();
-    const origin = this.source || host;
+    const origin = this.source && this.source !== host ? this.source : anchor;
     const unit = this.heldAnchor?.unit ?? scaleOf(origin);
     // Native popovers may be attached outside the trigger's subtree.
     this.layer.style.setProperty('--lg-scale', String(unit));
+    const trigger = this.heldAnchor?.rect ?? origin.getBoundingClientRect();
+    if (anchor !== host && !this.point && options.align === 'prefer-start') {
+      // A separate control immediately after a shared lens (e.g. Close)
+      // limits rightward growth on that row, not menus opened at a pointer.
+      const next = anchor.nextElementSibling?.getBoundingClientRect();
+      if (
+        next?.width &&
+        next.left >= trigger.right &&
+        next.top < trigger.bottom &&
+        next.bottom > trigger.top
+      )
+        view.width = Math.min(view.width, next.left - view.x);
+    }
+    const limit = Math.max(1, view.width - (this.preview ? 28 : 2 * (options.margin ?? 10)));
     const o = {
       ...options,
-      width: options.width * (this.defaultWidth ? unit : 1),
+      width: options.width === 'auto' ? limit : options.width * (this.defaultWidth ? unit : 1),
       radius: options.radius * (this.defaultRadius ? unit : 1),
     };
-    const trigger = this.heldAnchor?.rect ?? origin.getBoundingClientRect();
     const rect = this.point
       ? { x: this.point.x - 10, y: this.point.y - 10, width: 20, height: 20 }
       : trigger;
-    const normal = Math.max(1, Math.min(o.width, view.width - (this.preview ? 28 : 20)));
-    const compact = this.useCompactWidth ? Math.max(1, Math.min(250 * unit, view.width - 20)) : normal;
+    const normal = Math.max(1, Math.min(o.width, limit));
+    const compact = this.useCompactWidth ? Math.min(250 * unit, limit) : normal;
     const opening = !this.surface.goal && !this.surface.progress.x;
     if (opening) {
       // Measure the actual pull-down first. On a short screen a regular
@@ -432,18 +478,17 @@ export class GlassMenu extends Enhancement {
         (o.transition === 'pull-down' || rect.width <= rect.height * 2.8);
       this.layer.toggleAttribute('data-pull-down', this.compact);
     }
-    let w = this.compact ? compact : normal;
+    panel.style.maxHeight = Math.max(1, view.height - 20) + 'px';
+    let w = this.fitWidth(this.compact ? compact : normal);
     // Corner actions share the nominal radius used by the continuous
     // outline. Its longer CSS shoulder is not the button centre.
     if (o.mode === 'popover')
       this.layer.style.setProperty('--lg-panel-radius', Math.min(w / 2, o.radius) + 'px');
-    panel.style.width = w + 'px';
-    panel.style.maxHeight = Math.max(1, view.height - 20) + 'px';
     let h = panel.offsetHeight;
     if (this.preview) {
       const { menu, start } = this.preview.measure(view, w, h);
       panel.style.maxHeight = menu.height + 'px';
-      menu.radius = Math.min(menu.width / 2, menu.height / 2, o.radius);
+      menu.radius = this.menuRadius(menu, o.radius, unit);
       menu.reveal = this.reveal;
       menu.view = view;
       this.surface.configure(start, menu, null);
@@ -451,9 +496,7 @@ export class GlassMenu extends Enhancement {
     }
     let box;
     if (this.callout) {
-      w = Math.max(1, Math.min(o.width, view.width - 2 * (o.margin ?? 10)));
-      panel.style.width = w + 'px';
-      box = calloutBounds(rect, w, panel.offsetHeight, view, o, unit);
+      box = calloutBounds(rect, w, h, view, o, unit);
       // Keep space for validation messages or commands added while open.
       // A limit equal to the current height would suppress ResizeObserver.
       panel.style.maxHeight = box.maxHeight + 'px';
@@ -467,8 +510,7 @@ export class GlassMenu extends Enhancement {
     if (opening && this.compact && (box.up || h <= rect.height)) {
       this.compact = false;
       this.layer.removeAttribute('data-pull-down');
-      w = normal;
-      panel.style.width = w + 'px';
+      w = this.fitWidth(normal);
       h = panel.offsetHeight;
       box = menuBounds(rect, w, h, view, o);
     }
@@ -481,10 +523,9 @@ export class GlassMenu extends Enhancement {
         }
       }
     }
-    if (!this.callout)
-      box.radius = Math.min(w / 2, h / 2, this.compact && this.useCompactRadius ? 28 * unit : o.radius);
+    if (!this.callout) box.radius = this.menuRadius(box, o.radius, unit);
     const face = source || rect;
-    const radius = radiusOf(host, face.width, face.height);
+    const radius = radiusOf(anchor, face.width, face.height);
     const from = {
       x: face.x,
       y: face.y,
@@ -506,7 +547,7 @@ export class GlassMenu extends Enhancement {
     box.reveal = this.reveal || (!box.pullDown && o.transition === 'pull-down');
     box.attached = !!this.glass && !this.point && (box.pullDown || box.reveal);
     this.layer.toggleAttribute('data-lg-pull-optics', box.pullDown && !box.reveal);
-    this.surface.configure(from, box, this.point ? null : host);
+    this.surface.configure(from, box, this.point ? null : anchor);
   }
   refresh() {
     if (!this.visible || this.dead || !this.opened) return;
@@ -534,9 +575,12 @@ export class GlassMenu extends Enhancement {
     if (this.dead || this.opened || disabled(this.host) || !this.host.isConnected) return;
     const target = this.contextSource(origin);
     if (!target || disabled(target) || !target.isConnected) return;
+    // A point and a control have different origins. Finish the old handoff
+    // before glassbeforeopen populates the next command list.
+    if (this.visible && (target !== this.source || this.point || point))
+      this.close({ restore: false, immediate: true });
     if (!emit(target, 'glassbeforeopen', { panel: this.panel, point, source: target })) return;
     if (!target.isConnected || !this.host.contains(target) || this.dead) return;
-    if (this.visible && target !== this.source) this.close({ restore: false, immediate: true });
     this.source = target;
     if (active && active !== this) active.close({ immediate: true, restore: false });
     active = this;
@@ -554,7 +598,7 @@ export class GlassMenu extends Enhancement {
       this.visible = true;
       this.restoreFocus = true;
       if (!point && !this.preview && !this.floating) {
-        surface.handoff = handoff(host, this.glass);
+        surface.handoff = handoff(this.anchor, this.glass);
       }
       delete layer.dataset.moved;
       this.savedFocus = activeIn(host);
@@ -571,6 +615,7 @@ export class GlassMenu extends Enhancement {
         if (until) surface.lift = { until, face: this.glass.root };
       }
       this.observer.observe(host);
+      if (this.anchor !== host) this.observer.observe(this.anchor);
       this.observer.observe(panel);
       this.watching = new AbortController();
       const signal = this.watching.signal;
@@ -656,14 +701,14 @@ export class GlassMenu extends Enhancement {
     if (this.preview) {
       this.preview.frame.inert = true;
     } else if (!this.point && this.host.isConnected && !this.floating) {
-      const r = this.host.getBoundingClientRect();
+      const r = this.anchor.getBoundingClientRect();
       if (r.width && r.height)
         this.surface.landAt({
           x: r.x,
           y: r.y,
           width: r.width,
           height: r.height,
-          radius: radiusOf(this.host, r.width, r.height),
+          radius: radiusOf(this.anchor, r.width, r.height),
         });
     }
     this.surface.play(false, immediate);
