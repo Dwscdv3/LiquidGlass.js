@@ -5,6 +5,8 @@ import {
   checkOverlayScroll,
   checkScale,
   checkGalleryEdge,
+  viewSection,
+  waitForStartup,
 } from './gallery-checks.mjs';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
@@ -168,6 +170,7 @@ async function checkTagMask(browser, channel, dpr) {
   });
   try {
     await page.goto(url + '?overlay=1');
+    await waitForStartup(page);
     const row = page.locator('.grid[data-tag-blur] .grid-row:has(.card-tag)').first();
     await row.waitFor();
     await page.evaluate(() => document.fonts.ready);
@@ -292,8 +295,10 @@ for (const channel of channels) {
         network.push(r.url().slice(0, 140));
     });
     page.setDefaultTimeout(6000);
-    const ready = () =>
-      page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
+    const ready = async () => {
+      await waitForStartup(page);
+      await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
+    };
     const image = async (name) => {
       await page.waitForTimeout(660);
       await page.screenshot({
@@ -336,6 +341,7 @@ for (const channel of channels) {
           el.scrollTop = 0;
         });
       }
+      await viewSection(page, 'viewAppearance');
       await checkScale(page);
       await checkGalleryEdge(page);
       const tint = page.locator('#glassTint');

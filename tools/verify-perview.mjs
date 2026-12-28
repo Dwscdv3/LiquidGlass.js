@@ -9,6 +9,8 @@ import {
   checkScale,
   checkGridTrack,
   checkSelection,
+  viewSection,
+  waitForStartup,
 } from './gallery-checks.mjs';
 import { chromium } from 'playwright';
 import { galleryFixture, galleryOrigin as origin, routeGallery } from './gallery-fixture.mjs';
@@ -17,7 +19,8 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 const out = '.test-output';
 await mkdir(out, { recursive: true });
-const channels = process.argv.slice(2);
+const desktop = process.argv.includes('--desktop');
+const channels = process.argv.slice(2).filter((arg) => arg !== '--desktop');
 if (!channels.length) channels.push('chrome', 'msedge');
 const debug = channels.includes('inspect');
 for (const channel of channels.filter((s) => s !== 'inspect')) {
@@ -29,6 +32,7 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
       [1280, 868, 'dark', false],
       [1200, 800, 'light', true],
     ]) {
+      if (desktop && width < 1200) continue;
       const page = await browser.newPage({
         viewport: { width, height },
         colorScheme: appearance,
@@ -36,6 +40,8 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         serviceWorkers: 'block',
       });
       const fixture = galleryFixture(width < 550);
+      // All eight work commands are available only on a multi-page work.
+      Object.assign(fixture.data('/api/records').items[0], { pages: 3, localPages: [0, 1, 2] });
       const errors = [];
       const prefix = join(out, channel + '-gallery-' + width + '-');
       const shot = async (name) => {
@@ -52,6 +58,7 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         click = (selector) => at(selector).click();
       try {
         await page.goto(origin + (off ? '/?glass=off' : '/'));
+        await waitForStartup(page);
         await page.evaluate(() => document.fonts.ready);
         await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
         await page.waitForTimeout(540);
@@ -292,6 +299,8 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
           const frame = panel.closest('.lg-morph-frame');
           const image = document.querySelector('.glass-card-preview canvas').getBoundingClientRect();
           const menu = frame.getBoundingClientRect();
+          const row = image.right < menu.left || menu.right < image.left;
+          const middle = (b) => (row ? b.top + b.height / 2 : b.left + b.width / 2);
           const labels = [...panel.querySelectorAll('button > span')];
           return {
             scale,
@@ -306,10 +315,17 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
               )
               .map((el) => el.textContent),
             height: image.height,
-            separate: image.right < menu.left || menu.right < image.left || image.bottom < menu.top,
+            separate: row || image.bottom < menu.top || menu.bottom < image.top,
+            inView: [image, menu].every(
+              (r) => r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight
+            ),
+            centered: Math.abs(middle(image) - middle(menu)) <= 1,
           };
         });
         assert.equal(previewLayout.rows, 8);
+        assert.ok(previewLayout.inView, JSON.stringify(previewLayout));
+        if (await at('#lbMore').count())
+          assert.ok(previewLayout.centered, JSON.stringify(previewLayout));
         assert.deepEqual(previewLayout.wrapped, []);
         assert(
           Math.abs(previewLayout.font - 16 * previewLayout.scale) < 0.01,
@@ -336,7 +352,23 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         }
         await click('#btnView');
         await waitOpen('#viewPopover');
+        await viewSection(page, 'viewAppearance');
         if (width >= 1200) {
+          // A single settings section can fit without scrolling. Exercise
+          // real overflow in a shorter window before measuring the thumb.
+          await page.setViewportSize({ width, height: 390 });
+          // The scroll rail can be attached while its glass is still
+          // springing to the shorter height.
+          await page.waitForFunction(() => {
+            const panel = document.getElementById('viewPopover');
+            const frame = panel.parentElement;
+            const rail = frame.querySelector('.lg-scrollbar');
+            return (
+              rail &&
+              frame.getBoundingClientRect().height === panel.offsetHeight &&
+              rail.offsetHeight + rail.offsetTop * 2 === panel.clientHeight
+            );
+          });
           const spacing = await at('#viewPopover').evaluate((el) => {
             const r = el.getBoundingClientRect();
             const t = el.parentNode.querySelector('.lg-scrollbar').getBoundingClientRect();
@@ -349,6 +381,7 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
             ].map(Math.round);
           });
           assert.deepEqual(spacing, [39, 39, 6, 0]);
+          await page.setViewportSize({ width, height });
           await checkSelection(page, '#viewPopover .pop-title', false);
           await checkSelection(page, '#viewPopover .pop-label', false);
           await page.waitForTimeout(500);
@@ -471,6 +504,7 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
           await checkScale(page);
         }
         console.log('gallery tint', width, coatings);
+        await viewSection(page, 'viewCards');
         await click('#optRatio [data-v="1:1"]');
         assert.equal(await at('#optRatio [data-v="1:1"]').getAttribute('aria-pressed'), 'true');
         assert.equal(await at('#optRatio .on').getAttribute('data-v'), '1:1');
@@ -707,23 +741,37 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
             },
             true
           );
+          // Record the visible bounds. The original gallery transfers a
+          // canvas, newer versions animate the stage clip and a return mask.
+          const watch = (node, live = () => node.isConnected) => {
+            const rect = () => {
+              const { x, y, width, height } = node.getBoundingClientRect();
+              return { x, y, width, height };
+            };
+            const animation = { from: rect() };
+            window.fly.push(animation);
+            const follow = () => {
+              if (!live()) return;
+              animation.last = rect();
+              requestAnimationFrame(follow);
+            };
+            follow();
+          };
+          const viewer = document.getElementById('lightbox');
+          const opening = () => viewer.classList.contains('glass-opening');
+          const start = new MutationObserver(() => {
+            const clip = viewer.querySelector('.glass-photo-viewport');
+            if (opening() && clip?.getAnimations().length) {
+              start.disconnect();
+              watch(clip, opening);
+            }
+          });
+          start.observe(viewer, { attributeFilter: ['class'] });
           new MutationObserver((mutations) => {
             for (const m of mutations)
               for (const node of m.addedNodes) {
                 if (!node.classList?.contains('lg-photo-transfer')) continue;
-                const canvas = node.querySelector('canvas');
-                const rect = () => {
-                  const { x, y, width, height } = canvas.getBoundingClientRect();
-                  return { x, y, width, height };
-                };
-                const animation = { from: rect() };
-                window.fly.push(animation);
-                const follow = () => {
-                  if (!canvas.isConnected) return;
-                  animation.last = rect();
-                  requestAnimationFrame(follow);
-                };
-                follow();
+                watch(node.querySelector('.glass-return-clip,canvas'));
               }
           }).observe(document.body, { childList: true });
         });
@@ -737,7 +785,9 @@ for (const channel of channels.filter((s) => s !== 'inspect')) {
         }
         await page.waitForFunction(() => document.getElementById('lbImage').naturalWidth > 0);
         const image = await at('#lbImage').getAttribute('src');
-        await page.waitForSelector('.lg-photo-transfer', { state: 'detached' });
+        await page.waitForFunction(
+          () => !document.querySelector('.lg-photo-transfer, #lightbox.glass-opening')
+        );
         const endBox = await at('#lbImage').boundingBox();
         const verifyBox = (a, b) => {
           assert.ok(a && b, JSON.stringify({ a, b }));

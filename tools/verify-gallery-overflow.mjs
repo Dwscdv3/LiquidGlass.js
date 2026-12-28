@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { galleryFixture, galleryOrigin, routeGallery } from './gallery-fixture.mjs';
+import { viewSection, waitForStartup } from './gallery-checks.mjs';
 
 const channels = process.argv.slice(2);
 if (!channels.length) channels.push('chrome', 'msedge');
@@ -29,6 +30,7 @@ for (const channel of channels) {
     });
     await routeGallery(page, fixture, errors);
     await page.goto(galleryOrigin, { timeout: 30000 });
+    await waitForStartup(page);
     await page.evaluate(() => document.fonts.ready);
     const at = (sel) => page.locator(sel).first();
     let checked = 0;
@@ -134,7 +136,9 @@ for (const channel of channels) {
     await at('#btnView').click();
     await at('#viewPopover .lg-segment').waitFor();
     await page.waitForTimeout(520);
+    await viewSection(page, 'viewAppearance');
     await drag('#glassTheme', -180, -80, 0.18);
+    await viewSection(page, 'viewCards');
     await drag('#optRatio', 185, 50, 0.85);
     await page.keyboard.press('Escape');
     await page.waitForTimeout(480);
@@ -210,7 +214,9 @@ for (const channel of channels) {
     await at('#btnView').click();
     await at('#viewPopover .lg-segment').waitFor();
     await page.waitForTimeout(520);
+    await viewSection(page, 'viewAppearance');
     await drag('#glassTheme', -145, 0, 0.18);
+    await viewSection(page, 'viewCards');
     await drag('#optRatio', 140, 0, 0.86);
     await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);

@@ -2,6 +2,7 @@
 // the entire interval where the projected name used to travel alone.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import { waitForStartup } from './gallery-checks.mjs';
 import { PNG } from 'pngjs';
 import { galleryFixture, galleryOrigin, routeGallery } from './gallery-fixture.mjs';
 
@@ -57,7 +58,8 @@ async function check(browser, width, mode) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const fixture = galleryFixture(width < 500);
-  if (mode === 'long') fixture.data('/api/accounts').accounts[0].name = '山野与湖边的清晨漫游日记';
+  const long = mode === 'long' || mode === 'narrow';
+  if (long) fixture.data('/api/accounts').accounts[0].name = '山野与湖边的清晨漫游日记';
   const { art } = fixture;
   fixture.art = (path) => (path === '/api/avatar/1001' ? avatar : art(path));
   await routeGallery(page, fixture, errors);
@@ -69,11 +71,13 @@ async function check(browser, width, mode) {
     return route.fulfill({ contentType: 'image/svg+xml', body: avatar });
   });
   await page.goto(galleryOrigin, { waitUntil: 'domcontentloaded' });
+  await waitForStartup(page);
   await page.waitForFunction(() => document.getElementById('accountAvatar').naturalWidth === 240);
   await page.evaluate(() => document.fonts.ready);
   // Exercise the toolbar's own container query, even with short fixture names.
   if (mode === 'compact')
     await page.locator('.toolbar .meta').evaluate((el) => (el.style.maxWidth = '23em'));
+  if (mode === 'long') await page.locator('#btnAccount').evaluate((el) => (el.style.maxWidth = '8em'));
   const box = await page.locator('#btnAccount').boundingBox();
   const clip = {
     x: Math.floor(box.x) - 8,
@@ -99,10 +103,18 @@ async function check(browser, width, mode) {
   const late = await pixels();
   assert.ok(end.visible && !end.duplicate);
   assert.equal(end.text, end.caption);
-  assert.equal(!!end.caption, mode !== 'compact');
+  // Narrow layouts can use an avatar-only circle. Exercise the truncated
+  // label independently on desktop, even when the narrow layout omits it.
+  const iconOnly =
+    mode === 'compact' ||
+    (mode === 'narrow' &&
+      (await page
+        .locator('.toolbar .meta')
+        .evaluate((el) => getComputedStyle(el).display === 'contents')));
+  assert.equal(!!end.caption, !iconOnly);
   if (end.caption) {
     assert.ok(Math.abs(end.offset) < 1, 'caption lands beside the avatar');
-    assert.equal(end.truncated, mode === 'long');
+    assert.equal(end.truncated, long);
   }
   assert.ok(mid > still * 0.75 && late > still * 0.9, JSON.stringify({ width, still, mid, late }));
   assert.equal(requests, 1, 'the projected avatar must not refetch the source');
@@ -124,7 +136,8 @@ for (const channel of channels) {
   try {
     await check(browser, 1376, 'normal');
     await check(browser, 1024, 'compact');
-    await check(browser, 390, 'long');
+    await check(browser, 1376, 'long');
+    await check(browser, 390, 'narrow');
   } finally {
     await browser.close();
   }

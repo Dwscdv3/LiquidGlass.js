@@ -1,5 +1,21 @@
 import assert from 'node:assert/strict';
 
+// A thumbnail can load before the startup dialog releases keyboard focus
+// and pointer input. The app removes the dialog even if prewarming fails.
+export async function waitForStartup(page) {
+  await page.locator('#glassStartup').waitFor({ state: 'detached', timeout: 5500 });
+}
+
+// The original gallery shows all settings at once. Newer versions
+// keep the same controls mounted behind a segmented section selector.
+export async function viewSection(page, pane) {
+  const tabs = page.locator('#viewSections');
+  if (!(await tabs.count())) return;
+  const target = page.locator('#' + pane);
+  if (!(await target.isVisible())) await tabs.locator('[aria-controls=' + pane + ']').click();
+  await target.waitFor();
+}
+
 // Measure what Chromium paints. A superellipse extends farther along the
 // axes than a circle with the same diagonal inset. Comparing borderRadius
 // values alone would miss ordinary round corners on the inner thumbnail.
@@ -215,6 +231,10 @@ export async function checkToolbar(page) {
     const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const shuffle = t.querySelector('#btnReshuffle');
     const hidden = shuffle.hidden;
+    // A resting button over a docked sidebar can suspend sampling.
+    // Compare the actual live lenses while the toolbar has focus.
+    const focus = t.querySelector('#btnLeft');
+    focus.focus({ preventScroll: true });
     shuffle.hidden = false;
     await frame();
     const planes = [...t.querySelectorAll('[data-liquid-glass]')].filter(
@@ -243,6 +263,7 @@ export async function checkToolbar(page) {
       };
     });
     shuffle.hidden = hidden;
+    focus.blur();
     const texts = ['一位使用超长昵称的色廊用户_AAAAAAAAAAAAAAAAAAAAAAAAAA', '队列 999+', '8749 / 19781'];
     labels.forEach((el, i) => (el.textContent = texts[i]));
     const sameLine = ['#btnLeft', '#scopeBar', '#btnAccount', '#reload', '#btnRight'].map((s) =>
@@ -481,6 +502,7 @@ export async function checkScale(page) {
 }
 
 export async function checkGalleryEdge(page) {
+  await viewSection(page, 'viewEdge');
   const veil = page.locator('.toolbar > .lg-scroll-edge');
   const initial = await page.locator('#glassBlur').inputValue();
   const radius = page.locator('#glassEdgeBlur');
@@ -513,6 +535,7 @@ export async function checkGalleryEdge(page) {
   await page.click('#glassEdgeBlurReset');
   await page.click('#glassEdgeDimReset');
   await check(4, 40);
+  await viewSection(page, 'viewAppearance');
 }
 
 export async function checkBlur(page) {
@@ -531,7 +554,9 @@ export async function checkBlur(page) {
         tint: +by('#glassTint').value,
         color: getComputedStyle(by('.toolbar .lg-picker-button > [data-liquid-glass]')).backgroundColor,
         blur: [
-          '.toolbar #btnConfig [data-glass-pane]',
+          // This group stays live over the grid even when a docked side
+          // panel lets the outer settings button suspend its backdrop.
+          '.toolbar #scopeBar .sc-group [data-glass-pane]',
           '.glass-tint-sample [data-glass-pane]',
           prefix + '.lg-morph-base > span',
           prefix + '.lg-morph-frost',
@@ -664,6 +689,7 @@ export async function checkOverlayScroll(page) {
   const img = await active.elementHandle();
   await page.locator('#btnView').click();
   await page.waitForSelector('.lg-menu-layer[data-state=open]');
+  await viewSection(page, 'viewCards');
   const change = page.locator('#viewPopover .switch:has(#optOverlayInfo) .lg-switch');
   for (const overlay of [false, true]) {
     await change.click();
@@ -687,10 +713,24 @@ export async function checkOverlayScroll(page) {
   await card.hover();
   await page.waitForFunction(() => {
     const hovered = document.querySelector('.grid .card:hover');
+    if (!hovered || getComputedStyle(hovered.querySelector('.card-tag')).backdropFilter !== 'blur(3px)')
+      return false;
+    // Neighbours use either the shared strip or their own individual filters,
+    // but the raised card must never receive both layers of blur.
+    const row = hovered.closest('.grid-row');
+    const strip = getComputedStyle(row, '::before');
+    const shared = strip.display !== 'none';
+    if (
+      shared &&
+      (!(Number(getComputedStyle(hovered).zIndex) > Number(strip.zIndex)) ||
+        strip.maskImage === 'none' ||
+        strip.backdropFilter !== 'blur(3px)')
+    )
+      return false;
+    const neighbours = [...row.querySelectorAll('.card:not(:hover) .card-tag')];
     return (
-      hovered &&
-      getComputedStyle(hovered.querySelector('.card-tag')).backdropFilter === 'blur(3px)' &&
-      getComputedStyle(hovered.closest('.grid-row'), '::before').display === 'none'
+      neighbours.length > 0 &&
+      neighbours.every((tag) => getComputedStyle(tag).backdropFilter === (shared ? 'none' : 'blur(3px)'))
     );
   });
   await page.mouse.move(2, 2);

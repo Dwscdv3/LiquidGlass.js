@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { readFile } from 'node:fs/promises';
 import { galleryFixture, galleryOrigin, galleryWeb, routeGallery } from './gallery-fixture.mjs';
+import { viewSection, waitForStartup } from './gallery-checks.mjs';
 
 const channels = process.argv.slice(2);
 if (!channels.length) channels.push('chrome', 'msedge');
@@ -30,6 +31,7 @@ for (const channel of channels) {
       await page.goto(galleryOrigin + (off ? '/?glass=off' : '/'), { timeout: 15000 });
       const elapsed = Math.round(performance.now() - start);
       if (elapsed > 4000) console.warn(channel, name, 'slow fixture navigation (ms)', elapsed);
+      await waitForStartup(page);
       if (ready) {
         await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
         assert.ok(paths.has('/api/records'));
@@ -158,6 +160,7 @@ for (const channel of channels) {
     }
     await check('storage denied (glass)', blocked, async (page) => {
       await page.locator('#btnView').click();
+      await viewSection(page, 'viewAppearance');
       await page.locator('#glassTheme [data-mode=dark]').click();
       assert.equal(await page.locator('html').getAttribute('data-glass-appearance'), 'dark');
       const range = page.locator('#glassScale');
@@ -313,7 +316,8 @@ for (const channel of channels) {
             const before = await image.getAttribute('src');
             if (modal === 'ctxMenu') await image.click({ button: 'right' });
             else await page.locator('#lbShare').click();
-            const layer = page.locator('#' + modal);
+            const viewerMenu = modal === 'ctxMenu' && !off && (await page.locator('#lbMore').count());
+            const layer = page.locator(viewerMenu ? '#glassViewerActions' : '#' + modal);
             await layer.waitFor();
             const focused = () => page.evaluate(() => document.activeElement.id);
             if (modal === 'shareModal') {

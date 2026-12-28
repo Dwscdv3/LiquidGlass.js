@@ -3,6 +3,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
+import { waitForStartup } from './gallery-checks.mjs';
 import { galleryFixture, galleryOrigin, routeGallery } from './gallery-fixture.mjs';
 
 const channels = process.argv.slice(2);
@@ -34,6 +35,7 @@ async function pageBoundary(browser) {
   );
   try {
     await page.goto(galleryOrigin);
+    await waitForStartup(page);
     await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
     // Four separate activations in one task, before even a cached image
     // can be presented. Leaving the first work must enable reverse at once.
@@ -141,6 +143,7 @@ async function mediaTray(browser, glass) {
   };
   try {
     await page.goto(galleryOrigin + (glass ? '' : '/?glass=off'));
+    await waitForStartup(page);
     await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
     await page.locator('.card .frame').first().click();
     await check('orig', 'compress');
@@ -149,6 +152,14 @@ async function mediaTray(browser, glass) {
       // Only the quiet controls on the solid tray can skip their backdrop.
       // A bright photo can show through the inspector. Its top actions
       // still need the local reflection, just like the arrows over the photo.
+      if (await page.locator('#lbMore').count()) {
+        const group = page.locator('.lb-actions > .lg-tool');
+        assert.deepEqual(
+          await group.locator('[data-lg-icon]').evaluateAll((nodes) => nodes.map((el) => el.id)),
+          ['lbCompare', 'lbCopy', 'lbShare', 'lbMore']
+        );
+        assert.equal(await group.locator('[data-liquid-glass]').count(), 1);
+      }
       const optics = await page.evaluate(() => {
         const buttons = document.querySelectorAll('.media-box .lg-button');
         const idle = [...buttons].every((button) => {
@@ -159,11 +170,13 @@ async function mediaTray(browser, glass) {
             getComputedStyle(button.querySelector('[data-glass-pane]')).backdropFilter === 'none'
           );
         });
-        const live = ['lbNext', 'lbShare', 'lbCopy', 'lbClose'].filter((id) =>
-          getComputedStyle(
-            document.querySelector('#' + id + ' [data-glass-pane]')
-          ).backdropFilter.includes('url(')
-        );
+        const live = ['lbNext', 'lbShare', 'lbCopy', 'lbClose'].filter((id) => {
+          const button = document.getElementById(id);
+          const host = button.closest('.lg-tool') || button;
+          return getComputedStyle(
+            host.querySelector(':scope > [data-liquid-glass] > [data-glass-pane]')
+          ).backdropFilter.includes('url(');
+        });
         return { count: buttons.length, idle, live };
       });
       assert.deepEqual(optics, {
@@ -305,6 +318,7 @@ async function versionSelection(browser, channel, width) {
   };
   try {
     await page.goto(galleryOrigin);
+    await waitForStartup(page);
     await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
     await page.locator('.card .frame').first().click();
     await page.waitForSelector('.lg-photo-transfer', { state: 'detached' });
@@ -510,6 +524,12 @@ for (const channel of channels) {
             document.querySelector('.glass-photo-strip').getAnimations().length === 0
         );
       const finish = async () => {
+        // The new image can be loaded while decode() is still pending.
+        // Wait until the parked outgoing page actually starts travelling.
+        await page.waitForFunction(() => {
+          const strip = document.querySelector('.glass-photo-strip');
+          return !strip.querySelector('.glass-photo-page[inert]') || strip.getAnimations().length;
+        });
         await page.evaluate(() => {
           for (const anim of document.querySelector('#lbStage').getAnimations({ subtree: true }))
             anim.finish();
@@ -602,6 +622,7 @@ for (const channel of channels) {
       };
       try {
         await page.goto(galleryOrigin);
+        await waitForStartup(page);
         await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth > 0);
         await page.locator('.card .frame').first().click();
         await ready(10000);
@@ -885,8 +906,12 @@ for (const channel of channels) {
         await key.press('ArrowDown');
         assert.equal(await current(), '/api/full/10005/3');
         await page.locator('#lbImage').click({ button: 'right' });
-        await page.locator('#ctxMenu').waitFor();
+        const actions = page.locator(
+          (await page.locator('#lbMore').count()) ? '#glassViewerActions' : '#ctxMenu'
+        );
+        await actions.waitFor();
         await key.press('Escape');
+        await actions.waitFor({ state: 'hidden' });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await key.press('ArrowUp');
         await ready(10005, 2);

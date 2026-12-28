@@ -4,7 +4,12 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
-import { checkGlassPanel, checkPanelCorner, checkSuggestions } from './gallery-checks.mjs';
+import {
+  checkGlassPanel,
+  checkPanelCorner,
+  checkSuggestions,
+  waitForStartup,
+} from './gallery-checks.mjs';
 import { galleryFixture, galleryOrigin, routeGallery } from './gallery-fixture.mjs';
 
 const channels = process.argv.slice(2);
@@ -190,6 +195,7 @@ for (const channel of channels) {
   }
   try {
     await page.goto(galleryOrigin);
+    await waitForStartup(page);
     await page.waitForFunction(() => document.querySelector('.card img')?.naturalWidth);
     await page.evaluate(() => document.fonts.ready);
     assert.deepEqual(

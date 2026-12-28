@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { waitForStartup } from './gallery-checks.mjs';
 import { galleryFixture, galleryOrigin, routeGallery } from './gallery-fixture.mjs';
 
 const channels = process.argv.slice(2);
@@ -197,6 +198,7 @@ for (const channel of channels) {
   }
   try {
     await page.goto(galleryOrigin);
+    await waitForStartup(page);
     await author.waitFor();
     await rest();
     await checkListEnd('authors');
@@ -257,7 +259,11 @@ for (const channel of channels) {
     await checkCapsule(author);
     assert.deepEqual(await author.locator('.author-more').boundingBox(), moreBox);
     assert.deepEqual({ ...active, width: before.width }, before);
-    assert.ok(before.width >= 100 && active.width >= 42, JSON.stringify({ before, active }));
+    // At DPR 1 Chromium can lay out 100 painted pixels as 99 + 63/64.
+    // Keep fractional coordinates for the position check above.
+    const covers = (rect, pixels) =>
+      rect.width + 1 / 64 >= pixels && Math.round(rect.x + rect.width) - Math.round(rect.x) >= pixels;
+    assert.ok(covers(before, 100) && covers(active, 42), JSON.stringify({ before, active }));
     assert.ok(box.width >= 20 && box.height >= 24);
     assert.ok(
       await name.evaluate(
