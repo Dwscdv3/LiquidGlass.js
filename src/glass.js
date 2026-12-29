@@ -376,6 +376,12 @@ export class LiquidGlass {
         : this.neutralRim
           ? 'inset 0 -1px 2px #1214311a,inset 0 0 1px 1px #1214310e'
           : 'inset 0 1px 2px #fff5,inset 0 -1px 3px #12143126,inset 0 0 10px #ffffff30,inset 0 0 1px 1px #1214311a';
+    // A tight second shadow beside the dark rim reads as a bevel, especially
+    // between adjacent header buttons. Keep the broad cast tied to the lens.
+    if (dark && !busy && this.host.matches('.lg-sheet-header .lg-button[data-lg-icon]')) {
+      this.root.style.boxShadow = '0 8px 40px -4px ' + cast('rgb(0 0 0/.28)');
+      return;
+    }
     this.root.style.boxShadow = soft
       ? '0 6px 21px ' +
         cast(this.host.matches('.lg-tabs, .lg-tab-plate') ? 'rgb(10 15 33/.09)' : 'rgb(10 15 33/.10)')

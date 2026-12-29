@@ -166,12 +166,18 @@ try {
         const color = (el) => getComputedStyle(el, '::placeholder').color;
         return {
           theme: controls[0].glass.state.theme,
+          shadows: controls.map(({ glass }) => getComputedStyle(glass.root).boxShadow),
           ink: color(first) === color(last),
           single: getComputedStyle(first).backgroundColor === 'rgba(0, 0, 0, 0)',
           fill: getComputedStyle(first.parentElement).backgroundColor,
         };
       });
       assert.equal(fields.theme, gradient ? 'dark' : 'light');
+      // Both ends use the same single cast, including the tinted primary button.
+      assert.equal(new Set(fields.shadows).size, 1);
+      const [shadow] = fields.shadows;
+      assert.doesNotMatch(shadow, /px, /);
+      assert.match(shadow, gradient ? /0px 8px 40px -4px$/ : /0px 6px 21px/);
       if (form) await checkPrimary(header.locator('[data-primary]'));
       assert.ok(fields.ink && fields.single, JSON.stringify(fields));
       if (form) {
