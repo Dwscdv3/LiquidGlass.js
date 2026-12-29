@@ -5,8 +5,12 @@ import { restoreAttr, activeIn } from './dom.js';
 export class MenuLevels {
   constructor(menu) {
     this.menu = menu;
+    this.scope = menu.panel;
     this.stack = [];
     this.bound = new Map();
+  }
+  owner(node) {
+    return this.menu.panel.contains(node) ? this.menu : null;
   }
   register(item) {
     if (!item.hasAttribute('data-lg-submenu') || this.bound.has(item)) return;
@@ -22,7 +26,7 @@ export class MenuLevels {
     item.setAttribute('aria-expanded', 'false');
     item.setAttribute('aria-controls', group.id);
     group.setAttribute('role', 'group');
-    group.dataset.lgSubpage = '';
+    if (this.menu.options.submenu !== 'cascade') group.dataset.lgSubpage = '';
     this.bound.set(item, { group, restore: () => attrs.forEach((fn) => fn()) });
   }
   forget(item) {

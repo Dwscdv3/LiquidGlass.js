@@ -163,7 +163,7 @@ import { GlassMenu } from './liquid-glass.js';
 const more = group.querySelector('#more');
 const panel = document.querySelector('#commands');
 const menu = new GlassMenu(more, panel, {
-  width: 'auto', align: 'prefer-start', transition: 'pull-down', slideToSelect: false,
+  width: 'auto', align: 'prefer-start', transition: 'pull-down', slideToSelect: 'trigger',
 });
 ```
 
@@ -268,6 +268,10 @@ feed.edge.setGradient({ blur: 8, dim: 0.3 });
 
 - 设 `width: 'auto'` 时按可见内容排版，包括图标、标记与间距。菜单与子菜单分别计算，视口不足时换行。可用 CSS `max-width` 限制长标题。替换行后调用 `menu.refresh()`。不指定宽度仍使用原有设计尺寸，数字宽度仍为 CSS 像素。
 - 设 `align: 'prefer-start'` 时优先向右，空间不足且左边更宽时向左。位于共享镜片右侧的同排相邻控件会保留自己的位置。垂直方向按 `side` 独立判断。
+- 自动宽度为行尾的箭头或选中标记留出位置。没有标记的命令也保留这一列。紧凑布局下为 8 个设计单位加 15 个单位的列间距。
+- 在按钮菜单上设 `slideToSelect: 'trigger'`，按住触发器后可以直接滑到命令松开。原地松开保持菜单打开。第二次在命令上按下时，移开即取消。委托式上下文菜单可用 `holdTarget` 指定 `contextTarget` 中支持主键长按的按钮选择器，普通行仍只响应右键或触屏长按。
+- `submenu: 'cascade'` 保持父菜单可见，在入口行旁边展开独立镜片。使用与内联页相同的 `data-lg-submenu` 和同级隐藏容器，省去 `data-lg-back`。在入口行悬停、点击、按向右键或按住拖入都能打开它。Esc 或向左键返回一层，RTL 下方向键交换。空间不足时先换侧，再限制宽度和高度。默认 `'page'` 仍在原地切页。
+- 级联展开前在入口项上派发可取消的 `glassbeforesubmenu`。可以在此时同步填充 `event.detail.panel`。子面板在展开期间临时移到同一顶层的另一块玻璃上，用触发器的 `glassaction` 或 `onSelect` 处理选择。返回时恢复原 DOM。
 - 需要点按确认时设 `slideToSelect: false`。长按打开后滑过命令不会选中。单独按住菜单项仍会点亮，拖到另一行松手会取消。
 
 若面板内的滑杆会调整触发按钮本身的大小或位置，按下时调用 `menu.setAnchorHeld(true)`，松开、取消或丢失指针捕获时调用 `menu.setAnchorHeld(false)`。展开的面板暂时沿用按钮的位置和控件缩放，仍会对视口与内容大小变化作出响应。释放时立即重新测量，收起时自动解除。触点和带预览的菜单仍使用各自的定位方式。

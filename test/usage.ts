@@ -85,6 +85,7 @@ view.addEventListener('glasspreview', (e) => viewer.open(e.detail.source, e.deta
 new GlassMenu(view, document.createElement('div'), {
   activation: 'context',
   contextTarget: '[data-lg-photo]',
+  holdTarget: '[data-lg-photo][aria-haspopup=menu]',
   slideToSelect: false,
   preview: document.createElement('button'),
   previewAlign: 'center',
@@ -101,11 +102,16 @@ new GlassColorWell(input, {
 }).refresh();
 const menu = new GlassMenu(button, panel, {
   tracking: true,
+  slideToSelect: 'trigger',
+  submenu: 'cascade',
   width: 'auto',
   align: 'prefer-start',
   transition: 'pull-down',
   glass: { ...options, pressStyle: 'symbol' },
   onSelect: (item) => item.value !== 'stay',
+});
+panel.addEventListener('glassbeforesubmenu', ({ detail }) => {
+  detail.panel.setAttribute('aria-label', detail.item.textContent || '操作');
 });
 menu.open({ keyboard: true });
 menu.setAnchorHeld(true);

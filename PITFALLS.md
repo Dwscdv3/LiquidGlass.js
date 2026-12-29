@@ -403,6 +403,8 @@ Chrome 和 Edge 159 各连续通过两次。在临时页面保留输入、仅让
 
 **紧凑菜单的内外圆角 · 已修复**　早期只在向下变形时使用 28 的半径，右键和预览即便指定了紧凑行距也仍用 32。多行按钮按半高取圆角时还会偏大。现在由[菜单](src/menu.js)按紧凑布局选择标称半径，减去实际内边距后同时交给行和胶囊。不要直接拿连续曲率的 CSS 半径相减，它还包含延长的过渡段。
 
+**级联菜单的指针与卸载 · 已修复**　长按期间指针仍由原按钮捕获，指针事件的目标无法判断当前菜单项。[命中测试](src/menu-tracking.js)按屏幕坐标找到实际面板，在该面板中移动高亮和滚动。子面板与父面板共用同一个顶层，避免弹出时父菜单被关闭。Chrome 159 中只写入 CSSOM 后直接删除 `style`，仍可能留下空属性。[子面板](src/menu-cascade.js)先读取一次再还原。[手势回归](tools/verify-gestures.mjs)用三级菜单逐层返回并比较卸载前后的原始节点。
+
 **色廊接入测试的首击与焦点 · 已修复**　预热期间首张缩略图可能已经加载，启动对话框仍会消费第一次点击和按键。用[启动与分区辅助函数](tools/gallery-checks.mjs)等待遮罩退出，再操作实际可见的设置分区。测量顶栏取样时让工具栏获得焦点，静止时侧栏上方的按钮可能暂停取样。[作品导航](tools/verify-gallery-navigation.mjs)检查分享和复制时，镜片可能属于整个工具组，换页还需等解码后才会启动位移动画。用 `node tools/verify-perview.mjs --desktop` 复查色廊本体的三个桌面场景。默认运行仍包含实验页的手机布局。
 
 **色廊作品预览菜单 · 已调整**　[委托菜单](src/menu.js)从实际触发项读取 `--lg-scale`。网格原先继承了全局 137.5% 的缩放，276 像素宽的菜单会让 Telegram 分享项换行，竖屏的预览也被挤小。预览打开期间只给 `[data-lg-preview-covered]` 卡片设置侧栏操作菜单的缩放，沿用默认圆角。早期用 320 像素给最长命令留位，现在用 `width: 'auto'` 量可见内容。居中排布用 `previewAlign: 'center'`，预览和菜单共用原封面中心作为起点。预览通过[尺寸参数](GUIDE.md#从长按预览进入大图)放大，避免用 CSS 改写动画终点。用[布局测试](test/context-preview.test.mjs)检查菜单优先和边界，用[应用回归](tools/verify-perview.mjs)核对宽屏右键与竖屏长按的字号、换行、预览大小和媒体请求。
@@ -415,7 +417,7 @@ Chrome 和 Edge 159 各连续通过两次。在临时页面保留输入、仅让
 
 按[发布说明](GUIDE.md#发布静态站点)运行 `npm run verify:pages` 和[打包入口测试](tools/verify-package.mjs)。色廊静态预览使用合成素材与模拟接口，业务代码在独立仓库。对照[预览测试](tools/verify-gallery-preview.mjs)，不要把线上数据或个人录屏打进公开包。
 
-**离线操作 · 已规避**　断网不能防止改写剪贴板。作品右键菜单改用玻璃后，原有的 `.ctx-menu` 点击拦截漏掉了新命令。网格和大图的操作菜单使用不同的面板，拦截 `#glassCardActions` 不会覆盖大图的 `#glassViewerActions`。只在[预览生成器](tools/build-gallery.mjs)里拦截这两个面板的命令和编辑快捷键，保留预览图进入大图的操作。验证时先用记录桩替代 Clipboard API 和 `execCommand`，再用鼠标、Shift+F10 和 Enter 触发复制，并检查普通外观和多页分享入口。
+**离线操作 · 已规避**　断网不能防止改写剪贴板。作品右键菜单改用玻璃后，原有的 `.ctx-menu` 点击拦截漏掉了新命令。网格和大图的操作菜单使用不同的面板，拦截 `#glassCardActions` 不会覆盖大图的 `#glassViewerActions`。在[预览生成器](tools/build-gallery.mjs)里分别拦截两个作品面板、侧栏和独立的标签组子菜单的命令及编辑快捷键，保留预览图进入大图的操作。验证时先用记录桩替代 Clipboard API 和 `execCommand`，再用鼠标、Shift+F10 和 Enter 触发复制，并检查普通外观和多页分享入口。
 
 **应用集成 · 已适配**　色廊的六块侧栏、两块搜索建议面板、浮动任务提示、账号归属与阅读器依赖单独检出的应用。`PERVIEW_ROOT` 可指向本体仓库根目录，默认从 `.worktrees/PERView` 读取网页。用 `npm run verify:gallery` 重建单文件、模拟接口失效和旧页回包，再检查面板、作品导航、阅读器、应用接入和离线预览。它与库的 `verify:all` 分开运行。缺少样式时仅检查脚本全局变量会留下半套控件，需把就绪标记放进实际的 `@scope` 规则，再决定是否挂载。见[回退回归](tools/verify-gallery-resilience.mjs)和[阅读器检查](tools/verify-gallery-reader.mjs)。
 

@@ -11,7 +11,7 @@ export function menuContact(menu) {
   pill.setAttribute('aria-hidden', 'true');
   s.viewport.prepend(pill);
   const light = new PanelLight(s.viewport, menu.events.signal, s.reduced, menu.options, () =>
-    menu.rows()
+    menu.rows(panel)
   );
   const x = new Spring(),
     y = new Spring(),
@@ -79,7 +79,14 @@ export function menuContact(menu) {
       render();
     } else wake();
   }
-  function update(row, px, py, recorded = false, origin) {
+  function update(
+    row,
+    px,
+    py,
+    recorded = false,
+    origin,
+    slideToSelect = menu.options.slideToSelect !== false
+  ) {
     if (scrubbing && !recorded) pill.style.removeProperty('--lg-pill-fill');
     scrubbing = recorded;
     if (!recorded) {
@@ -118,7 +125,7 @@ export function menuContact(menu) {
     // Never keep a previous selection over a disabled command.
     const blocked = !row && hit?.closest(':disabled,[aria-disabled=true],[inert]');
     const divider =
-      menu.options.slideToSelect !== false &&
+      slideToSelect &&
       !blocked &&
       (hit?.closest('hr,[role="separator"]') ||
         (!row &&

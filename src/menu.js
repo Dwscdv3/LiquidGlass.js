@@ -12,6 +12,7 @@ import { bindSurface } from './motion.js';
 import { trackMenu } from './menu-tracking.js';
 import { handoff } from './menu-handoff.js';
 import { MenuLevels } from './menu-levels.js';
+import { CascadingMenus } from './menu-cascade.js';
 import { ContextPreview } from './context-preview.js';
 
 const entries = 'button,a[href],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio]';
@@ -97,6 +98,10 @@ export class GlassMenu extends Enhancement {
     this.useCompactWidth = this.defaultWidth && design.width === undefined;
     this.defaultRadius = options.radius === undefined;
     this.useCompactRadius = this.defaultRadius && design.radius === undefined;
+    if (options.holdTarget) {
+      if (!contextTarget) throw TypeError('A hold target requires a delegated context menu');
+      trigger.querySelector(options.holdTarget);
+    }
     if (contextTarget) {
       if (activation !== 'context') throw TypeError('Delegation requires a context menu');
       // Validate a supplied selector before mounting or reparenting anything.
@@ -155,6 +160,7 @@ export class GlassMenu extends Enhancement {
       this.attr(panel, 'aria-labelledby', trigger.id);
     }
     this.cls(panel, 'lg-menu');
+    if (mode === 'menu' && options.width === 'auto') this.attr(panel, 'data-lg-auto-width', '');
     if (mode !== 'menu') this.cls(panel, 'lg-popover');
     this.originalStyle = panel.getAttribute('style');
     this.marker = document.createComment('menu-anchor');
@@ -175,6 +181,7 @@ export class GlassMenu extends Enhancement {
       if (this.visible) {
         this.surface?.draw();
         this.contact?.render();
+        this.levels?.layout?.();
       }
     });
     // An arrow is a property of the final outline. Only a floating
@@ -203,7 +210,9 @@ export class GlassMenu extends Enhancement {
       this.surface.onFrame = (p) => this.preview.draw(p);
     }
     this.restoreItems = new Map();
-    if (mode === 'menu') this.levels = new MenuLevels(this);
+    if (mode === 'menu')
+      this.levels =
+        options.submenu === 'cascade' ? new CascadingMenus(this, entries) : new MenuLevels(this);
     this.refreshItems();
     if (mode === 'menu' && activation !== 'manual' && options.tracking !== false)
       this.clearTracking = trackMenu(this, entries);
@@ -271,13 +280,13 @@ export class GlassMenu extends Enhancement {
       if (this.opened && e.pointerType === 'mouse' && (e.movementX || e.movementY))
         this.layer.dataset.moved = '';
     });
-    this.on(panel, 'click', (e) => {
+    this.on(this.levels?.scope || panel, 'click', (e) => {
       if (mode !== 'menu' && e.target.closest('[data-lg-dismiss]')) {
         this.close();
         return;
       }
       const item = e.target.closest(entries);
-      if (!item || !panel.contains(item) || mode !== 'menu') return;
+      if (!item || mode !== 'menu' || !this.levels.owner(item)) return;
       if (disabled(item)) {
         e.preventDefault();
         return;
@@ -320,12 +329,13 @@ export class GlassMenu extends Enhancement {
   refreshItems() {
     if (this.options.mode !== 'menu') return;
     for (const [item, restore] of this.restoreItems) {
-      if (this.panel.contains(item)) continue;
+      if (this.levels.owner(item)) continue;
       restore();
       this.levels.forget(item);
       this.restoreItems.delete(item);
     }
-    for (const item of this.panel.querySelectorAll(entries)) {
+    for (const item of this.levels.scope.querySelectorAll(entries)) {
+      if (!this.levels.owner(item)) continue;
       this.levels.register(item);
       if (this.restoreItems.has(item)) continue;
       const attrs = ['role', 'tabindex'].map((name) => [name, item.getAttribute(name)]);
@@ -338,8 +348,8 @@ export class GlassMenu extends Enhancement {
       item.tabIndex = -1;
     }
   }
-  rows() {
-    return Array.from(this.panel.querySelectorAll(entries)).filter(available);
+  rows(panel = this.levels?.level || this.panel) {
+    return Array.from(panel.querySelectorAll(entries)).filter(available);
   }
   key(e) {
     if (!this.opened) return;
@@ -391,7 +401,7 @@ export class GlassMenu extends Enhancement {
     if (index >= 0) {
       e.preventDefault();
       delete this.layer.dataset.moved;
-      focusRow(this.panel, items[index]);
+      focusRow(this.levels.owner(items[index]).panel, items[index]);
     }
   }
   // A form can change its own trigger (e.g. a toolbar scale slider).
@@ -408,23 +418,23 @@ export class GlassMenu extends Enhancement {
   }
   // Keep intrinsic sizing live so the resize observer also sees changes
   // within a row. Read the layout width, never the morph's scaled bounds.
-  fitWidth(limit) {
-    if (this.options.width === 'auto') {
-      this.panel.style.width = 'max-content';
-      const natural = parseFloat(getComputedStyle(this.panel).width);
+  fitWidth(limit, panel = this.panel) {
+    if (panel.hasAttribute('data-lg-auto-width') || this.options.width === 'auto') {
+      panel.style.width = 'max-content';
+      const natural = parseFloat(getComputedStyle(panel).width);
       if (natural <= limit) return natural;
     }
-    this.panel.style.width = limit + 'px';
+    panel.style.width = limit + 'px';
     return limit;
   }
-  menuRadius(box, radius, unit) {
+  menuRadius(box, radius, unit, { panel, layer } = this) {
     if (this.options.mode === 'menu') {
-      if (this.useCompactRadius && (this.compact || this.panel.hasAttribute('data-lg-compact')))
+      if (this.useCompactRadius && (this.compact || panel.hasAttribute('data-lg-compact')))
         radius = 28 * unit;
       // Match the nominal corner, not the longer continuous CSS shoulder.
       // The highlight behind the rows is a sibling of the scrolling panel.
-      const inset = parseFloat(getComputedStyle(this.panel).paddingLeft);
-      this.layer.style.setProperty('--lg-menu-row-radius', Math.max(0, radius - inset) + 'px');
+      const inset = parseFloat(getComputedStyle(panel).paddingLeft);
+      layer.style.setProperty('--lg-menu-row-radius', Math.max(0, radius - inset) + 'px');
     }
     return Math.min(box.width / 2, box.height / 2, radius);
   }
@@ -538,6 +548,7 @@ export class GlassMenu extends Enhancement {
       o.mode === 'menu' &&
         o.tracking !== false &&
         o.slideToSelect !== false &&
+        o.slideToSelect !== 'trigger' &&
         panel.scrollHeight <= panel.clientHeight + 1 &&
         o.activation !== 'manual'
     );
@@ -564,6 +575,7 @@ export class GlassMenu extends Enhancement {
     // A size jump with reduced motion has no subsequent animation-end
     // callback. The scrollport observer may have seen the old frame.
     if (this.layer.dataset.state === 'open') this.scrollLayout();
+    this.levels?.layout?.();
   }
   open({
     keyboard = false,
@@ -579,6 +591,7 @@ export class GlassMenu extends Enhancement {
     // before glassbeforeopen populates the next command list.
     if (this.visible && (target !== this.source || this.point || point))
       this.close({ restore: false, immediate: true });
+    this.levels?.finish?.();
     if (!emit(target, 'glassbeforeopen', { panel: this.panel, point, source: target })) return;
     if (!target.isConnected || !this.host.contains(target) || this.dead) return;
     this.source = target;
@@ -693,6 +706,7 @@ export class GlassMenu extends Enhancement {
     if (!this.opened && !immediate) return;
     this.heldAnchor = null;
     this.opened = false;
+    this.levels?.dismiss?.(immediate);
     this.restoreFocus = restore;
     this.layer.dataset.state = 'closing';
     this.host.setAttribute('aria-expanded', 'false');
@@ -720,6 +734,7 @@ export class GlassMenu extends Enhancement {
   settled(open) {
     if (open) {
       this.scrollLayout();
+      this.levels?.layout?.();
       if (this.layer.dataset.state === 'open') return;
       this.layer.dataset.state = 'open';
       emit(this.host, 'glassopen', { panel: this.panel, source: this.source });

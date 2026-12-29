@@ -86,6 +86,9 @@ for (const channel of channels) {
   const group = at('#sideList [data-group-card="group-0"]');
   const member = group.locator('[data-tag="晴天"]');
   const panel = at('#glassSideActions');
+  const groups = at('#glassSideGroups');
+  const groupAction = (name) => groups.getByRole('menuitem', { name });
+  const opener = panel.locator('[data-lg-submenu]');
   const classic = at('#sideMenu');
   const key = (k) => page.keyboard.press(k);
   const shot = (label) =>
@@ -427,24 +430,34 @@ for (const channel of channels) {
     await key('Enter');
     await opened();
     assert.ok(await focused(action('新建标签组')));
-    assert.equal(
-      await panel.locator('[data-lg-subpage] button').count(),
-      0,
-      'eagerly rendered the group list'
-    );
+    assert.equal(await groups.locator('button').count(), 0, 'eagerly rendered the group list');
     await key('ArrowDown');
     await key('ArrowRight');
-    assert.ok(await focused(panel.locator('[data-lg-back]')));
+    await groups.waitFor();
+    // The original experiment scrolls the root panel to navigate a subpage.
+    // A second pane must keep its parent visible and scroll independently.
+    const cascade = (await groups.getAttribute('role')) === 'menu';
+    if (cascade) {
+      assert.ok(await opener.isVisible());
+      assert.equal(await opener.getAttribute('aria-expanded'), 'true');
+      assert.equal(await opener.getAttribute('aria-controls'), 'glassSideGroups');
+      assert.equal(await groups.locator('[data-lg-back]').count(), 0);
+      assert.ok(await focused(groupAction('晴日')));
+    } else assert.ok(await focused(groups.locator('[data-lg-back]')));
     await key('End');
+    assert.ok(await focused(groupAction('新建标签组')));
     assert.ok(
-      await panel.evaluate((el) => {
+      await (cascade ? groups : panel).evaluate((el) => {
         const r = el.getBoundingClientRect();
         const last = document.activeElement.getBoundingClientRect();
         return el.scrollTop > 0 && last.top >= r.top - 1 && last.bottom <= r.bottom + 1;
       }),
       'End did not reveal the last group action'
     );
+    if (cascade) assert.equal(await panel.evaluate((el) => el.scrollTop), 0);
     await key('Escape');
+    await groups.waitFor({ state: 'hidden' });
+    assert.equal(await opener.getAttribute('aria-expanded'), 'false');
     assert.ok(await focused(action('添加到组')));
     await key('Escape');
     await hidden();
@@ -473,8 +486,12 @@ for (const channel of channels) {
     assert.equal(await action('按整组筛选').count(), 0);
     await shot('member');
     await action('移到其它组').click();
-    assert.equal(await action('晴日').count(), 0);
-    await panel.locator('[data-lg-back]').click();
+    await groupAction('微风').waitFor();
+    assert.equal(await groupAction('晴日').count(), 0);
+    if (cascade) await key('ArrowLeft');
+    else await groups.locator('[data-lg-back]').click();
+    await groups.waitFor({ state: 'hidden' });
+    assert.ok(await focused(opener));
     await action('编辑成员').click();
     await hidden();
     await at('#tgModal').waitFor();
@@ -556,8 +573,9 @@ for (const channel of channels) {
     await action('添加到组').click();
     const saved = page.waitForResponse(/\/api\/tag-groups$/);
     const refreshed = page.waitForResponse(/\/api\/tags\?/);
-    await action('微风').click();
+    await groupAction('微风').click();
     await hidden();
+    await groups.waitFor({ state: 'hidden' });
     await saved;
     await (await refreshed).finished();
     assert.equal(writes.length, 1);

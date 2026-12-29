@@ -141,9 +141,13 @@ export interface MenuOptions extends PanelLightOptions {
   previewMaxHeight?: number;
   /** Delegate a context menu to matching descendants of the trigger. */
   contextTarget?: string;
+  /** A subset of delegated sources that also open on primary button hold. */
+  holdTarget?: string;
+  /** Keep the parent visible in a separate lens. Default is in-place navigation. */
+  submenu?: 'page' | 'cascade';
   tracking?: boolean;
-  /** Set false to let a hold reveal commands without activating one on release. */
-  slideToSelect?: boolean;
+  /** 'trigger' only slides from a held button, never from an already visible command. */
+  slideToSelect?: boolean | 'trigger';
   holdDelay?: number;
   onSelect?: (detail: MenuAction) => boolean | void;
 }
@@ -512,6 +516,7 @@ export function enhance(root?: ParentNode, options?: EnhanceOptions): GlassUI;
 export interface GlassEvents {
   glasschange: GlassState;
   glassaction: MenuAction;
+  glassbeforesubmenu: { item: HTMLElement; panel: HTMLElement };
   glasspreview: { source: HTMLElement; preview: HTMLElement };
   glassselect: { index: number; indices?: number[]; item?: HTMLElement };
   glassbeforeopen: { source?: Element | null; panel?: HTMLElement; point?: MenuOpenOptions['point'] };

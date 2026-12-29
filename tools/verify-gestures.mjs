@@ -221,10 +221,11 @@ try {
         )
       );
       assert.equal(await p.locator('[data-lg-menu-track],[data-lg-tracked],.lg-menu-layer').count(), 0);
+      await checkCascade(p);
       assert.deepEqual(errors, []);
       console.log(
         key,
-        'tap, hold, capture, disabled, cancel, touch context, nested, reverse, cleanup OK'
+        'tap, hold, capture, disabled, cancel, touch context, nested, cascade, reverse, cleanup OK'
       );
     } catch (error) {
       await shot('issue');
@@ -244,4 +245,95 @@ try {
   });
 } finally {
   server.close();
+}
+
+// One captured pointer must be able to cross from the opener to another
+// piece of glass without committing the parent or anyone underneath it.
+async function checkCascade(page) {
+  await page.setViewportSize({ width: 1040, height: 740 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.evaluate(async () => {
+    const { GlassMenu } = await import('/src/liquid-glass.js');
+    document.body.innerHTML = `
+      <button id="launch">⋯</button><div id="rootMenu" hidden data-lg-compact>
+        <button id="parent" data-lg-submenu="child">排序方式</button>
+        <div id="child" hidden>
+          <button id="firstChoice">按标题</button><button id="byDate">按日期</button>
+          <button data-lg-submenu="third" id="nest">更多</button>
+          <div id="third" hidden><button id="lastChoice">按位置</button></div>
+        </div>
+        <button id="other">收藏</button>
+      </div>`;
+    window.originalRows = rootMenu.cloneNode(true);
+    window.picks = [];
+    window.menu = new GlassMenu(launch, rootMenu, {
+      width: 'auto',
+      submenu: 'cascade',
+      slideToSelect: 'trigger',
+      onSelect({ item, trigger }) {
+        picks.push([item.id, trigger.id]);
+      },
+    });
+  });
+  const at = (id) => page.locator('#' + id);
+  const move = async (id) => {
+    const r = await at(id).boundingBox();
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2, { steps: 4 });
+  };
+  const root = page.locator('.lg-menu-layer:popover-open[data-state=open]');
+  const openChild = root.locator('[data-lg-cascade][data-state=open] #child');
+  await move('launch');
+  await page.mouse.down();
+  await root.waitFor();
+  const plate = await at('rootMenu').boundingBox();
+  await move('parent');
+  await openChild.waitFor();
+  assert.equal(await at('parent').getAttribute('aria-expanded'), 'true');
+  await move('byDate');
+  assert.equal(await at('byDate').getAttribute('data-lg-tracked'), '');
+  await page.waitForTimeout(230);
+  assert.ok(
+    Math.abs((await at('firstChoice').boundingBox()).y - (await at('parent').boundingBox()).y) < 1,
+    'A captured drag must not displace one pane relative to the other'
+  );
+  await page.mouse.up();
+  await at('rootMenu').waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => picks), [['byDate', 'launch']]);
+  await at('launch').click();
+  await root.waitFor();
+  await move('parent');
+  await openChild.waitFor();
+  assert.deepEqual(await at('rootMenu').boundingBox(), plate);
+  const opener = await at('parent').boundingBox(),
+    row = await at('firstChoice').boundingBox();
+  assert.ok(Math.abs(opener.y - row.y) < 1 && row.x > opener.x + opener.width);
+  await move('other');
+  await at('child').waitFor({ state: 'hidden' });
+  assert.equal(await at('parent').getAttribute('aria-expanded'), 'false');
+  await page.keyboard.press('Escape');
+  await at('rootMenu').waitFor({ state: 'hidden' });
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => menu.open({ point: { x: 1018, y: 710 }, keyboard: true }));
+  await page.keyboard.press('ArrowRight');
+  await openChild.waitFor();
+  const left = await at('child').boundingBox();
+  assert.ok(left.x + left.width <= (await at('parent').boundingBox()).x + 1);
+  assert.ok(left.y >= 10 && left.y + left.height <= 730);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'firstChoice');
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'lastChoice');
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'nest');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'parent');
+  await page.keyboard.press('ArrowRight');
+  await page.evaluate(() => menu.destroy());
+  assert.equal(await page.locator('.lg-menu-layer').count(), 0);
+  assert.equal(
+    await page.evaluate(() => rootMenu.isEqualNode(originalRows)),
+    true,
+    await page.evaluate(() => originalRows.outerHTML + ' / ' + rootMenu.outerHTML)
+  );
 }

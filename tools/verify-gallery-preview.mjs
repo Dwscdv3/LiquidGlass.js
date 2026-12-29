@@ -39,6 +39,7 @@ async function checkReadOnlyMenu(page) {
   await page.evaluate(mockClipboard);
   const author = page.locator('#sideList [data-author]').first();
   const actions = page.locator('.lg-menu-layer[data-state=open] #glassSideActions');
+  const hint = page.locator('#previewHint');
   const dismiss = async () => {
     await page.keyboard.press('Escape');
     await actions.waitFor({ state: 'hidden' });
@@ -62,10 +63,25 @@ async function checkReadOnlyMenu(page) {
   const tag = page.locator('#sideList [data-tag] .name').first();
   await tag.click({ button: 'right' });
   await actions.getByRole('menuitem', { name: '添加到组' }).click();
-  await actions.locator('[data-lg-back]').waitFor();
-  await actions.getByRole('menuitem', { name: '新建标签组' }).click();
-  assert.equal(await page.locator('#tgModal').isVisible(), false);
+  // Scope to the picker. A cascade keeps the parent's similarly named
+  // command visible, while an inline subpage replaces its parent rows.
+  const groups = page.locator('#glassSideGroups');
+  const create = groups.getByRole('menuitem', { name: '新建标签组' });
+  await groups.waitFor();
+  if ((await groups.getAttribute('role')) === 'menu')
+    assert.ok(await actions.locator('[data-lg-submenu][aria-expanded=true]').isVisible());
+  else await groups.locator('[data-lg-back]').waitFor();
+  for (const keyboard of [false, true]) {
+    await hint.evaluate((el) => (el.textContent = ''));
+    if (keyboard) await create.press('Enter');
+    else await create.click();
+    assert.match(await hint.textContent(), /不执行账号、复制或下载操作/);
+    assert.equal(await page.locator('#tgModal').isVisible(), false);
+    assert.ok(await groups.isVisible());
+  }
   await page.keyboard.press('Escape');
+  await groups.waitFor({ state: 'hidden' });
+  assert.ok(await actions.isVisible());
   await dismiss();
   await page.locator('#sideTabs [data-panel=authors]').click();
   const card = page.locator('.card[data-pid]').first();
@@ -73,7 +89,6 @@ async function checkReadOnlyMenu(page) {
   await card.locator('.frame').click({ button: 'right' });
   await menu.waitFor();
   await menu.getByText('复制 PID', { exact: true }).click();
-  const hint = page.locator('#previewHint');
   const mouse = await hint.textContent();
   await page.keyboard.press('Escape');
   await page.waitForSelector('.lg-menu-layer:popover-open', { state: 'hidden' });

@@ -1694,6 +1694,22 @@ button.lg-clear.lg-clear-field {
   user-select: none;
   -webkit-touch-callout: none;
 }
+/* Intrinsic width includes one trailing column, whether the current
+   command uses it for an arrow, a check mark, or just breathing room. */
+.lg-menu-layer
+  .lg-menu[data-lg-auto-width]
+  :is(button, a, [role^='menuitem']):not([data-lg-submenu], [aria-checked='true'])::after {
+  content: '';
+  flex: none;
+  width: calc(8px * var(--lg-scale, var(--lg-base-scale)));
+}
+.lg-menu-layer .lg-menu [data-lg-submenu][aria-expanded='true'] {
+  background: var(--lg-fill);
+}
+.lg-menu-layer[data-lg-cascade] {
+  pointer-events: none;
+  overflow: visible;
+}
 .lg-menu-layer .lg-menu [data-lg-subpage] {
   display: flex;
   flex-direction: column;
@@ -1702,6 +1718,7 @@ button.lg-clear.lg-clear-field {
 }
 .lg-menu-layer .lg-menu [data-lg-submenu]::after,
 .lg-menu-layer .lg-menu [data-lg-back]::before {
+  box-sizing: border-box;
   content: '';
   flex: none;
   width: calc(8px * var(--lg-scale, var(--lg-base-scale)));

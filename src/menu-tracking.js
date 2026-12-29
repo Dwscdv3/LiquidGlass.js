@@ -7,9 +7,9 @@ import { menuContact } from './menu-contact.js';
 export function trackMenu(menu, selector) {
   const { host, panel, options } = menu;
   const context = options.activation === 'context';
-  const delay = options.holdDelay ?? (context ? 510 : 185);
+  const buttonOnly = options.slideToSelect === 'trigger';
   let contact, swallow, highlight;
-  const feedback = (menu.contact = menuContact(menu));
+  let feedback = (menu.contact = menuContact(menu));
   if (!context) menu.attr(host, 'data-lg-menu-track', '');
   function mark(row) {
     if (row !== highlight) {
@@ -17,7 +17,17 @@ export function trackMenu(menu, selector) {
       if (row) row.dataset.lgTracked = '';
       highlight = row;
     }
-    if (contact) feedback.update(row, contact.x, contact.y, false, contact.origin);
+    if (!contact) return;
+    const next = (contact.over || menu).contact;
+    if (feedback !== next) {
+      feedback.clear();
+      feedback = next;
+    }
+    // Crossing a seam moves the selection, not the two lenses. Applying
+    // the trigger's pull again to the child would offset its first row.
+    const paired =
+      options.submenu === 'cascade' && (menu.levels.stack.length || menu.levels.bound.has(row));
+    feedback.update(row, contact.x, contact.y, false, paired ? null : contact.origin, contact.slide);
   }
   function clear(immediate = false) {
     if (!contact) {
@@ -26,11 +36,13 @@ export function trackMenu(menu, selector) {
     }
     const current = contact;
     contact = null;
+    menu.levels.cancel?.();
     current.tracking.abort();
     clearTimeout(current.timer);
     cancelAnimationFrame(current.raf);
     mark(null);
     feedback.clear(immediate);
+    feedback = menu.contact;
     // An early move cancels only the pending menu. Releasing the
     // browser's implicit touch capture here would also stop the button's pull.
     if (current.capture?.hasPointerCapture(current.id))
@@ -41,7 +53,8 @@ export function trackMenu(menu, selector) {
     const owner = panel.getRootNode();
     const hit = owner.elementFromPoint?.(x, y) ?? document.elementFromPoint(x, y);
     const row = hit?.closest(selector);
-    return row && panel.contains(row) && !disabled(row) ? row : null;
+    contact.over = menu.levels.owner(hit);
+    return row && contact.over?.panel.contains(row) && !disabled(row) ? row : null;
   }
   function pick() {
     if (!contact || !menu.opened || (!contact.direct && !contact.moved)) return;
@@ -54,17 +67,19 @@ export function trackMenu(menu, selector) {
       return;
     }
     const row = underFinger();
+    menu.levels.hover?.(row, contact.over);
     mark(row);
     // The browser owns vertical scrolling on a live touch. A pan sends
     // pointercancel, while a lateral pull can still deform the menu.
     if (contact.nativeScroll) return;
-    const rect = panel.getBoundingClientRect();
+    const port = contact.over?.panel || panel;
+    const rect = port.getBoundingClientRect();
     const { x, y } = contact;
     const dy = y < rect.top + 25 ? -1 : y > rect.bottom - 25 ? 1 : 0;
-    const previous = panel.scrollTop;
+    const previous = port.scrollTop;
     if (dy && x > rect.left && x < rect.right && y > rect.top - 28 && y < rect.bottom + 28)
-      panel.scrollTop += dy * 6;
-    if (previous !== panel.scrollTop || menu.layer.dataset.state === 'opening')
+      port.scrollTop += dy * 6;
+    if (previous !== port.scrollTop || menu.layer.dataset.state === 'opening')
       contact.raf = requestAnimationFrame(pick);
   }
   function reveal() {
@@ -73,7 +88,9 @@ export function trackMenu(menu, selector) {
       return;
     }
     const { id, startX: x, startY: y } = contact;
-    menu.open(context ? { source: contact.source, point: { x, y } } : { contact: true });
+    menu.open(
+      context ? { source: contact.source, point: contact.button ? null : { x, y } } : { contact: true }
+    );
     if (!menu.opened || !contact) {
       clear();
       return;
@@ -106,7 +123,7 @@ export function trackMenu(menu, selector) {
   function disengage() {
     // The first excursion wins. A long drag, or returning to the source
     // before releasing a captured touch, must never turn into a tap.
-    if (!context) swallow = contact.id;
+    if (!context || contact.button) swallow = contact.id;
     clear();
   }
   function move(e) {
@@ -117,7 +134,7 @@ export function trackMenu(menu, selector) {
       // Keep receiving releases even beyond an embedded document. Leave a
       // normal tap on its original target so links keep native activation.
       if (contact.direct && contact.moved && !contact.capture && e.pointerType === 'mouse') {
-        const frame = menu.surface.frame;
+        const frame = contact.over?.surface.frame || menu.surface.frame;
         try {
           frame.setPointerCapture(contact.id);
           contact.capture = frame;
@@ -155,17 +172,20 @@ export function trackMenu(menu, selector) {
   menu.on(host, 'pointerdown', (e) => {
     if (!e.isPrimary || e.button !== 0 || contact) return;
     swallow = undefined;
-    if (menu.opened || disabled(host) || e.defaultPrevented || (context && e.pointerType !== 'touch'))
-      return;
+    if (menu.opened || disabled(host) || e.defaultPrevented) return;
     if (e.target.closest('input,textarea,select,[contenteditable=true]')) return;
     const source = menu.contextSource(e.target);
     if (!source || disabled(source)) return;
+    const button = !context || !!(options.holdTarget && source.matches(options.holdTarget));
+    if (!button && e.pointerType !== 'touch') return;
+    const delay = options.holdDelay ?? (button ? 185 : 510);
     const tracking = new AbortController();
     contact = {
       source,
+      button,
       // Re-evaluate on every press. Never promote an existing long press
       // to a selection gesture after the user has already moved.
-      slide: options.slideToSelect !== false,
+      slide: options.slideToSelect !== false && (!buttonOnly || button),
       id: e.pointerId,
       x: e.clientX,
       y: e.clientY,
@@ -193,7 +213,7 @@ export function trackMenu(menu, selector) {
   }
   // The glass also covers the content insets, row dividers and corners.
   // These can start a pull without becoming commands themselves.
-  menu.on(menu.surface.frame, 'pointerdown', (e) => {
+  menu.on(menu.layer, 'pointerdown', (e) => {
     if (
       !e.isPrimary ||
       e.button !== 0 ||
@@ -208,14 +228,16 @@ export function trackMenu(menu, selector) {
       return;
     if (e.target.closest('input,textarea,select,[contenteditable=true]')) return;
     const row = e.target.closest(selector);
-    if (row && !panel.contains(row)) return;
+    const over = menu.levels.owner(e.target) || (menu.surface.frame.contains(e.target) && menu);
+    if (!over || (row && !over.panel.contains(row))) return;
     const tracking = new AbortController();
     contact = {
       direct: true,
-      nativeScroll: e.pointerType === 'touch' && panel.scrollHeight > panel.clientHeight + 1,
+      over,
+      nativeScroll: e.pointerType === 'touch' && over.panel.scrollHeight > over.panel.clientHeight + 1,
       row,
       open: true,
-      slide: options.slideToSelect !== false && !(row && disabled(row)),
+      slide: options.slideToSelect !== false && !buttonOnly && !(row && disabled(row)),
       id: e.pointerId,
       tracking,
       x: e.clientX,
