@@ -376,10 +376,12 @@ export class LiquidGlass {
         : this.neutralRim
           ? 'inset 0 -1px 2px #1214311a,inset 0 0 1px 1px #1214310e'
           : 'inset 0 1px 2px #fff5,inset 0 -1px 3px #12143126,inset 0 0 10px #ffffff30,inset 0 0 1px 1px #1214311a';
-    // A tight second shadow beside the dark rim reads as a bevel, especially
-    // between adjacent header buttons. Keep the broad cast tied to the lens.
-    if (dark && !busy && this.host.matches('.lg-sheet-header .lg-button[data-lg-icon]')) {
-      this.root.style.boxShadow = '0 8px 40px -4px ' + cast('rgb(0 0 0/.28)');
+    if (dark && !busy) {
+      // The short contact shadow reads as a bevel between adjacent header icons.
+      const contact = this.host.matches('.lg-sheet-header .lg-button[data-lg-icon]')
+        ? ''
+        : ',0 2px 5px ' + cast('#0002');
+      this.root.style.boxShadow = '0 9px 28px -7px ' + cast('#0008') + contact;
       return;
     }
     this.root.style.boxShadow = soft
@@ -389,9 +391,7 @@ export class LiquidGlass {
         ? dark
           ? `0 9px 26px -5px ${cast('#000a')},0 2px 6px ${cast('#0004')}`
           : `0 9px 28px -6px ${cast('#11193868')},0 2px 7px ${cast('#0c14312b')}`
-        : dark
-          ? `0 9px 28px -7px ${cast('#0008')},0 2px 5px ${cast('#0002')}`
-          : `0 9px 28px -7px ${cast('#0c0e2f47')},0 2px 5px ${cast('#0c0e2f14')}`;
+        : `0 9px 28px -7px ${cast('#0c0e2f47')},0 2px 5px ${cast('#0c0e2f14')}`;
   }
 
   sampleDensity(w, h) {

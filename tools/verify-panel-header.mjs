@@ -177,7 +177,7 @@ try {
       assert.equal(new Set(fields.shadows).size, 1);
       const [shadow] = fields.shadows;
       assert.doesNotMatch(shadow, /px, /);
-      assert.match(shadow, gradient ? /0px 8px 40px -4px$/ : /0px 6px 21px/);
+      assert.match(shadow, gradient ? /0px 9px 28px -7px$/ : /0px 6px 21px/);
       if (form) await checkPrimary(header.locator('[data-primary]'));
       assert.ok(fields.ink && fields.single, JSON.stringify(fields));
       if (form) {
