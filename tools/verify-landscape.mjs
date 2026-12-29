@@ -165,31 +165,59 @@ try {
     await p.setViewportSize({ width: 812, height: 375 });
     await p.click('#openDialog');
     await p.waitForFunction(() => promptBox.matches(':modal') && box.animation);
-    const states = await p.evaluate(() => {
-      const data = [];
-      const sample = (ms) => {
-        for (const a of [box.animation, box.veil]) {
-          a.pause();
-          a.currentTime = ms;
-        }
-        const { scale, opacity } = getComputedStyle(promptBox);
-        data.push([+scale, +opacity, +getComputedStyle(promptBox, '::backdrop').opacity]);
-      };
-      sample(67);
-      box.close('first');
-      sample(0);
-      sample(100);
-      box.show(openDialog);
-      sample(0);
-      sample(350);
-      box.close('second');
-      sample(83);
-      box.show(openDialog);
-      sample(0);
-      box.animation.finish();
-      box.veil.finish();
-      return data;
+    const motion = await p.evaluate(async () => {
+      const { GlassDialog } = await import('/src/liquid-glass.js');
+      function measure(dialog) {
+        const { host } = dialog;
+        const data = [];
+        const color = getComputedStyle(host, '::backdrop').backgroundColor;
+        const sample = (ms) => {
+          for (const a of [dialog.animation, dialog.veil]) {
+            if (!a || a.effect.getTiming().duration !== 350)
+              throw Error('Missing standard dialog motion on ' + host.dataset.kind);
+            a.pause();
+            a.currentTime = ms;
+          }
+          const { scale, opacity } = getComputedStyle(host);
+          const backdrop = getComputedStyle(host, '::backdrop');
+          if (backdrop.backgroundColor !== color || backdrop.transitionDuration !== '0s')
+            throw Error('Backdrop fading twice on ' + host.dataset.kind);
+          data.push([parseFloat(scale) || 1, +opacity, +backdrop.opacity]);
+        };
+        sample(67);
+        dialog.close('first');
+        sample(0);
+        sample(100);
+        dialog.show(openDialog);
+        sample(0);
+        sample(350);
+        dialog.close('second');
+        sample(83);
+        dialog.show(openDialog);
+        sample(0);
+        dialog.animation.finish();
+        dialog.veil.finish();
+        return { data, color };
+      }
+      const alert = measure(box);
+      const panels = [false, true].map((header) => {
+        const host = document.createElement('dialog');
+        if (header) host.innerHTML = '<header class="lg-sheet-header"><h2>标题</h2></header>';
+        document.body.append(host);
+        const panel = new GlassDialog(host, { kind: 'panel' });
+        panel.show(openDialog);
+        const result = measure(panel);
+        panel.destroy();
+        host.remove();
+        return result;
+      });
+      return { alert, panels };
     });
+    const states = motion.alert.data;
+    for (const panel of motion.panels) {
+      assert.deepEqual(panel.data, states);
+      assert.notEqual(panel.color, motion.alert.color);
+    }
     for (const row of states) assert(Math.abs(row[1] - row[2]) < 0.01, JSON.stringify(states));
     for (const i of [0, 2, 5]) assert(states[i].every((a, k) => Math.abs(a - states[i + 1][k]) < 0.005));
     assert(Math.abs(states[0][0] - 1.099) < 0.003);

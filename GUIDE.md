@@ -214,6 +214,7 @@ feed.edge.setGradient({ blur: 8, dim: 0.3 });
 - 要使用[编辑相册示例](demo/examples.js)的固定标题栏，把 `.lg-sheet-header` 放在 `<dialog>` 或其直接子元素 `<form>` 中。底部面板和居中面板都支持这种结构。正文独立滚动，最外侧按钮与上部圆角同心。表单保持静态定位，让标题栏相对于对话框定位。
 - 标题栏中间放 `h2`。两侧各放一枚 `data-lg="button" data-lg-icon` 按钮，或用 `.lg-sheet-actions` 包裹一到两枚按钮。用 `hidden` 切换单个按钮时，标题仍以面板中线为准。两侧可以混用这两种结构。
 - 居中编辑用 `<dialog data-lg="panel" data-lg-edge="gradient">`，也可以用 `new GlassDialog(dialog, { kind: 'panel', edge: 'gradient' })` 并分别挂载 `GlassButton`。面板按正文高度居中，宽度可由应用指定。挂载期间表单会置于 `.lg-sheet-scroll` 内，卸载时恢复。见[布局和焦点回归](tools/verify-panel-header.mjs)。
+- 普通居中面板与提示对话框共用 350 毫秒进出曲线。首次出现时从 1.2 倍回到原尺寸，关闭时原地淡出，遮罩与正文同步。设置 `transition: 'zoom'` 且来源可用时继续从来源展开。系统开启减少动态效果时直接显示和关闭。
 - 在 Shadow Root 中也要加载组件 CSS，并对该根单独调用 `enhance(shadowRoot)`。直接调用构造器时自行保留实例并调用 `destroy()`。`ui.unmount(subtree)` 只解绑对应子树，`ui.destroy()` 断开整个控制器的观察与事件。
 - `setTheme(element, 'light' | 'dark' | 'auto')` 设置所属子树。独立镜片默认 `theme: 'inherit'`，按最近的 `data-lg-theme` 及系统偏好解析。弹层延续触发器的主题。库不持久化设置。示例站会保存用户选择的主题。
 - 玻璃与滚动边缘默认沿用功能区的主题。滚动时，同一栏内的按钮保持统一的深浅配色。局部背景采样只保留给显式开启 `adaptive: true` 的实验。

@@ -1121,7 +1121,7 @@ button.lg-clear.lg-clear-field {
 .lg-overlay::backdrop {
   background: #04050e52;
 }
-.lg-overlay[data-state='closing']:not([data-kind='alert'], [data-kind='confirmation'])::backdrop {
+.lg-overlay[data-state='closing']:not([data-lg-veil])::backdrop {
   background: #0000;
   transition: background 0.21s;
 }

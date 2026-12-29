@@ -3,7 +3,7 @@ import { headerEdge } from './edge.js';
 import { Enhancement, emit, reduceMotion, activeIn } from './dom.js';
 import { watchTheme } from './theme.js';
 import { PanelOptics, SheetGesture, sheetScroll } from './panel.js';
-import { animateAlert, interruptDialog } from './dialog-motion.js';
+import { animateCenteredDialog, interruptDialog } from './dialog-motion.js';
 
 const openDialogs = new Set();
 const belowScreen = (dialog) =>
@@ -159,14 +159,12 @@ export class GlassDialog extends Enhancement {
     d.dataset.state = 'open';
     if (this.kind !== 'sheet') this.sheet?.reset();
     this.optics.refresh();
-    const sheet = !!this.grip;
     if (!this.motion.matches) {
       if (this.transition === 'zoom' && source?.isConnected && this.zoom(true)) {
         emit(d, 'glassopen', { source });
         return;
       }
-      if (this.alert) animateAlert(this, true, pose);
-      else if (sheet) {
+      if (this.sheet) {
         // Travel about 85% in the first quarter, then ease into the
         // detent. Reversals continue from the current translation.
         this.animation = this.clock.animate(
@@ -174,16 +172,7 @@ export class GlassDialog extends Enhancement {
           [{ translate: pose?.translate ?? belowScreen(d) }, { translate: '0 0' }],
           { duration: 800, easing: 'cubic-bezier(.14,.92,.18,1)' }
         );
-      } else
-        this.animation = this.clock.animate(
-          d,
-          [
-            { scale: 1.095, opacity: 0, filter: 'blur(6px)' },
-            { scale: 0.99, opacity: 1, filter: 'blur(0)', offset: 0.76 },
-            { scale: 1 },
-          ],
-          { duration: 210, easing: 'cubic-bezier(.22,.75,.18,1)' }
-        );
+      } else animateCenteredDialog(this, true, pose);
     }
     emit(d, 'glassopen', { source });
   }
@@ -245,18 +234,13 @@ export class GlassDialog extends Enhancement {
       this.animation.onfinish = finish;
       return;
     }
-    if (this.alert) animateAlert(this, false, pose);
-    else
+    if (this.sheet) {
       this.animation = this.clock.animate(
         d,
-        this.grip
-          ? [{ translate: pose?.translate ?? from }, { translate: belowScreen(d) }]
-          : [
-              { scale: 1, opacity: 1 },
-              { scale: 0.91, opacity: 0 },
-            ],
-        { duration: this.grip ? 230 : 145, easing: 'cubic-bezier(.42,0,.9,.45)', fill: 'forwards' }
+        [{ translate: pose?.translate ?? from }, { translate: belowScreen(d) }],
+        { duration: 230, easing: 'cubic-bezier(.42,0,.9,.45)', fill: 'forwards' }
       );
+    } else animateCenteredDialog(this, false, pose);
     this.animation.onfinish = finish;
   }
   done() {

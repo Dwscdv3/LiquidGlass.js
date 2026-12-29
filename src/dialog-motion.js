@@ -1,5 +1,6 @@
 // Measured on the two landscape alerts at 10.685 s and 13.008 s.
-// The veil and text dissolve together. Only a newly presented alert zooms.
+// Centered panels share the alert timing, not its material. The veil
+// and contents dissolve together. Only a fresh presentation zooms.
 // A close interrupted by show() returns from its current pose.
 export const alertDuration = 350;
 const fade = [
@@ -36,24 +37,29 @@ export function interruptDialog(owner) {
   if (previous) {
     if (owner.host.open && previous.playState !== 'idle') {
       const style = getComputedStyle(owner.host);
-      if (owner.alert) pose = { opacity: Number(style.opacity), scale: parseFloat(style.scale) || 1 };
-      else if (owner.sheet) pose = { translate: style.translate };
+      if (owner.sheet) pose = { translate: style.translate };
+      else pose = { opacity: Number(style.opacity), scale: parseFloat(style.scale) || 1 };
     }
     previous.onfinish = null;
     previous.cancel();
     owner.animation = null;
   }
-  owner.veil?.cancel();
-  owner.veil = null;
+  if (owner.veil) {
+    owner.veil.cancel();
+    owner.veil = null;
+    owner.host.removeAttribute('data-lg-veil');
+  }
   return pose;
 }
 
-export function animateAlert(owner, open, pose) {
+export function animateCenteredDialog(owner, open, pose) {
   const frames = alertFrames(open, pose);
   const timing = { duration: alertDuration, fill: open ? 'none' : 'forwards' };
   if (owner.modal) {
     // Animate the actual top-layer backdrop. Applying a filter or opacity
     // to a containing block would alter which pixels the lens can sample.
+    // Only sheets and source zooms use the CSS backdrop fade on dismissal.
+    owner.host.setAttribute('data-lg-veil', '');
     owner.veil = owner.clock.animate(
       owner.host,
       frames.map(({ opacity, offset }) => ({ opacity, offset })),
