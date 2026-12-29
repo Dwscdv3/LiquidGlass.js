@@ -72,17 +72,10 @@ class Branch extends Enhancement {
     // slightly about the first row. The parent does not morph or move.
     if (!this.surface.reduced.matches) {
       this.layer.dataset.state = 'opening';
-      this.animation = this.clock.animate(
-        this.layer,
-        [
-          { scale: 0.9, opacity: 0 },
-          { scale: 1, opacity: 1 },
-        ],
-        { duration: 240 / this.surface.speed, easing: 'cubic-bezier(.18,.8,.26,1)' }
-      );
-      this.animation.onfinish = () => {
+      this.transition(true, () => {
+        this.effects = null;
         this.layer.dataset.state = 'open';
-      };
+      });
     }
   }
   rows() {
@@ -109,25 +102,50 @@ class Branch extends Enhancement {
     surface.play(true, true);
     this.scrollLayout();
   }
+  // Fading a shared ancestor cuts off Chromium's backdrop samples, even
+  // on the last frame of the fade. Scale the assembly, but dissolve each
+  // painted surface separately. Snapshot an interrupted opening before
+  // cancelling its effects so an early return starts from the same pose.
+  transition(open, done) {
+    const { surface, layer } = this;
+    const tracks = [
+      [layer, 'scale', open ? 0.9 : 0.94],
+      [surface.back.pane, 'opacity', 0],
+      [surface.frost, 'opacity', 0],
+      [surface.shine, 'opacity', 0],
+      [surface.viewport, 'opacity', 0],
+      [surface.frame, 'boxShadow', 'none'],
+      [surface.base, 'boxShadow', 'none'],
+    ];
+    const frames = tracks.map(([target, key, value]) => {
+      const off = { [key]: value };
+      if (open) return [off, {}];
+      return [this.effects ? { [key]: getComputedStyle(target)[key] } : {}, off];
+    });
+    this.cancelTransition();
+    const timing = {
+      duration: (open ? 240 : 105) / surface.speed,
+      easing: open ? 'cubic-bezier(.18,.8,.26,1)' : 'ease-out',
+      fill: open ? 'none' : 'forwards',
+    };
+    this.effects = tracks.map(([target], i) => this.clock.animate(target, frames[i], timing));
+    this.effects[0].onfinish = done;
+  }
+  cancelTransition() {
+    if (!this.effects) return;
+    this.effects[0].onfinish = null;
+    for (const effect of this.effects) effect.cancel();
+    this.effects = null;
+  }
   fade(done) {
     this.layer.dataset.state = 'closing';
     this.layer.inert = true;
-    const { opacity, scale } = getComputedStyle(this.layer);
-    this.animation?.cancel();
-    this.animation = this.clock.animate(
-      this.layer,
-      [
-        { scale: scale === 'none' ? 1 : scale, opacity },
-        { scale: 0.94, opacity: 0 },
-      ],
-      { duration: 105 / this.surface.speed, easing: 'ease-out', fill: 'forwards' }
-    );
-    this.animation.onfinish = done;
+    this.transition(false, done);
   }
   destroy() {
     if (this.dead) return;
     this.visible = false;
-    this.animation?.cancel();
+    this.cancelTransition();
     this.resize.disconnect();
     this.panel.hidden = true;
     this.marker.replaceWith(this.panel);

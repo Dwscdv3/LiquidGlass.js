@@ -1,6 +1,7 @@
 import { serve } from './serve.mjs';
 import { browsers } from './browsers.mjs';
 import assert from 'node:assert/strict';
+import { PNG } from 'pngjs';
 import { mkdir } from 'node:fs/promises';
 const { server, url } = await serve();
 await mkdir('.test-output', { recursive: true });
@@ -222,6 +223,7 @@ try {
       );
       assert.equal(await p.locator('[data-lg-menu-track],[data-lg-tracked],.lg-menu-layer').count(), 0);
       await checkCascade(p);
+      await checkCascadeFade(p);
       assert.deepEqual(errors, []);
       console.log(
         key,
@@ -336,4 +338,69 @@ async function checkCascade(page) {
     true,
     await page.evaluate(() => originalRows.outerHTML + ' / ' + rootMenu.outerHTML)
   );
+}
+
+// A nearly finished transition should already sample the same background
+// as the resting glass. Measure the empty area to the right of the labels.
+async function checkCascadeFade(page) {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.mouse.move(1, 1);
+  const begin = (open) =>
+    page.evaluate((opening) => {
+      if (opening) menu.levels.forward(document.getElementById('parent'), false);
+      else menu.levels.back();
+      const layer = document.querySelector('[data-lg-cascade]');
+      window.fade = layer.getAnimations({ subtree: true });
+      for (const animation of fade) animation.pause();
+      return fade.length;
+    }, open);
+  const sample = async (fraction) => {
+    const clip = await page.evaluate((t) => {
+      for (const animation of fade) animation.currentTime = animation.effect.getTiming().duration * t;
+      const box = document.getElementById('child').getBoundingClientRect();
+      return {
+        x: Math.round(box.left + box.width * 0.65),
+        y: Math.round(box.top + box.height / 2),
+        width: 12,
+        height: 12,
+      };
+    }, fraction);
+    const { data } = PNG.sync.read(await page.screenshot({ clip }));
+    let total = 0;
+    for (let i = 0; i < data.length; i += 4) total += data[i] + data[i + 1] + data[i + 2];
+    return Math.round((total * 4) / (data.length * 3));
+  };
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate(async (theme) => {
+      const { GlassMenu } = await import('/src/liquid-glass.js');
+      document.body.style.background = theme === 'dark' ? '#eee' : '#161616';
+      document.getElementById('child').style.minWidth = '260px';
+      window.menu = new GlassMenu(launch, rootMenu, { width: 'auto', submenu: 'cascade', theme });
+      menu.open();
+      menu.surface.play(true, true);
+    }, theme);
+    assert.ok(await begin(true));
+    const start = await sample(0);
+    const mid = await sample(0.25);
+    const last = await sample(0.995);
+    await page.evaluate(() => fade.forEach((a) => a.finish()));
+    await page.waitForSelector('[data-lg-cascade][data-state=open]');
+    const rest = await sample(1);
+    assert.ok(await begin(false));
+    const closing = await sample(0);
+    const result = JSON.stringify({ theme, start, mid, last, rest, closing });
+    assert.ok(Math.abs(start - rest) > 90, result);
+    const progress = (mid - start) / (rest - start);
+    assert.ok(progress > 0.3 && progress < 0.95, result);
+    assert.ok(Math.abs(last - rest) <= 3 && Math.abs(closing - rest) <= 3, result);
+    // Reopening cancels the outgoing surface. Reverse this second
+    // opening before it settles and check continuity at the turn.
+    assert.ok(await begin(true));
+    const before = await sample(0.25);
+    assert.ok(await begin(false));
+    const after = await sample(0);
+    assert.ok(Math.abs(after - before) <= 3, JSON.stringify({ theme, before, after }));
+    console.log('cascade fade', result, 'reverse', before, after);
+    await page.evaluate(() => menu.destroy());
+  }
 }
