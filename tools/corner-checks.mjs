@@ -150,8 +150,8 @@ export async function checkHeaderGradient(panel) {
         'Sharp text bleeding through the blurred header'
       );
     }
-    // A real warp changes the location of stripes near both button rims,
-    // even through the primary button's blue tint. Keep blur and tint on.
+    // The stripes should move at the glass rim on both buttons. The solid
+    // Done face masks the interior, so leave the antialiased edge in this check.
     await port
       .locator('[data-test-pattern]')
       .evaluate(

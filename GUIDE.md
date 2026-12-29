@@ -177,6 +177,8 @@ const menu = new GlassMenu(more, panel, {
 <button type="submit" data-lg="button" data-lg-icon="done" aria-label="完成" data-primary></button>
 ```
 
+同时使用 `data-lg-icon="done"` 和 `data-primary` 的完成按钮采用不透明主色，保留玻璃边缘反光和按压反馈。调节 `--lg-tint` 时底色保持不变，禁用时用较淡的实色表示。仅设置 `data-primary` 的文字按钮仍随玻璃通透度变化。
+
 ### 滚动到顶栏下方的内容
 
 [顶栏渐变示例](dist/LiquidGlass-components.html?component=scroll-edges#components)可以单独调节模糊和变暗。把 `data-lg="scroll"` 放在实际滚动的元素上，用 `data-lg-edge="gradient"` 开启色廊同款渐变。容器需要有受限高度。直接子元素中的第一个 `header` 在原本为静态定位时会自动吸顶。

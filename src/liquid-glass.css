@@ -1438,11 +1438,21 @@ button.lg-clear.lg-clear-field {
 }
 .lg-button[data-primary] {
   color: white;
+  --lg-primary-fill: color-mix(in srgb, var(--lg-solid, #0068df) 91%, transparent);
+}
+/* Done has a solid face. Neither the glass undercoat nor the density fade
+   should wash it out. Dim a disabled face by mixing colors, not opacity. */
+.lg-button[data-primary][data-lg-icon='done'] {
+  --lg-control-fill: transparent;
+  --lg-clear: 0;
+  --lg-primary-fill: var(--lg-solid, #0068df);
+}
+.lg-button[data-primary][data-lg-icon='done']:disabled {
+  opacity: 1;
+  --lg-primary-fill: color-mix(in srgb, var(--lg-solid, #0068df) 50%, light-dark(#fafafc, #25262d));
 }
 .lg-button[data-primary] > [data-liquid-glass] > [data-glass-tint] {
-  background:
-    linear-gradient(125deg, #ffffff12, #ffffff00),
-    color-mix(in srgb, var(--lg-solid, #0068df) 91%, transparent) !important;
+  background: linear-gradient(125deg, #ffffff12, #ffffff00), var(--lg-primary-fill) !important;
 }
 .lg-ui .lg-well {
   width: calc(38px * var(--lg-scale, var(--lg-base-scale)));

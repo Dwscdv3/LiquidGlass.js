@@ -11,7 +11,7 @@ async function checkPrimary(button) {
   });
   try {
     const { data, width, height } = PNG.sync.read(await button.screenshot({ caret: 'initial' }));
-    const band = (lo, hi) => {
+    const band = (lo, hi, pixels = data) => {
       const sums = [0, 0, 0];
       let count = 0;
       for (let y = 0; y < height; y++) {
@@ -19,7 +19,7 @@ async function checkPrimary(button) {
           const r = Math.hypot((2 * x + 1) / width - 1, (2 * y + 1) / height - 1);
           if (r < lo || r > hi) continue;
           count++;
-          for (let c = 0; c < 3; c++) sums[c] += data[(y * width + x) * 4 + c];
+          for (let c = 0; c < 3; c++) sums[c] += pixels[(y * width + x) * 4 + c];
         }
       }
       return sums.map((sum) => Math.round(sum / count));
@@ -32,6 +32,51 @@ async function checkPrimary(button) {
       inside.every((v, i) => Math.abs(v - outside[i]) < 10),
       result
     );
+
+    // Vary the control density and the surface directly behind the button.
+    // Sample the face, excluding the antialiased rim, with the glyph still hidden.
+    const sample = async (level, disabled) => {
+      const style = await button.evaluate(
+        (el, [level, disabled]) => {
+          const bar = el.closest('.lg-sheet-header');
+          bar.setAttribute('data-lg-tint', '');
+          bar.style.setProperty('--lg-tint', level);
+          bar.style.background = level ? 'white' : 'black';
+          el.disabled = disabled;
+          const ordinary = bar.querySelector('button:not([data-primary]) [data-glass-tint]');
+          const face = getComputedStyle(el.querySelector('[data-glass-tint]'));
+          const ctx = document.createElement('canvas').getContext('2d');
+          ctx.fillStyle = face.backgroundColor;
+          ctx.fillRect(0, 0, 1, 1);
+          return {
+            ordinary: getComputedStyle(ordinary).opacity,
+            alpha: ctx.getImageData(0, 0, 1, 1).data[3] * face.opacity * getComputedStyle(el).opacity,
+          };
+        },
+        [level, disabled]
+      );
+      const image = PNG.sync.read(await button.screenshot({ caret: 'initial' }));
+      assert.equal(style.alpha, 255, 'Done fill and both opacity values must be fully opaque');
+      // The GPU may dither individual pixels by one step. Compare the whole face.
+      return { ordinary: style.ordinary, rgb: band(0, 0.87, image.data) };
+    };
+    try {
+      for (const disabled of [false, true]) {
+        const clear = await sample(0, disabled);
+        const dense = await sample(1, disabled);
+        assert.notEqual(clear.ordinary, dense.ordinary);
+        assert.deepEqual(clear.rgb, dense.rgb, 'Done fill must stay opaque at both density limits');
+        assert.ok(clear.rgb[2] > clear.rgb[0] + 50);
+      }
+    } finally {
+      await button.evaluate((el) => {
+        const bar = el.closest('.lg-sheet-header');
+        bar.removeAttribute('data-lg-tint');
+        bar.style.removeProperty('--lg-tint');
+        bar.style.removeProperty('background');
+        el.disabled = false;
+      });
+    }
   } finally {
     await hide.evaluate((el) => el.remove());
   }
