@@ -1444,13 +1444,6 @@ button.lg-clear.lg-clear-field {
     linear-gradient(125deg, #ffffff12, #ffffff00),
     color-mix(in srgb, var(--lg-solid, #0068df) 91%, transparent) !important;
 }
-/* Keep the centre behind the glyph saturated. Transmit more of the
-   refracted backdrop around the curved edge of primary icon buttons. */
-@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
-  .lg-button[data-primary][data-lg-icon] > [data-liquid-glass] > [data-glass-tint] {
-    mask-image: radial-gradient(closest-side, black 60%, #0009);
-  }
-}
 .lg-ui .lg-well {
   width: calc(38px * var(--lg-scale, var(--lg-base-scale)));
   height: calc(38px * var(--lg-scale, var(--lg-base-scale)));

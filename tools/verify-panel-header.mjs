@@ -1,6 +1,41 @@
 import assert from 'node:assert/strict';
+import { PNG } from 'pngjs';
 import { browsers } from './browsers.mjs';
 import { serve } from './serve.mjs';
+
+// Average concentric bands without the glyph or the one-pixel specular rim.
+// Directional highlights should cancel out, a radial wash will not.
+async function checkPrimary(button) {
+  const hide = await button.page().addStyleTag({
+    content: '.lg-sheet-header [data-primary] svg {visibility:hidden}',
+  });
+  try {
+    const { data, width, height } = PNG.sync.read(await button.screenshot({ caret: 'initial' }));
+    const band = (lo, hi) => {
+      const sums = [0, 0, 0];
+      let count = 0;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const r = Math.hypot((2 * x + 1) / width - 1, (2 * y + 1) / height - 1);
+          if (r < lo || r > hi) continue;
+          count++;
+          for (let c = 0; c < 3; c++) sums[c] += data[(y * width + x) * 4 + c];
+        }
+      }
+      return sums.map((sum) => Math.round(sum / count));
+    };
+    const inside = band(0.1, 0.5);
+    const outside = band(0.78, 0.87);
+    const result = JSON.stringify({ inside, outside });
+    assert.ok(inside[2] - inside[0] > 90, result);
+    assert.ok(
+      inside.every((v, i) => Math.abs(v - outside[i]) < 10),
+      result
+    );
+  } finally {
+    await hide.evaluate((el) => el.remove());
+  }
+}
 
 const { server, url } = await serve();
 try {
@@ -104,7 +139,10 @@ try {
             '</dialog>';
           const dialog = document.querySelector('dialog');
           window.original = [...dialog.childNodes];
-          if (!gradient) dialog.style.setProperty('--lg-scale', 1);
+          if (!gradient) {
+            dialog.style.setProperty('--lg-scale', 1);
+            document.getElementById('from').dataset.lgTheme = 'light';
+          }
           window.panel = new GlassDialog(dialog, { kind: 'panel', edge: gradient ? 'gradient' : false });
           window.controls = [...dialog.querySelectorAll('[data-lg=button]')].map(
             (b) => new GlassButton(b)
@@ -133,7 +171,8 @@ try {
           fill: getComputedStyle(first.parentElement).backgroundColor,
         };
       });
-      assert.equal(fields.theme, 'dark');
+      assert.equal(fields.theme, gradient ? 'dark' : 'light');
+      if (form) await checkPrimary(header.locator('[data-primary]'));
       assert.ok(fields.ink && fields.single, JSON.stringify(fields));
       if (form) {
         await header
