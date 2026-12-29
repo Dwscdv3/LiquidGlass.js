@@ -2,7 +2,7 @@ import { overlayScrollbar } from './scrollbar.js';
 import { headerEdge } from './edge.js';
 import { Enhancement, emit, reduceMotion, activeIn } from './dom.js';
 import { watchTheme } from './theme.js';
-import { PanelOptics, SheetGesture } from './panel.js';
+import { PanelOptics, SheetGesture, sheetScroll } from './panel.js';
 import { animateAlert, interruptDialog } from './dialog-motion.js';
 
 const openDialogs = new Set();
@@ -33,19 +33,6 @@ export class GlassDialog extends Enhancement {
     this.transition = transition;
     this.attr(dialog, 'data-theme', theme);
     this.origin = dialog;
-    this.syncTheme = watchTheme(
-      dialog,
-      () =>
-        theme === 'inherit'
-          ? this.origin?.closest?.('[data-lg-theme]')?.dataset.lgTheme || 'inherit'
-          : theme,
-      this.events.signal,
-      (value) => {
-        dialog.dataset.theme = value;
-        if (dialog.open) this.optics?.refresh();
-        else if (!this.opened) this.sheet?.prepareWhenIdle();
-      }
-    );
     this.attr(dialog, 'data-kind', kind);
     this.attr(dialog, 'data-detent', detent);
     this.attr(dialog, 'data-state', dialog.open ? 'open' : 'closed');
@@ -102,10 +89,32 @@ export class GlassDialog extends Enhancement {
     if (['sheet', 'activity', 'actions'].includes(kind)) {
       this.sheet = new SheetGesture(this);
       this.grip = this.sheet.grip;
+      this.scrollport = this.sheet.content;
+    } else if (
+      kind === 'panel' &&
+      dialog.querySelector(':scope > .lg-sheet-header, :scope > form > .lg-sheet-header')
+    ) {
+      this.scrollport = sheetScroll(this);
     }
+    this.syncTheme = watchTheme(
+      dialog,
+      () =>
+        theme === 'inherit'
+          ? this.origin?.closest?.('[data-lg-theme]')?.dataset.lgTheme || 'inherit'
+          : theme,
+      this.events.signal,
+      (value) => {
+        dialog.dataset.theme = value;
+        // A panel may open from a different theme subtree. Scope its nested
+        // controls to the resolved theme without pinning the dialog itself.
+        if (this.scrollport) this.scrollport.dataset.lgTheme = value;
+        if (dialog.open) this.optics?.refresh();
+        else if (!this.opened) this.sheet?.prepareWhenIdle();
+      }
+    );
     this.optics = new PanelOptics(this, { highlightRadius, dragHighlightRadius });
-    const port = this.sheet?.content ?? dialog;
-    const heading = this.sheet && port.querySelector('.lg-sheet-header');
+    const port = this.scrollport ?? dialog;
+    const heading = this.scrollport?.querySelector('.lg-sheet-header');
     this.edge = headerEdge(this, heading, port, edge);
     overlayScrollbar(this, port, dialog, () => {
       const radius = parseFloat(getComputedStyle(dialog).borderTopRightRadius) || 0;
@@ -143,7 +152,7 @@ export class GlassDialog extends Enhancement {
     // action sheets can only measure their height once visible.
     if (this.kind === 'sheet') this.sheet.reset();
     if (!d.open) {
-      if (this.sheet) this.sheet.content.scrollTop = 0;
+      if (this.scrollport) this.scrollport.scrollTop = 0;
       if (this.modal) d.showModal();
       else d.show();
     }

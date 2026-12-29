@@ -36,7 +36,7 @@ export class PanelOptics {
     this.layer = layer;
     this.radius = layer ? options.radius : undefined;
     this.alert = owner.alert;
-    this.sheet = !!owner.sheet;
+    this.innerScroll = !!owner.scrollport;
     const set = scopedProperties(owner, [
       '--lg-panel-field',
       '--lg-panel-shape',
@@ -71,14 +71,13 @@ export class PanelOptics {
       this.set('--lg-panel-light', media.matches ? 'url("' + white4x + '") center/cover' : 'white');
     light();
     owner.on(media, 'change', light);
-    // The sheet's scroller is a sibling of the handle. The glass,
-    // highlight and grip stay in the dialog's fixed coordinate space.
-    if (!this.sheet) {
-      if (!layer)
+    // An inner scrollport keeps the glass and highlight stationary. Only
+    // bottom sheets have a gesture controller that already handles resize.
+    if (!owner.sheet) {
+      if (!layer && !this.innerScroll)
         owner.on(host, 'scroll', () => this.set('--lg-panel-scroll', host.scrollTop + 'px'), {
           passive: true,
         });
-      // SheetGesture already refreshes after measuring the new detents.
       owner.on(window, 'resize', () => this.refresh());
     }
     this.observer = new ResizeObserver((entries) => {
@@ -86,7 +85,7 @@ export class PanelOptics {
       this.refresh();
     });
     this.observer.observe(host, layer ? { box: 'border-box' } : undefined);
-    if (this.field && (layer || this.sheet) && autoLens() === 'svg')
+    if (this.field && (layer || this.innerScroll) && autoLens() === 'svg')
       this.sampling = observeBlur(layer ?? host, this.observer, panelBlur);
     owner.undo.push(() => {
       this.observer.disconnect();
@@ -129,7 +128,7 @@ export class PanelOptics {
   }
   prepare(w, h, scale) {
     const moving = this.moving;
-    const dark = (this.alert || this.sheet) && this.host.dataset.theme === 'dark';
+    const dark = (this.alert || this.innerScroll) && this.host.dataset.theme === 'dark';
     const band = moving ? Math.round(h / sheetMapStep) * sheetMapStep : h;
     // Use the same height for the key and the raster. In a short viewport
     // the corner or bevel can change before the next band boundary.
@@ -154,13 +153,13 @@ export class PanelOptics {
     );
     // Match the edge depth of the larger default sheet. A fixed 18 px
     // displacement almost disappears under the blurred translucent fill.
-    const unit = this.sheet ? scale : 1;
+    const unit = this.innerScroll ? scale : 1;
     const bevel = Math.min(24 * unit, h / 4);
     const depth = 16.25 * unit;
     const maps = makeMaps(w, mapHeight, span, bevel, ratio, false, power, false, {
       neutralRim: true,
       maskOnly: !this.field,
-      pull: dark && this.sheet,
+      pull: dark && this.innerScroll,
       depth,
       // Keep at least eight samples across the bent edge without resizing
       // the sharp reflection, even at the strongest blur.
@@ -231,6 +230,19 @@ export class GlassPanel extends Enhancement {
   }
 }
 
+// Keep the header in its original form. Its containing block is the dialog,
+// so it remains fixed as the rest of the form scrolls underneath.
+export function sheetScroll(owner) {
+  const { host } = owner;
+  const content = element('div', 'lg-sheet-scroll');
+  content.append(...host.childNodes);
+  host.append(content);
+  owner.undo.push(() => {
+    if (content.parentNode === host) content.replaceWith(...content.childNodes);
+  });
+  return content;
+}
+
 export class SheetGesture {
   constructor(owner) {
     const host = (this.host = owner.host);
@@ -238,16 +250,14 @@ export class SheetGesture {
     this.set = scopedProperties(owner, ['--lg-sheet-height', '--lg-sheet-depth', '--lg-sheet-down']);
     const grip = (this.grip = action('', 'lg-grip'));
     grip.setAttribute('aria-label', '调整面板高度');
-    const content = (this.content = element('div', 'lg-sheet-scroll'));
-    content.append(...host.childNodes);
-    host.append(grip, content);
+    this.content = sheetScroll(owner);
+    host.prepend(grip);
     this.height = new Spring(0);
     this.down = new Spring(0);
     owner.undo.push(() => {
       this.stop();
       host.removeEventListener('wheel', this.wheel);
       grip.remove();
-      if (content.parentNode === host) content.replaceWith(...content.childNodes);
     });
     const on = (type, func) => owner.on(grip, type, func);
     on('click', (event) => {

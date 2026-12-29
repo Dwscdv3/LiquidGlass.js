@@ -197,18 +197,21 @@ feed.edge.setGradient({ blur: 8, dim: 0.3 });
 - `blur` 是顶端的近似模糊半径，默认 4 CSS px。`dim` 是顶端黑色遮罩的不透明度，范围 0 到 1，默认 0.4。省略的参数保留原值。把 `blur` 设为 0 会移除模糊层，两项都为 0 则隐藏效果。标题文字、按钮和点击区域保持独立。
 - `distance` 控制渐变达到最大强度所需的滚动距离，默认 46 CSS px。效果向标题下缘外再淡出 14 CSS px，可用 `--lg-edge-extra` 覆盖。构造时可以传 `new GlassScroll(port, { edge: true })` 或 `new GlassScroll(port, { header: bar, edge: { blur: 6, dim: 0.25, distance: 64 } })`。卸载时调用 `destroy()`。
 - 如果顶栏在滚动容器外，例如虚拟列表的固定标题，给滚动元素加 `data-lg-header="bar"` 并让 `id="bar"` 的标题覆盖在滚动内容上。也可只在标题上写 `data-lg="edge" data-lg-edge="gradient" data-lg-scroll="feed"`。两种挂载方式选一种。需要页尾效果时用 `new GlassScrollEdge(bar, { scrollTarget: port, style: 'gradient', side: 'bottom' })`。旧的 `soft` 和 `hard` 模式继续可用。
-- 列表、可折叠栏、导航容器、带 `.lg-sheet-header` 的底部面板和颜色选择器也支持 `data-lg-edge="gradient"` 或 `edge` 选项，默认关闭。挂载后用实例的 `edge?.setGradient(...)` 调节。已有组件负责选择实际滚动区域，无需在内部重复挂载。
+- 列表、可折叠栏、导航容器、带 `.lg-sheet-header` 的底部或居中面板和颜色选择器也支持 `data-lg-edge="gradient"` 或 `edge` 选项，默认关闭。挂载后用实例的 `edge?.setGradient(...)` 调节。已有组件负责选择实际滚动区域，无需在内部重复挂载。
 - 顶栏和滚动内容需要处于同一背景采样范围。避免给标题单独设置 `opacity`、`filter` 或 `mask`。面板要保留连续曲率外框裁剪，底色和滚动内容一起参与取样。出现分界线、文字重影或按钮折射消失时，参见[面板与滚动排障](PITFALLS.md#panels)。
 
 ## 既有 DOM、动态内容和主题
 
 - 在需要组件默认样式的容器上加 `class="lg-ui"`。`enhance(root)` 挂载显式标记的组件，并在根内为 `.lg-action`、`.lg-text` 等原生表单模板委托局部光照。`ui.scan(subtree)` 可重复调用。`observe: true` 跟踪子树插入、移动和移除。只修改已有元素的标记时，先 `ui.unmount(element)`，再 `ui.scan(element)`。观察中的挂载错误会冒泡为 `glasserror`。
+- 标签编辑器需要自己处理分隔符、数量限制或输入法时，可在 `.lg-ui` 内给容器同时加 `lg-control lg-text` 两个类，把标签和原生文本输入框作为直接子节点。容器提供整块表单底色和聚焦反馈，内部输入框不再加一层 `lg-text`。普通的标签搜索仍可使用 `data-lg="tokens"`。
 - `ui.get(element)` 和 `controlFor(element)` 返回通过声明式 API 挂载的实例。`glassFor(element)` 返回挂在该宿主上的底层玻璃。应用代码直接改动输入框的 `value`、`checked` 或选项后，调用对应实例的 `refresh()`。原生表单仍用 `input`、`change`、`reset` 和 `FormData`。
 - `GlassButton` 自动建立前景层。使用 `LiquidGlass` 时可把需要跟随的前景放进直接子节点 `<span data-glass-content>`。按钮、链接和 `role="button"` 自动采用按钮的放大规则，普通容器可显式标注 `data-glass-control`。单行文字和 `currentColor` 矢量图标可按触点局部提亮，多色矢量图、原生输入框及复杂排版保留浏览器绘制。
 - 需要记录选择时，用 `<select data-lg="picker">` 创建选项菜单。例如切换排序方式后，按钮显示新值，菜单内的对号跟随选中项，原生表单保留该值。需要执行命令时，用 `data-lg="menu"` 创建下拉菜单。例如从「新建」选择「新建相册」后，业务代码通过 `glassaction` 接收操作，按钮仍显示「新建」。
 - 菜单的触发器和目标面板放在同一文档或 Shadow Root。`aria-controls` 与 `data-lg-target` 都可以指定目标。子菜单是触发项的同级隐藏容器。带表单内容时选择 `data-lg="popover"`。`data-lg="context"` 支持右键、长按和 Shift + F10。选择动作发送可取消的 `glassaction`，可用 `event.preventDefault()` 或 `data-lg-keep-open` 保持菜单展开。
 - `data-lg-open="id"` 打开对应的 `<dialog id="id" data-lg="sheet">`。底部面板默认从屏幕下沿升起，前 200 ms 完成约 85% 的行程，全程 800 ms。展开途中可以直接拖动手柄或关闭面板。设 `detent: 'medium'` 可先展开至半高。拖到更高的位置进入 `large`。`data-lg-dismiss` 或原生 `method="dialog"` 可关闭面板。
-- 要使用[编辑相册示例](demo/examples.js)的固定标题栏，在底部面板或其表单内放置 `.lg-sheet-header`，从左到右依次放一个 `data-lg="button" data-lg-icon` 按钮、`h2` 和另一枚图标按钮。标题栏相对于面板定位。正文独立滚动，按钮和面板的上部圆角同心。
+- 要使用[编辑相册示例](demo/examples.js)的固定标题栏，把 `.lg-sheet-header` 放在 `<dialog>` 或其直接子元素 `<form>` 中。底部面板和居中面板都支持这种结构。正文独立滚动，最外侧按钮与上部圆角同心。表单保持静态定位，让标题栏相对于对话框定位。
+- 标题栏中间放 `h2`。两侧各放一枚 `data-lg="button" data-lg-icon` 按钮，或用 `.lg-sheet-actions` 包裹一到两枚按钮。用 `hidden` 切换单个按钮时，标题仍以面板中线为准。两侧可以混用这两种结构。
+- 居中编辑用 `<dialog data-lg="panel" data-lg-edge="gradient">`，也可以用 `new GlassDialog(dialog, { kind: 'panel', edge: 'gradient' })` 并分别挂载 `GlassButton`。面板按正文高度居中，宽度可由应用指定。挂载期间表单会置于 `.lg-sheet-scroll` 内，卸载时恢复。见[布局和焦点回归](tools/verify-panel-header.mjs)。
 - 在 Shadow Root 中也要加载组件 CSS，并对该根单独调用 `enhance(shadowRoot)`。直接调用构造器时自行保留实例并调用 `destroy()`。`ui.unmount(subtree)` 只解绑对应子树，`ui.destroy()` 断开整个控制器的观察与事件。
 - `setTheme(element, 'light' | 'dark' | 'auto')` 设置所属子树。独立镜片默认 `theme: 'inherit'`，按最近的 `data-lg-theme` 及系统偏好解析。弹层延续触发器的主题。库不持久化设置。示例站会保存用户选择的主题。
 - 玻璃与滚动边缘默认沿用功能区的主题。滚动时，同一栏内的按钮保持统一的深浅配色。局部背景采样只保留给显式开启 `adaptive: true` 的实验。

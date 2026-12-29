@@ -40,6 +40,7 @@ const names = [
   'verify-lenses',
   'verify-sheets',
   'verify-panels',
+  'verify-panel-header',
   'verify-sheet-vectors',
   'verify-adaptation',
   'verify-edge-kernel',

@@ -967,12 +967,14 @@ button.lg-clear.lg-clear-field {
 .lg-overlay:is([data-kind='sheet'], [data-kind='actions'], [data-kind='activity']) {
   margin: auto auto max(calc(10px * var(--lg-scale, var(--lg-base-scale))), env(safe-area-inset-bottom));
   width: min(calc(100vw - 18px), calc(548px * var(--lg-scale, var(--lg-base-scale))));
-  padding: 0 calc(22px * var(--lg-scale, var(--lg-base-scale)))
-    calc(24px * var(--lg-scale, var(--lg-base-scale)));
   height: var(--lg-sheet-height, auto);
   max-height: calc(100dvh - 30px);
   max-width: calc(100vw - 16px);
   translate: 0 var(--lg-sheet-down, 0px);
+}
+.lg-overlay:has(> .lg-sheet-scroll) {
+  padding: 0 calc(22px * var(--lg-scale, var(--lg-base-scale)))
+    calc(24px * var(--lg-scale, var(--lg-base-scale)));
   overflow: clip;
 }
 /* Keep the two round actions centred on the nominal outer arcs.
@@ -981,6 +983,14 @@ button.lg-clear.lg-clear-field {
 .lg-morph-viewport > .lg-menu.lg-colors {
   --lg-tool-height: round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px);
   --lg-corner-inset: max(0px, var(--lg-panel-radius, 36px) - var(--lg-tool-height) / 2);
+}
+.lg-overlay:has(> .lg-sheet-scroll .lg-sheet-header) {
+  --lg-underlap: calc(
+    var(--lg-corner-inset) + var(--lg-tool-height) + 10px * var(--lg-scale, var(--lg-base-scale))
+  );
+}
+.lg-overlay[data-kind='panel']:has(> .lg-sheet-scroll) {
+  padding-top: var(--lg-underlap);
 }
 .lg-overlay[open]:has(> .lg-sheet-scroll) {
   display: flex;
@@ -1034,19 +1044,37 @@ button.lg-clear.lg-clear-field {
   );
 }
 .lg-overlay .lg-sheet-header {
+  --lg-header-side: var(--lg-tool-height);
   position: absolute;
   inset-inline: var(--lg-corner-inset);
   top: var(--lg-corner-inset);
   z-index: 2;
   display: grid;
-  grid-template-columns: var(--lg-tool-height) minmax(0, 1fr) var(--lg-tool-height);
+  grid-template-columns: var(--lg-header-side) minmax(0, 1fr) var(--lg-header-side);
   align-items: center;
   pointer-events: none;
 }
-.lg-overlay .lg-sheet-header > .lg-button {
+/* Reserve the wider side on both ends, even if a command is hidden. */
+.lg-overlay .lg-sheet-header:has(> .lg-sheet-actions > :nth-child(2 of .lg-button:not([hidden]))) {
+  --lg-header-side: calc(2 * var(--lg-tool-height) + var(--lg-tool-gap));
+}
+.lg-overlay .lg-sheet-header > .lg-sheet-actions {
+  display: flex;
+  gap: var(--lg-tool-gap);
+}
+.lg-overlay .lg-sheet-header > :is(.lg-button, .lg-sheet-actions) {
+  grid-area: 1 / 1;
+  justify-self: start;
+}
+.lg-overlay .lg-sheet-header > h2 + :is(.lg-button, .lg-sheet-actions) {
+  grid-column: 3;
+  justify-self: end;
+}
+.lg-overlay .lg-sheet-header .lg-button {
   pointer-events: auto;
 }
 .lg-overlay .lg-sheet-header > h2 {
+  grid-area: 1 / 2;
   margin: 0;
   padding: 0 0.4em;
   text-align: center;
@@ -1216,12 +1244,32 @@ button.lg-clear.lg-clear-field {
   border-radius: calc(14px * var(--lg-scale, var(--lg-base-scale)));
   min-width: 0;
 }
+/* Keep a native editor and application-owned tokens on one form surface. */
+.lg-ui .lg-control.lg-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+}
+.lg-ui .lg-control.lg-text > input {
+  flex: 1 1 7em;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
 .lg-ui textarea {
   resize: vertical;
 }
 /* Chromium also matches :focus-visible on pointer-focused text inputs.
    Keep the caret and a change in fill, without drawing a second edge. */
 @media (forced-colors: none) {
+  .lg-ui .lg-control.lg-text > input:focus {
+    outline: none;
+  }
+  .lg-ui .lg-control.lg-text:has(> input:focus),
   .lg-ui :is(input.lg-text, textarea):focus,
   .lg-color-row > input:focus,
   .lg-color-hex input:focus,
@@ -2099,9 +2147,6 @@ button.lg-clear.lg-clear-field {
   width: min(48%, calc(120px * var(--lg-scale, var(--lg-base-scale))));
 }
 .lg-sheet-scroll:has(.lg-sheet-header > .lg-scroll-edge) {
-  --lg-underlap: calc(
-    var(--lg-corner-inset) + var(--lg-tool-height) + 10px * var(--lg-scale, var(--lg-base-scale))
-  );
   margin-top: calc(-1 * var(--lg-underlap));
   padding-top: var(--lg-underlap);
   scroll-padding-top: var(--lg-underlap);
@@ -3134,9 +3179,12 @@ dialog.lg-photo-view::backdrop {
 /* A persistent toolbar of independent, real DOM controls. The static
    template opts in on the toolbar itself. An application can distribute
    the actions over any number of rows without rescaling its content. */
+.lg-overlay .lg-sheet-header,
+.lg-ui.lg-toolbar {
+  --lg-tool-gap: round(nearest, 10px * var(--lg-scale, var(--lg-base-scale)), 1px);
+}
 .lg-ui.lg-toolbar {
   --lg-tool-height: round(down, 44px * var(--lg-scale, var(--lg-base-scale)), 1px);
-  --lg-tool-gap: round(nearest, 10px * var(--lg-scale, var(--lg-base-scale)), 1px);
   --lg-tool-inset: round(nearest, 16px * var(--lg-scale, var(--lg-base-scale)), 1px);
   display: flex;
   align-items: center;
@@ -3190,11 +3238,11 @@ dialog.lg-photo-view::backdrop {
     background-color: light-dark(#fff4, #06081066);
   }
   .lg-search input,
-  .lg-ui :is(input.lg-text, textarea) {
+  .lg-ui :is(input.lg-text, .lg-control.lg-text > input, textarea) {
     text-shadow: 0 0 2px light-dark(#fff, #000a);
   }
   .lg-search input::placeholder,
-  .lg-ui :is(input.lg-text, textarea)::placeholder {
+  .lg-ui :is(input.lg-text, .lg-control.lg-text > input, textarea)::placeholder {
     opacity: 1;
     color: light-dark(#303647, #c8cdd9);
     text-shadow: inherit;
