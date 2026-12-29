@@ -24,6 +24,10 @@
 | 调整加载时预热 | [接入示例](GUIDE.md#加载时预热菜单和面板)、[预热序列](src/prewarm.js)、[取消与画面回归](tools/verify-prewarm.mjs)、[加载对照](tools/benchmark-prewarm.mjs)、[撤下加载层](tools/benchmark-reveal.mjs)、[菜单首击](RESULTS.md#从加载入口到首次点击菜单)、[面板起滚](RESULTS.md#从加载入口到面板首次滚动)和[从准备到交互的总等待](RESULTS.md#不额外等待的加载示例) |
 | 测试、打包、更新演示 | [开发与验证](GUIDE.md#开发与验证)、[发布静态站点](GUIDE.md#发布静态站点)、[本地打包与测试](GUIDE.md#本地打包与测试) |
 
+## 排查样式冲突
+
+优先用 Chrome DevTools MCP 连接本次测试的隔离 Chrome。用 `take_snapshot` 取得控件 UID，`get_css_styles` 核对生效和被覆盖的声明，`evaluate_script` 检查伪元素及镜片、着色、高光等内部层。无障碍快照未列出的层可用 CDP 的 `CSS.getMatchedStylesForNode` 追查。固定主题、背景和缩放，等动效停稳后逐层开关并截图对照。MCP 未挂载时可在临时目录运行 `chrome-devtools-mcp` 或直接用 Playwright 连接 CDP。
+
 ## 维护开发记录
 
 发现新坑、调整规避措施、旧问题复发或确认可以移除规避代码时，在同一批改动里更新 [PITFALLS.md](PITFALLS.md#maintain) 对应条目和回归方法。区分实测结果与推测，保留已解决问题的复现条件。运行 `npm run verify:reports` 核对测量记录、排障链接和本页索引。
